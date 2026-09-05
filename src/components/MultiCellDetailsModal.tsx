@@ -5,106 +5,15 @@ import OverlayPaintModal from "./OverlayPaintModal";
 import SkirtPaintModal from "./SkirtPaintModal";
 import ColliderFlagsEditor from "./ColliderFlagsEditor";
 import { useData } from "../DataContext";
-import { setSkyPanelCount, setCeilingPanelCount } from "atomic-core";
+import {
+  setSkyPanelCount,
+  setCeilingPanelCount,
+  setFloorHeightOffset,
+  setCeilingHeightOffset,
+} from "atomic-core";
+import type { BspDungeonOutputs } from "atomic-core";
 import styles from "./CellDetailsModal.module.css";
-
-const OFFSET_NEUTRAL = 128;
-
-type RoomEntry = {
-  id?: number;
-  type: string;
-  rect: { x: number; y: number; w: number; h: number };
-  connections?: number[];
-};
-
-function computeRegionRect(
-  data: Uint8Array,
-  W: number,
-  H: number,
-  id: number,
-): { x: number; y: number; w: number; h: number } | null {
-  let minX = W,
-    maxX = -1,
-    minZ = H,
-    maxZ = -1;
-  for (let z = 0; z < H; z++) {
-    for (let x = 0; x < W; x++) {
-      if (data[z * W + x] === id) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (z < minZ) minZ = z;
-        if (z > maxZ) maxZ = z;
-      }
-    }
-  }
-  if (maxX < 0) return null;
-  return { x: minX, y: minZ, w: maxX - minX + 1, h: maxZ - minZ + 1 };
-}
-const OFFSET_STEP_MIN = -127,
-  OFFSET_STEP_MAX = 127;
-
-interface SliderRowProps {
-  label: string;
-  steps: number;
-  isPit?: boolean;
-  isSky?: boolean;
-  onChange: (steps: number) => void;
-  onPitToggle?: () => void;
-  onSkyToggle?: () => void;
-}
-
-function SliderRow({
-  label,
-  steps,
-  isPit,
-  isSky,
-  onChange,
-  onPitToggle,
-  onSkyToggle,
-}: SliderRowProps) {
-  return (
-    <div className={styles.sliderRow}>
-      <span className={styles.sliderLabel}>{label}</span>
-      <input
-        type="range"
-        min={OFFSET_STEP_MIN}
-        max={OFFSET_STEP_MAX}
-        step={1}
-        value={isPit ? OFFSET_STEP_MIN : isSky ? OFFSET_STEP_MAX : steps}
-        disabled={isPit || isSky}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className={styles.slider}
-      />
-      {isPit ? (
-        <span className={styles.sliderValuePit}>pit</span>
-      ) : isSky ? (
-        <span className={styles.sliderValuePit}>sky</span>
-      ) : (
-        <span className={styles.sliderValue}>
-          {steps > 0 ? `+${steps}` : steps}
-        </span>
-      )}
-      {onPitToggle && (
-        <button
-          onClick={onPitToggle}
-          title={isPit ? "Remove pit" : "Set as pit"}
-          className={`${styles.pitBtn} ${isPit ? styles.pitBtnActive : styles.pitBtnInactive}`}
-        >
-          pit
-        </button>
-      )}
-      {onSkyToggle && (
-        <button
-          onClick={onSkyToggle}
-          title={isSky ? "Remove sky" : "Set as sky"}
-          className={`${styles.pitBtn} ${isSky ? styles.pitBtnActive : styles.pitBtnInactive}`}
-        >
-          sky
-        </button>
-      )}
-    </div>
-  );
-}
+import { computeRegionRect, SliderRow, OFFSET_NEUTRAL } from "./cellHelpers";
 
 interface Props {
   onClose: () => void;
@@ -139,10 +48,7 @@ export default function MultiCellDetailsModal({ onClose }: Props) {
   const texFloor = outputs?.textures.floorHeightOffset;
   const texCeil = outputs?.textures.ceilingHeightOffset;
 
-  const bspOutputs = outputs as {
-    rooms?: Map<number, RoomEntry>;
-    fullRegionIds?: Uint8Array;
-  } | null;
+  const bspOutputs = outputs as BspDungeonOutputs | null;
   const roomsMap = bspOutputs?.rooms;
   const regionIds = roomsMap
     ? Array.from(roomsMap.keys()).sort((a, b) => a - b)
@@ -207,9 +113,9 @@ export default function MultiCellDetailsModal({ onClose }: Props) {
   }
 
   function writeAllFloor(r8: number) {
-    if (texFloor?.image.data) {
+    if (outputs) {
       for (const { cx, cz } of selectedCells)
-        (texFloor.image.data as Uint8Array)[cz * width + cx] = r8;
+        setFloorHeightOffset(outputs, cx, cz, r8);
     }
     const next = { ...cellHeights };
     for (const { cx, cz } of selectedCells) {
@@ -221,9 +127,9 @@ export default function MultiCellDetailsModal({ onClose }: Props) {
   }
 
   function writeAllCeil(r8: number) {
-    if (texCeil?.image.data) {
+    if (outputs) {
       for (const { cx, cz } of selectedCells)
-        (texCeil.image.data as Uint8Array)[cz * width + cx] = r8;
+        setCeilingHeightOffset(outputs, cx, cz, r8);
     }
     const next = { ...cellHeights };
     for (const { cx, cz } of selectedCells) {

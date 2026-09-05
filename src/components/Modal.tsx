@@ -17,6 +17,8 @@ interface ModalProps {
   style?: React.CSSProperties;
   className?: string;
   searchFilter?: boolean;
+  /** Sticky footer content (e.g. action buttons) that stays put while the body scrolls. */
+  footer?: ReactNode;
 }
 
 function hasAccordionChild(children: ReactNode): boolean {
@@ -44,6 +46,7 @@ export default function Modal({
   style,
   className,
   searchFilter = false,
+  footer,
 }: ModalProps) {
   // Close on Escape
   useEffect(() => {
@@ -189,16 +192,17 @@ export default function Modal({
         style={{
           display: "flex",
           alignItems: "center",
-          justifyContent: "space-between",
+          justifyContent: footer ? "flex-end" : "space-between",
+          gap: 8,
           position: "sticky",
           bottom: "0",
           background: "linear-gradient(0deg, #1a2050, #0e1428)",
-          padding: 0,
+          padding: footer ? "0.75rem 1rem" : 0,
           margin: 0,
-          height: "0.5rem",
+          height: footer ? undefined : "0.5rem",
         }}
       >
-        &nbsp;
+        {footer ?? <>&nbsp;</>}
       </div>
     </div>
   );

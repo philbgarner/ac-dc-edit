@@ -143,6 +143,10 @@ export default function DungeonSettingsModal({ onClose }: Props) {
     setLocal((prev) => ({ ...prev, surfaceLighting: { ...prev.surfaceLighting, [key]: value } }));
   }
 
+  function setCO<K extends keyof RendererSettings["cameraOffset"]>(key: K, value: number) {
+    setLocal((prev) => ({ ...prev, cameraOffset: { ...prev.cameraOffset, [key]: value } }));
+  }
+
   async function handleFaceUpload(face: FaceName, file: File) {
     const dataUrl = await readFileAsDataURL(file);
     setIndivFaces((prev) => ({ ...prev, [face]: dataUrl }));
@@ -269,7 +273,23 @@ export default function DungeonSettingsModal({ onClose }: Props) {
   };
 
   return (
-    <Modal onClose={onClose} title="Dungeon Settings">
+    <Modal
+      onClose={onClose}
+      title="Dungeon Settings"
+      footer={
+        <>
+          <button onClick={reset} style={{ background: "none", border: "1px solid #304060", borderRadius: 3, color: "#8090c0", cursor: "pointer", fontSize: 12, padding: "4px 12px" }}>
+            Reset defaults
+          </button>
+          <button onClick={onClose} style={{ background: "none", border: "1px solid #304060", borderRadius: 3, color: "#8090c0", cursor: "pointer", fontSize: 12, padding: "4px 12px" }}>
+            Cancel
+          </button>
+          <button onClick={() => void apply()} style={{ background: "#1a2040", border: "1px solid #4060c0", borderRadius: 3, color: "#c8d0f8", cursor: "pointer", fontSize: 12, padding: "4px 12px" }}>
+            Apply
+          </button>
+        </>
+      }
+    >
       <Section title="Camera">
         <SliderRow label="FOV (degrees)" value={local.fov} min={30} max={120} step={1} onChange={(v) => set("fov", v)} />
         <SliderRow label="Eye height factor" value={local.eyeHeightFactor} min={0} max={1} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => set("eyeHeightFactor", v)} />
@@ -283,6 +303,29 @@ export default function DungeonSettingsModal({ onClose }: Props) {
             style={{ accentColor: "#5870d0", width: 14, height: 14, cursor: "pointer" }}
           />
         </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ color: "#7080b0", minWidth: 160 }}>Camera mode</span>
+          <select
+            value={local.cameraMode}
+            onChange={(e) => set("cameraMode", e.target.value as RendererSettings["cameraMode"])}
+            style={{ background: "#0d1b2a", border: "1px solid #1e3050", borderRadius: 3, color: "#e0e8ff", fontSize: 12, padding: "3px 6px" }}
+          >
+            <option value="firstPerson">First person</option>
+            <option value="thirdPerson">Third person</option>
+            <option value="topDown">Top down</option>
+            <option value="free">Free (orbit)</option>
+          </select>
+        </div>
+        {local.cameraMode === "thirdPerson" && (
+          <>
+            <SliderRow label="Camera offset X" value={local.cameraOffset.x} min={-10} max={10} step={0.1} format={(v) => v.toFixed(1)} onChange={(v) => setCO("x", v)} />
+            <SliderRow label="Camera offset Y" value={local.cameraOffset.y} min={0} max={20} step={0.1} format={(v) => v.toFixed(1)} onChange={(v) => setCO("y", v)} />
+            <SliderRow label="Camera offset Z" value={local.cameraOffset.z} min={-10} max={10} step={0.1} format={(v) => v.toFixed(1)} onChange={(v) => setCO("z", v)} />
+          </>
+        )}
+        {local.cameraMode === "topDown" && (
+          <SliderRow label="Top-down height" value={local.topDownHeight} min={1} max={40} step={0.5} format={(v) => v.toFixed(1)} onChange={(v) => set("topDownHeight", v)} />
+        )}
       </Section>
 
       <Section title="Fog">
@@ -309,6 +352,13 @@ export default function DungeonSettingsModal({ onClose }: Props) {
         <SliderRow label="Surface light (ceiling)" value={local.surfaceLighting.ceiling} min={0} max={2} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => setSL("ceiling", v)} />
         <SliderRow label="Wall light min" value={local.surfaceLighting.wallMin} min={0} max={2} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => setSL("wallMin", v)} />
         <SliderRow label="Wall light max" value={local.surfaceLighting.wallMax} min={0} max={2} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => setSL("wallMax", v)} />
+        <SliderRow label="Outside light brightness" value={local.outsideLight.brightness} min={0} max={3} step={0.05} format={(v) => v.toFixed(2)} onChange={(v) => set("outsideLight", { ...local.outsideLight, brightness: v })} />
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ color: "#7080b0", minWidth: 160 }}>Outside light tint</span>
+          <input type="color" value={local.outsideLight.color} onChange={(e) => set("outsideLight", { ...local.outsideLight, color: e.target.value })}
+            style={{ width: 40, height: 24, border: "1px solid #304080", borderRadius: 3, cursor: "pointer", background: "none", padding: 1 }} />
+          <span style={{ color: "#e0e8ff" }}>{local.outsideLight.color}</span>
+        </div>
       </Section>
 
       <Section title="Skybox">
@@ -405,18 +455,6 @@ export default function DungeonSettingsModal({ onClose }: Props) {
           <button style={ghostBtn} onClick={clearSkybox}>Clear skybox</button>
         </div>
       </Section>
-
-      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, paddingTop: 4 }}>
-        <button onClick={reset} style={{ background: "none", border: "1px solid #304060", borderRadius: 3, color: "#8090c0", cursor: "pointer", fontSize: 12, padding: "4px 12px" }}>
-          Reset defaults
-        </button>
-        <button onClick={onClose} style={{ background: "none", border: "1px solid #304060", borderRadius: 3, color: "#8090c0", cursor: "pointer", fontSize: 12, padding: "4px 12px" }}>
-          Cancel
-        </button>
-        <button onClick={() => void apply()} style={{ background: "#1a2040", border: "1px solid #4060c0", borderRadius: 3, color: "#c8d0f8", cursor: "pointer", fontSize: 12, padding: "4px 12px" }}>
-          Apply
-        </button>
-      </div>
     </Modal>
   );
 }

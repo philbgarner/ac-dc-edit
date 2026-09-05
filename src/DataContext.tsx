@@ -15,7 +15,10 @@ import type {
   DungeonRenderer,
   SurfacePaintTarget,
   ImportResult,
+  CameraMode,
+  DoorRecord,
 } from "atomic-core";
+export type { CameraMode, DoorRecord };
 
 export type GeneratorOptions = ImportResult["generatorOptions"];
 import {
@@ -100,6 +103,16 @@ export interface RendererSettings {
     wallMin: number;
     wallMax: number;
   };
+  /** Brightens/tints sky-panel walls and floor tiles under open-sky cells. Color is hex; converted to an RGB tuple for the renderer. */
+  outsideLight: {
+    brightness: number;
+    color: string;
+  };
+  cameraMode: CameraMode;
+  /** World-space offset (world units) relative to the target cell's tile-center, used by 'thirdPerson' mode. */
+  cameraOffset: { x: number; y: number; z: number };
+  /** Camera height above the target's floor, used by 'topDown' mode. */
+  topDownHeight: number;
 }
 
 export const DEFAULT_RENDERER_SETTINGS: RendererSettings = {
@@ -116,6 +129,10 @@ export const DEFAULT_RENDERER_SETTINGS: RendererSettings = {
   openSkyLighting: 0,
   snapCameraToFloor: false,
   surfaceLighting: { floor: 0.85, ceiling: 0.95, wallMin: 0.9, wallMax: 1.1 },
+  outsideLight: { brightness: 1.3, color: "#000000" },
+  cameraMode: "firstPerson",
+  cameraOffset: { x: 0, y: 3, z: 4.5 },
+  topDownHeight: 18,
 };
 
 type GameInstance = ReturnType<typeof createGame>;
@@ -194,6 +211,12 @@ interface DataContextValue {
   setImportRequest: (req: { options: GeneratorOptions; seq: number; importResult?: ImportResult } | null) => void;
   dungeonLights: LightPlacement[];
   setDungeonLights: (lights: LightPlacement[]) => void;
+  /**
+   * Mirrors game.dungeon.doors.list to trigger re-renders — DoorRecords are
+   * owned/mutated in place by the live DoorsHandle, this is just a change signal.
+   */
+  doors: DoorRecord[];
+  setDoors: (doors: DoorRecord[]) => void;
   skyboxConfig: SkyboxConfig | null;
   setSkyboxConfig: (config: SkyboxConfig | null) => void;
   /** Raw parsed map file from the last import, for accessing editor-extension fields. */
@@ -239,6 +262,8 @@ const DataContext = createContext<DataContextValue>({
   setImportRequest: () => {},
   dungeonLights: [],
   setDungeonLights: () => {},
+  doors: [],
+  setDoors: () => {},
   skyboxConfig: null,
   setSkyboxConfig: () => {},
   importRawFile: null,
@@ -266,6 +291,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       ...DEFAULT_RENDERER_SETTINGS,
       ...saved,
       surfaceLighting: { ...DEFAULT_RENDERER_SETTINGS.surfaceLighting, ...saved.surfaceLighting },
+      outsideLight: { ...DEFAULT_RENDERER_SETTINGS.outsideLight, ...saved.outsideLight },
     };
   });
   const [activeTool, setActiveTool] = useState<PaintTool | null>(null);
@@ -278,6 +304,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [importRequest, setImportRequest] = useState<{ options: GeneratorOptions; seq: number; importResult?: ImportResult } | null>(null);
   const [dungeonLights, setDungeonLights] = useState<LightPlacement[]>([]);
   const lightRefsRef = useRef<Map<string, THREE.PointLight>>(new Map());
+  const [doors, setDoors] = useState<DoorRecord[]>([]);
   const [skyboxConfig, setSkyboxConfig] = useState<SkyboxConfig | null>(null);
   const skyboxLoadedRef = useRef(false);
   const [importRawFile, setImportRawFile] = useState<Record<string, unknown> | null>(null);
@@ -460,6 +487,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setImportRequest,
         dungeonLights,
         setDungeonLights,
+        doors,
+        setDoors,
         skyboxConfig,
         setSkyboxConfig,
         importRawFile,

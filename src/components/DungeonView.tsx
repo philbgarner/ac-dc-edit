@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
 import * as THREE from "three";
 import {
   createGame,
@@ -10,9 +10,14 @@ import type {
   DungeonRendererOptions,
   LayerHandle,
   CellInfo,
+  BspDungeonOutputs,
 } from "atomic-core";
 import { useData, DEFAULT_RENDERER_SETTINGS } from "../DataContext";
 import type { PaintTool, RendererSettings } from "../DataContext";
+import { hexToRgb01, rgb01ToHex } from "../colorUtils";
+
+/** Minimum downward step count between cells that triggers a playtest fall-damage toast. */
+const FALL_DAMAGE_HEIGHT = 3;
 
 // ── Geometry helpers ────────────────────────────────────────────────────────
 
@@ -78,12 +83,7 @@ function getFloodFillCells(
   game: ReturnType<typeof createGame> | null,
 ): CellInfo[] {
   if (!info.regionId || !game) return [info];
-  const outputs = game.dungeon.outputs as {
-    rooms?: Map<
-      number,
-      { rect: { x: number; y: number; w: number; h: number } }
-    >;
-  } | null;
+  const outputs = game.dungeon.outputs as BspDungeonOutputs | null;
   if (!outputs) return [info];
   const room = outputs.rooms?.get(info.regionId);
   if (!room) return [info];
@@ -119,6 +119,8 @@ export default function DungeonView() {
     setCellDecorations,
     skyboxConfig,
     setSkyboxConfig,
+    doors,
+    setDoors,
   } = useData();
 
   const DEFAULT_GENERATOR_OPTIONS = {
@@ -137,6 +139,20 @@ export default function DungeonView() {
   const selectedCellsRef = useRef<Map<string, CellInfo>>(new Map());
   const pendingCellRef = useRef<CellInfo | null>(null);
   const gameRef = useRef(game);
+  const [fallToast, setFallToast] = useState<string | null>(null);
+  const fallToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showFallToast = useCallback((message: string) => {
+    setFallToast(message);
+    if (fallToastTimerRef.current) clearTimeout(fallToastTimerRef.current);
+    fallToastTimerRef.current = setTimeout(() => setFallToast(null), 2000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (fallToastTimerRef.current) clearTimeout(fallToastTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     gameRef.current = game;
@@ -183,9 +199,14 @@ export default function DungeonView() {
     setGeneratorOptions(dungeonOptions);
 
     const g = createGame(document.body, {
-      dungeon: dungeonOptions,
+      dungeon: { ...dungeonOptions, fallDamageHeight: FALL_DAMAGE_HEIGHT },
       player: { hp: 30, maxHp: 30, attack: 5, defense: 2, speed: 5 },
     });
+
+    const onFallDamage = ({ height }: { height: number }) => {
+      showFallToast(`Fell ${height} step${height === 1 ? "" : "s"} — playtest floor-height check`);
+    };
+    g.events.on("fall-damage", onFallDamage);
 
     g.generate();
 
@@ -220,10 +241,7 @@ export default function DungeonView() {
       );
 
       // keep fullRegionIds in sync with the restored regionId data
-      const bspOutputs = outputs as {
-        rooms?: Map<number, { type: string }>;
-        fullRegionIds?: Uint8Array;
-      };
+      const bspOutputs = outputs as BspDungeonOutputs;
       if (bspOutputs.fullRegionIds) {
         bspOutputs.fullRegionIds.set(src.regionId.image.data as Uint8Array);
       }
@@ -349,27 +367,42 @@ export default function DungeonView() {
             ...DEFAULT_RENDERER_SETTINGS.surfaceLighting,
             ...opts.surfaceLighting,
           },
+          outsideLight: {
+            brightness: ro.outsideLight?.brightness ?? DEFAULT_RENDERER_SETTINGS.outsideLight.brightness,
+            color: ro.outsideLight?.color
+              ? rgb01ToHex(ro.outsideLight.color)
+              : DEFAULT_RENDERER_SETTINGS.outsideLight.color,
+          },
         });
       }
+
+      // restore doors — re-register each via doors.add() per mapFile.ts's contract
+      if (imported.doors && imported.doors.length > 0) {
+        for (const door of imported.doors) g.dungeon.doors.add(door);
+      }
+      setDoors([...g.dungeon.doors.list]);
     } else if (importRequest) {
       // new map — clear any stale editor state
       setCellHeights({});
       setCellPaints({});
       setCellDecorations({});
       setSkyboxConfig(null);
+      setDoors([]);
     }
 
     setGame(g);
 
     attachKeybindings(g, {
       bindings: {
-        moveForward: ["w", "W", "ArrowUp"],
-        moveBackward: ["s", "S", "ArrowDown"],
-        moveLeft: ["a", "A", "ArrowLeft"],
-        moveRight: ["d", "D", "ArrowRight"],
-        turnLeft: ["q", "Q"],
-        turnRight: ["e", "E"],
-        wait: [" "],
+        // v1.0.6 matches KeyboardEvent.code (not .key) for AZERTY support, so
+        // these must be physical-key codes rather than character strings.
+        moveForward: ["KeyW", "ArrowUp"],
+        moveBackward: ["KeyS", "ArrowDown"],
+        moveLeft: ["KeyA", "ArrowLeft"],
+        moveRight: ["KeyD", "ArrowRight"],
+        turnLeft: ["KeyQ"],
+        turnRight: ["KeyE"],
+        wait: ["Space"],
       },
       onAction(action, event) {
         const tag = (document.activeElement as HTMLElement)?.tagName;
@@ -413,6 +446,7 @@ export default function DungeonView() {
     });
 
     return () => {
+      g.events.off("fall-damage", onFallDamage);
       g.destroy();
     };
   }, [importRequest?.seq]);
@@ -462,6 +496,19 @@ export default function DungeonView() {
     r = createDungeonRenderer(el, game, {
       ...atlasOptions,
       ...rendererSettings,
+      outsideLight: {
+        brightness: rendererSettings.outsideLight.brightness,
+        color: hexToRgb01(rendererSettings.outsideLight.color),
+      },
+      // Always construct in firstPerson and let Effect 6 apply the real mode via
+      // renderer.setCameraMode() right after creation. Passing a non-default mode
+      // here directly would skip the engine's enterFreeMode() setup (only the
+      // setCameraMode() setter calls it), and setCameraMode() itself would then
+      // no-op because its internal cameraMode already matches — leaving 'free'
+      // mode with no OrbitControls attached and the camera stuck at the origin.
+      cameraMode: undefined,
+      cameraOffset: undefined,
+      topDownHeight: undefined,
 
       onCellHover(info) {
         hoverHandleRef.current?.remove();
@@ -476,7 +523,7 @@ export default function DungeonView() {
         );
       },
 
-      onCellClick(info) {
+      onCellClick(_e, info) {
         const tool = activeToolRef.current;
 
         if (!tool) {
@@ -562,5 +609,77 @@ export default function DungeonView() {
     renderer.setSkybox({ faces: skyboxConfig.faces, rotationY: skyboxConfig.rotationY }).catch(() => {});
   }, [renderer, skyboxConfig]);
 
-  return <div ref={viewportRef} style={{ position: "absolute", inset: 0 }} />;
+  // Effect 5: sync outside/sky lighting at runtime — no renderer recreation needed
+  useEffect(() => {
+    if (!renderer) return;
+    renderer.setOutsideLight({
+      brightness: rendererSettings.outsideLight.brightness,
+      color: hexToRgb01(rendererSettings.outsideLight.color),
+    });
+  }, [renderer, rendererSettings.outsideLight]);
+
+  // Effect 6: sync camera mode/offset/top-down height at runtime — no renderer recreation needed
+  useEffect(() => {
+    if (!renderer || !game) return;
+    // 'free' mode hands camera.position/rotation entirely to OrbitControls, which
+    // only orbits around a target — it never moves the camera to face it. On a
+    // freshly (re)created renderer the camera hasn't been positioned by a single
+    // firstPerson/thirdPerson tick yet, so it's still sitting at the THREE.js
+    // default origin. Give it a sensible starting position (mirroring thirdPerson
+    // framing) before handing off, or 'free' mode opens on a black frame.
+    if (rendererSettings.cameraMode === "free") {
+      const ts = rendererSettings.tileSize;
+      renderer.camera.position.set(
+        (game.player.x + 0.5) * ts + rendererSettings.cameraOffset.x,
+        rendererSettings.ceilingHeight * rendererSettings.eyeHeightFactor +
+          rendererSettings.cameraOffset.y,
+        (game.player.z + 0.5) * ts + rendererSettings.cameraOffset.z,
+      );
+    }
+    renderer.setCameraMode(rendererSettings.cameraMode, {
+      offset: rendererSettings.cameraOffset,
+      topDownHeight: rendererSettings.topDownHeight,
+    });
+  }, [
+    renderer,
+    game,
+    rendererSettings.cameraMode,
+    rendererSettings.cameraOffset,
+    rendererSettings.topDownHeight,
+    rendererSettings.tileSize,
+    rendererSettings.ceilingHeight,
+    rendererSettings.eyeHeightFactor,
+  ]);
+
+  // Effect 7: sync doors to the render layer — runs after every (re)creation and
+  // whenever doors are added/removed/edited (DoorEditor bumps `doors` to signal it).
+  useEffect(() => {
+    if (!renderer || !game) return;
+    renderer.setDoors(game.dungeon.doors.list);
+  }, [renderer, game, doors]);
+
+  return (
+    <>
+      <div ref={viewportRef} style={{ position: "absolute", inset: 0 }} />
+      {fallToast && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: 48,
+            left: "50%",
+            transform: "translateX(-50%)",
+            background: "#1a2040",
+            border: "1px solid #4060c0",
+            borderRadius: 4,
+            color: "#c8d0f8",
+            fontSize: 12,
+            padding: "6px 14px",
+            pointerEvents: "none",
+          }}
+        >
+          {fallToast}
+        </div>
+      )}
+    </>
+  );
 }

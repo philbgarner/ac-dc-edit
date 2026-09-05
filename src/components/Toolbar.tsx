@@ -2,9 +2,11 @@ import { useState, useRef } from "react";
 import { exportDungeonMap, dungeonMapFromJson } from "atomic-core";
 import type { BspDungeonOutputs } from "atomic-core";
 import { useData } from "../DataContext";
+import { hexToRgb01 } from "../colorUtils";
 import AtlasImportModal from "./AtlasImportModal";
 import DungeonSettingsModal from "./DungeonSettingsModal";
 import DungeonLightsModal from "./DungeonLightsModal";
+import DoorEditorModal from "./DoorEditorModal";
 import NewMapModal from "./NewMapModal";
 
 interface Props {
@@ -16,6 +18,7 @@ export default function Toolbar({ onOpenMapEditor }: Props) {
   const [showSettings, setShowSettings] = useState(false);
   const [showNewMap, setShowNewMap] = useState(false);
   const [showLights, setShowLights] = useState(false);
+  const [showDoors, setShowDoors] = useState(false);
   const { game, generatorOptions, setImportRequest, setImportRawFile, cellDecorations, rendererSettings, skyboxConfig } = useData();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -39,8 +42,15 @@ export default function Toolbar({ onOpenMapEditor }: Props) {
       }));
     const mapFile = exportDungeonMap(game.dungeon.outputs as BspDungeonOutputs, {
       generatorOptions,
-      rendererOptions: rendererSettings,
+      rendererOptions: {
+        ...rendererSettings,
+        outsideLight: {
+          brightness: rendererSettings.outsideLight.brightness,
+          color: hexToRgb01(rendererSettings.outsideLight.color),
+        },
+      },
       paintMap: game.dungeon.paintMap,
+      doors: game.dungeon.doors.list,
     });
     const editorFile = {
       ...mapFile,
@@ -136,6 +146,9 @@ export default function Toolbar({ onOpenMapEditor }: Props) {
         <button onClick={() => setShowLights(true)} style={btnStyle}>
           Lights
         </button>
+        <button onClick={() => setShowDoors(true)} style={btnStyle}>
+          Doors
+        </button>
         <button onClick={() => setShowSettings(true)} style={btnStyle}>
           Settings
         </button>
@@ -151,6 +164,9 @@ export default function Toolbar({ onOpenMapEditor }: Props) {
       )}
       {showLights && (
         <DungeonLightsModal onClose={() => setShowLights(false)} />
+      )}
+      {showDoors && (
+        <DoorEditorModal onClose={() => setShowDoors(false)} />
       )}
     </>
   );

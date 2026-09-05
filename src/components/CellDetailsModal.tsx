@@ -8,40 +8,17 @@ import ColliderFlagsEditor from "./ColliderFlagsEditor";
 import DecorationEditor from "./DecorationEditor";
 import { useData } from "../DataContext";
 import type { DecorationPlacement } from "../DataContext";
-import { createEntity, setSkyPanelCount, setCeilingPanelCount } from "atomic-core";
-import type { SpriteMap } from "atomic-core";
+import {
+  createEntity,
+  setSkyPanelCount,
+  setCeilingPanelCount,
+  setFloorHeightOffset,
+  setCeilingHeightOffset,
+} from "atomic-core";
+import type { SpriteMap, BspDungeonOutputs } from "atomic-core";
 import styles from "./CellDetailsModal.module.css";
-
-type RoomEntry = {
-  id?: number;
-  type: string;
-  rect: { x: number; y: number; w: number; h: number };
-  connections?: number[];
-};
-
-function computeRegionRect(
-  data: Uint8Array,
-  W: number,
-  H: number,
-  id: number,
-): { x: number; y: number; w: number; h: number } | null {
-  let minX = W,
-    maxX = -1,
-    minZ = H,
-    maxZ = -1;
-  for (let z = 0; z < H; z++) {
-    for (let x = 0; x < W; x++) {
-      if (data[z * W + x] === id) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (z < minZ) minZ = z;
-        if (z > maxZ) maxZ = z;
-      }
-    }
-  }
-  if (maxX < 0) return null;
-  return { x: minX, y: minZ, w: maxX - minX + 1, h: maxZ - minZ + 1 };
-}
+import { computeRegionRect, SliderRow, OFFSET_NEUTRAL } from "./cellHelpers";
+import { findOpenDoorCandidates } from "../doorCandidates";
 
 function readR8(
   tex: { image: { data: ArrayLike<number> } },
@@ -86,72 +63,6 @@ function Row({ label, value }: RowProps) {
   );
 }
 
-const OFFSET_NEUTRAL = 128;
-const OFFSET_STEP_MIN = -127,
-  OFFSET_STEP_MAX = 127;
-
-interface SliderRowProps {
-  label: string;
-  steps: number;
-  isPit?: boolean;
-  isSky?: boolean;
-  onChange: (steps: number) => void;
-  onPitToggle?: () => void;
-  onSkyToggle?: () => void;
-}
-function SliderRow({
-  label,
-  steps,
-  isPit,
-  isSky,
-  onChange,
-  onPitToggle,
-  onSkyToggle,
-}: SliderRowProps) {
-  return (
-    <div className={styles.sliderRow}>
-      <span className={styles.sliderLabel}>{label}</span>
-      <input
-        type="range"
-        min={OFFSET_STEP_MIN}
-        max={OFFSET_STEP_MAX}
-        step={1}
-        value={isPit ? OFFSET_STEP_MIN : isSky ? OFFSET_STEP_MAX : steps}
-        disabled={isPit || isSky}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className={styles.slider}
-      />
-      {isPit ? (
-        <span className={styles.sliderValuePit}>pit</span>
-      ) : isSky ? (
-        <span className={styles.sliderValuePit}>sky</span>
-      ) : (
-        <span className={styles.sliderValue}>
-          {steps > 0 ? `+${steps}` : steps}
-        </span>
-      )}
-      {onPitToggle && (
-        <button
-          onClick={onPitToggle}
-          title={isPit ? "Remove pit" : "Set as pit"}
-          className={`${styles.pitBtn} ${isPit ? styles.pitBtnActive : styles.pitBtnInactive}`}
-        >
-          pit
-        </button>
-      )}
-      {onSkyToggle && (
-        <button
-          onClick={onSkyToggle}
-          title={isSky ? "Remove sky" : "Set as sky"}
-          className={`${styles.pitBtn} ${isSky ? styles.pitBtnActive : styles.pitBtnInactive}`}
-        >
-          sky
-        </button>
-      )}
-    </div>
-  );
-}
-
 interface Props {
   onClose: () => void;
 }
@@ -173,6 +84,8 @@ export default function CellDetailsModal({ onClose }: Props) {
     cellDecorations,
     setCellDecorations,
     renderer,
+    doors,
+    setDoors,
   } = useData();
   const [paintOpen, setPaintOpen] = useState(false);
   const [skirtOpen, setSkirtOpen] = useState(false);
@@ -193,21 +106,20 @@ export default function CellDetailsModal({ onClose }: Props) {
   let wallType: number | null = null;
   let ceilType: number | null = null;
 
+  const cellData = game?.dungeon.getCell(cx, cz) ?? null;
   if (outputs) {
-    const t = outputs.textures;
-    isSolid = readR8(t.solid as never, width, cx, cz) !== 0;
-    distToWall = readR8(t.distanceToWall as never, width, cx, cz);
-    hazard = readR8(t.hazards as never, width, cx, cz);
-    temperature = readR8(t.temperature as never, width, cx, cz);
-    floorType = readR8(t.floorType as never, width, cx, cz);
-    wallType = readR8(t.wallType as never, width, cx, cz);
-    ceilType = readR8(t.ceilingType as never, width, cx, cz);
+    distToWall = readR8(outputs.textures.distanceToWall as never, width, cx, cz);
+  }
+  if (cellData) {
+    isSolid = cellData.solid;
+    hazard = cellData.hazard;
+    temperature = cellData.temperature;
+    floorType = cellData.floorType;
+    wallType = cellData.wallType;
+    ceilType = cellData.ceilingType;
   }
 
-  const bspOutputs = outputs as {
-    rooms?: Map<number, RoomEntry>;
-    fullRegionIds?: Uint8Array;
-  } | null;
+  const bspOutputs = outputs as BspDungeonOutputs | null;
   const roomsMap = bspOutputs?.rooms;
   const regionIds = roomsMap
     ? Array.from(roomsMap.keys()).sort((a, b) => a - b)
@@ -304,17 +216,13 @@ export default function CellDetailsModal({ onClose }: Props) {
   const ceilSteps = ceilIsSky ? 0 : OFFSET_NEUTRAL - ceilR8;
 
   function writeFloor(r8: number) {
-    if (texFloor?.image.data) {
-      (texFloor.image.data as Uint8Array)[cz * width + cx] = r8;
-    }
+    if (outputs) setFloorHeightOffset(outputs, cx, cz, r8);
     setCellHeights({ ...cellHeights, [key]: { floor: r8, ceil: ceilR8 } });
     renderer?.rebuild();
   }
 
   function writeCeil(r8: number) {
-    if (texCeil?.image.data) {
-      (texCeil.image.data as Uint8Array)[cz * width + cx] = r8;
-    }
+    if (outputs) setCeilingHeightOffset(outputs, cx, cz, r8);
     setCellHeights({ ...cellHeights, [key]: { floor: floorR8, ceil: r8 } });
     renderer?.rebuild();
   }
@@ -405,6 +313,42 @@ export default function CellDetailsModal({ onClose }: Props) {
     }
     setCellDecorations({ ...cellDecorations, [key]: synced });
     renderer?.rebuild();
+  }
+
+  const doorHere = game?.dungeon.doors.at(cx, cz);
+  // Placement is only offered at existing corridor↔room openings — carving a new
+  // opening through solid wall isn't supported by this editor (see doorCandidates.ts).
+  const doorCandidateHere =
+    !doorHere && bspOutputs
+      ? findOpenDoorCandidates(bspOutputs).find((c) => c.x === cx && c.z === cz)
+      : undefined;
+
+  function refreshDoors() {
+    if (!game) return;
+    const list = [...game.dungeon.doors.list];
+    setDoors(list);
+    renderer?.setDoors(list);
+  }
+
+  function addDoorHere() {
+    if (!game || !doorCandidateHere) return;
+    game.dungeon.doors.add({
+      id: crypto.randomUUID(),
+      x: doorCandidateHere.x,
+      z: doorCandidateHere.z,
+      yaw: doorCandidateHere.yaw,
+      roomId: doorCandidateHere.roomId,
+      keyId: -1,
+      locked: false,
+      visual: { frameTile: atlasConfig?.wallTile || "", paneTile: atlasConfig?.wallTile || "" },
+    });
+    refreshDoors();
+  }
+
+  function removeDoorHere() {
+    if (!doorHere) return;
+    game?.dungeon.doors.remove(doorHere.id);
+    refreshDoors();
   }
 
   return (
@@ -658,6 +602,41 @@ export default function CellDetailsModal({ onClose }: Props) {
                 …
               </button>
             </div>
+          </AccordionSection>
+        )}
+
+        {outputs && (doorHere || doorCandidateHere) && (
+          <AccordionSection title={`Door${doorHere ? ` (${doorHere.locked ? "locked" : doorHere.open ? "open" : "closed"})` : ""}`}>
+            {doorHere ? (
+              <div className={styles.rowCenter}>
+                <button
+                  onClick={() => { game?.dungeon.doors.toggle(doorHere.id); refreshDoors(); }}
+                  className={styles.ellipsisBtn}
+                >
+                  {doorHere.open ? "Close" : "Open"}
+                </button>
+                <button
+                  onClick={() => {
+                    if (doorHere.locked) game?.dungeon.doors.unlock(doorHere.id);
+                    else game?.dungeon.doors.lock(doorHere.id);
+                    refreshDoors();
+                  }}
+                  className={styles.ellipsisBtn}
+                >
+                  {doorHere.locked ? "Unlock" : "Lock"}
+                </button>
+                <button onClick={removeDoorHere} className={styles.ellipsisBtn}>
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <div className={styles.rowCenter}>
+                <span className={styles.mutedNoteSm}>Open candidate — corridor↔room boundary</span>
+                <button onClick={addDoorHere} className={styles.ellipsisBtn}>
+                  Add door here
+                </button>
+              </div>
+            )}
           </AccordionSection>
         )}
 
