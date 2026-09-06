@@ -17,11 +17,14 @@ const btnStyle: React.CSSProperties = {
 };
 
 type VisualTileField = "frameTile" | "paneTile";
+const DEFAULTS_ID = "__defaults__";
 
 export default function DoorEditor() {
   const { game, renderer, doors, setDoors, atlasConfig } = useData();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [picking, setPicking] = useState<{ id: string; field: VisualTileField } | null>(null);
+  const [defaultFrameTile, setDefaultFrameTile] = useState("");
+  const [defaultPaneTile, setDefaultPaneTile] = useState("");
 
   const outputs = game?.dungeon.outputs as BspDungeonOutputs | null | undefined;
 
@@ -60,8 +63,51 @@ export default function DoorEditor() {
     refresh();
   }
 
+  // The renderer's own doorMap cache keys a built mesh by door id, and only
+  // disposes an entry when that id is absent from the *next* setDoors() call.
+  // Removing and re-adding under the SAME id never produces such a gap (the id
+  // is "active" throughout this single refresh cycle), so the stale mesh is
+  // never disposed and no new one gets built — the texture change is silently
+  // dropped. Using a fresh id forces a real dispose-then-rebuild. Does not call
+  // refresh() itself so callers can batch multiple swaps into one sync.
+  function swapDoorVisual(door: DoorRecord, patch: Partial<DoorRecord["visual"]>): { oldId: string; newId: string } {
+    const visual = { ...door.visual, ...patch };
+    const { id: oldId, x, z, yaw, roomId, keyId, locked, open } = door;
+    const newId = crypto.randomUUID();
+    game!.dungeon.doors.remove(oldId);
+    game!.dungeon.doors.add({ id: newId, x, z, yaw, roomId, keyId, locked, open, visual });
+    return { oldId, newId };
+  }
+
+  function remapExpanded(mappings: { oldId: string; newId: string }[]) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      let changed = false;
+      for (const { oldId, newId } of mappings) {
+        if (next.delete(oldId)) {
+          next.add(newId);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }
+
   function updateVisual(door: DoorRecord, patch: Partial<DoorRecord["visual"]>) {
-    door.visual = { ...door.visual, ...patch };
+    if (!game) return;
+    remapExpanded([swapDoorVisual(door, patch)]);
+    refresh();
+  }
+
+  function applyDefaultsToAll() {
+    if (!game) return;
+    const patch: Partial<DoorRecord["visual"]> = {
+      ...(defaultFrameTile && { frameTile: defaultFrameTile }),
+      ...(defaultPaneTile && { paneTile: defaultPaneTile }),
+    };
+    if (Object.keys(patch).length === 0) return;
+    const snapshot = [...game.dungeon.doors.list];
+    remapExpanded(snapshot.map((door) => swapDoorVisual(door, patch)));
     refresh();
   }
 
@@ -80,6 +126,33 @@ export default function DoorEditor() {
       {!outputs && (
         <div style={{ color: "#7080b0", fontStyle: "italic", fontSize: 12 }}>
           Generate a dungeon first to place doors.
+        </div>
+      )}
+
+      {doors.length > 0 && (
+        <div style={{ border: "1px solid #1e3050", borderRadius: 4, padding: "4px 6px", display: "flex", flexDirection: "column", gap: 4 }}>
+          <span style={{ color: "#8090c0", fontSize: 10, textTransform: "uppercase", letterSpacing: 1 }}>
+            Set default for all doors
+          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{ color: "#506080", fontSize: 10, minWidth: 60 }}>frame tile</span>
+            <button style={btnStyle} onClick={() => setPicking({ id: DEFAULTS_ID, field: "frameTile" })}>
+              {defaultFrameTile || "(none)"}
+            </button>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{ color: "#506080", fontSize: 10, minWidth: 60 }}>pane tile</span>
+            <button style={btnStyle} onClick={() => setPicking({ id: DEFAULTS_ID, field: "paneTile" })}>
+              {defaultPaneTile || "(none)"}
+            </button>
+          </div>
+          <button
+            style={{ ...btnStyle, alignSelf: "flex-start", opacity: defaultFrameTile || defaultPaneTile ? 1 : 0.5 }}
+            disabled={!defaultFrameTile && !defaultPaneTile}
+            onClick={applyDefaultsToAll}
+          >
+            Apply to all {doors.length} door{doors.length !== 1 ? "s" : ""}
+          </button>
         </div>
       )}
 
@@ -178,10 +251,19 @@ export default function DoorEditor() {
 
       {picking && (
         <SpritePickerModal
-          selected={doors.find((d) => d.id === picking.id)?.visual[picking.field] ?? ""}
+          selected={
+            picking.id === DEFAULTS_ID
+              ? (picking.field === "frameTile" ? defaultFrameTile : defaultPaneTile)
+              : (doors.find((d) => d.id === picking.id)?.visual[picking.field] ?? "")
+          }
           onSelect={(name) => {
-            const door = doors.find((d) => d.id === picking.id);
-            if (door) updateVisual(door, { [picking.field]: name });
+            if (picking.id === DEFAULTS_ID) {
+              if (picking.field === "frameTile") setDefaultFrameTile(name);
+              else setDefaultPaneTile(name);
+            } else {
+              const door = doors.find((d) => d.id === picking.id);
+              if (door) updateVisual(door, { [picking.field]: name });
+            }
             setPicking(null);
           }}
           onClose={() => setPicking(null)}

@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Modal from './Modal'
 import { useData } from '../DataContext'
-import type { CellInfo } from '../DataContext'
+import type { AtlasEntry, CellInfo } from '../DataContext'
 import type { PackedAtlas } from 'atomic-core'
 import { setFloorSkirtTiles, setCeilSkirtTiles } from 'atomic-core'
 
@@ -9,6 +9,31 @@ type SkirtFace = 'floor' | 'ceil'
 const FACES: SkirtFace[] = ['floor', 'ceil']
 const FACE_LABEL: Record<SkirtFace, string> = { floor: 'Floor Skirt', ceil: 'Ceil Skirt' }
 const TILE_SIZE = 44
+const ALL_ATLASES = '__all__'
+
+function AtlasFilterSelect({ atlasEntries, value, onChange }: {
+  atlasEntries: AtlasEntry[]
+  value: string
+  onChange: (id: string) => void
+}) {
+  if (atlasEntries.length <= 1) return null
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      style={{
+        background: '#0d1428', border: '1px solid #1e2a50', borderRadius: 3,
+        color: '#c8d0f8', padding: '4px 6px', fontSize: 12, fontFamily: 'monospace',
+        alignSelf: 'flex-start',
+      }}
+    >
+      <option value={ALL_ATLASES}>All atlases</option>
+      {atlasEntries.map((e) => (
+        <option key={e.id} value={e.id}>{e.pngName}</option>
+      ))}
+    </select>
+  )
+}
 
 function spriteStyle(packed: PackedAtlas, atlasUrl: string, name: string, displaySize: number) {
   const sprite = packed.getByName(name)
@@ -87,7 +112,7 @@ interface Props {
 }
 
 export default function SkirtPaintModal({ cx, cz, cells, onClose }: Props) {
-  const { game, atlasConfig, packedAtlasUrl, cellSkirts, setCellSkirts, renderer } = useData()
+  const { game, atlasConfig, packedAtlasUrl, atlasEntries, cellSkirts, setCellSkirts, renderer } = useData()
   const key = `${cx},${cz}`
   const existing = cellSkirts[key] ?? {}
 
@@ -101,6 +126,15 @@ export default function SkirtPaintModal({ cx, cz, cells, onClose }: Props) {
   const spriteNames = atlasConfig?.spriteNames ?? []
   const outputs = game?.dungeon.outputs
   const layers = faceLayers[face]
+
+  const [filterId, setFilterId] = useState<string>(ALL_ATLASES)
+  const visibleSpriteNames = useMemo(() => {
+    if (filterId === ALL_ATLASES) return spriteNames
+    const entry = atlasEntries.find((e) => e.id === filterId)
+    if (!entry) return spriteNames
+    const names = new Set(entry.spriteNames)
+    return spriteNames.filter((name) => names.has(name))
+  }, [filterId, spriteNames, atlasEntries])
 
   function setFaceAndResetPick(f: SkirtFace) {
     setFace(f)
@@ -221,10 +255,11 @@ export default function SkirtPaintModal({ cx, cz, cells, onClose }: Props) {
             <span style={{ color: '#7080b0', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}>
               Add to {FACE_LABEL[face].toLowerCase()}
             </span>
+            <AtlasFilterSelect atlasEntries={atlasEntries} value={filterId} onChange={setFilterId} />
             <TileGrid
               packed={atlasConfig.packed}
               atlasUrl={packedAtlasUrl}
-              spriteNames={spriteNames}
+              spriteNames={visibleSpriteNames}
               selected={picking}
               onSelect={setPicking}
             />

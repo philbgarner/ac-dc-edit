@@ -3,7 +3,9 @@ import { exportDungeonMap, dungeonMapFromJson } from "atomic-core";
 import type { BspDungeonOutputs } from "atomic-core";
 import { useData } from "../DataContext";
 import { hexToRgb01 } from "../colorUtils";
+import ExportAtlasModal from "./ExportAtlasModal";
 import AtlasImportModal from "./AtlasImportModal";
+import AtlasEditorModal from "./AtlasEditorModal";
 import DungeonSettingsModal from "./DungeonSettingsModal";
 import DungeonLightsModal from "./DungeonLightsModal";
 import DoorEditorModal from "./DoorEditorModal";
@@ -19,7 +21,9 @@ export default function Toolbar({ onOpenMapEditor }: Props) {
   const [showNewMap, setShowNewMap] = useState(false);
   const [showLights, setShowLights] = useState(false);
   const [showDoors, setShowDoors] = useState(false);
-  const { game, generatorOptions, setImportRequest, setImportRawFile, cellDecorations, rendererSettings, skyboxConfig } = useData();
+  const [showAtlasEditor, setShowAtlasEditor] = useState(false);
+  const [showExportAtlas, setShowExportAtlas] = useState(false);
+  const { game, generatorOptions, setImportRequest, setImportRawFile, cellDecorations, rendererSettings, skyboxConfig, atlasConfig, atlasEntries } = useData();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleExport = () => {
@@ -140,8 +144,19 @@ export default function Toolbar({ onOpenMapEditor }: Props) {
         <button onClick={() => fileInputRef.current?.click()} style={btnStyle}>
           Import Map
         </button>
+        <button
+          onClick={() => setShowExportAtlas(true)}
+          disabled={!atlasConfig && atlasEntries.length === 0}
+          title={atlasConfig || atlasEntries.length > 0 ? "Download an atlas as PNG + JSON" : "Load an atlas first"}
+          style={{ ...btnStyle, opacity: atlasConfig || atlasEntries.length > 0 ? 1 : 0.5 }}
+        >
+          Export Atlas
+        </button>
         <button onClick={() => setShowImport(true)} style={btnStyle}>
           Import Atlas
+        </button>
+        <button onClick={() => setShowAtlasEditor(true)} style={btnStyle}>
+          Atlas Editor
         </button>
         <button onClick={() => setShowLights(true)} style={btnStyle}>
           Lights
@@ -158,7 +173,13 @@ export default function Toolbar({ onOpenMapEditor }: Props) {
       </div>
 
       {showNewMap && <NewMapModal onClose={() => setShowNewMap(false)} />}
+      {showExportAtlas && (
+        <ExportAtlasModal onClose={() => setShowExportAtlas(false)} />
+      )}
       {showImport && <AtlasImportModal onClose={() => setShowImport(false)} />}
+      {showAtlasEditor && (
+        <AtlasEditorModal onClose={() => setShowAtlasEditor(false)} />
+      )}
       {showSettings && (
         <DungeonSettingsModal onClose={() => setShowSettings(false)} />
       )}

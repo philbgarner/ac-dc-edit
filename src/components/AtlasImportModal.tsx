@@ -1,13 +1,15 @@
 import { useRef, useState } from "react";
-import { loadMultiAtlas, packedAtlasResolver } from "atomic-core";
 import type { TextureAtlasJson, PackedAtlas } from "atomic-core";
 import { useData } from "../DataContext";
 import type { AtlasEntry } from "../DataContext";
+import { bakeAtlasConfig } from "../atlasApply";
 import Modal from "./Modal";
 
 interface Props {
   onClose: () => void;
 }
+
+const ALL_ATLASES = "__all__";
 
 // ── Shared micro-styles ───────────────────────────────────────────────────────
 
@@ -196,6 +198,7 @@ export default function AtlasImportModal({ onClose }: Props) {
 
   const [loading, setLoading] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
+  const [filterId, setFilterId] = useState<string>(ALL_ATLASES);
 
   // ── Draft handlers ──────────────────────────────────────────────────────────
 
@@ -278,25 +281,14 @@ export default function AtlasImportModal({ onClose }: Props) {
     setLoading(true);
     setApplyError(null);
     try {
-      const sources = atlasEntries.map((e) => ({
-        imageUrl: e.objectUrl,
-        atlasJson: e.json,
-      }));
-      const packed = await loadMultiAtlas(sources, {
-        showLoadingScreen: false,
-      });
-      const resolver = packedAtlasResolver(packed);
-      const spriteNames = dedupe(atlasEntries.flatMap((e) => e.spriteNames));
-      setAtlasConfig({
-        packed,
-        resolver,
-        spriteNames,
+      const config = await bakeAtlasConfig(atlasEntries, {
         floorTile,
         wallTile,
         ceilTile,
         floorSkirtTile,
         ceilSkirtTile,
       });
+      setAtlasConfig(config);
       onClose();
     } catch (e) {
       setApplyError(e instanceof Error ? e.message : "Failed to load atlases");
@@ -328,6 +320,13 @@ export default function AtlasImportModal({ onClose }: Props) {
           },
         ]
       : atlasEntries;
+
+  const visibleSpriteNames =
+    filterId === ALL_ATLASES
+      ? allSpriteNames
+      : allSpriteNames.filter((name) =>
+          entriesForGrid.find((e) => e.id === filterId)?.spriteNames.includes(name),
+        );
 
   const tileRows: [string, string, (v: string) => void, boolean][] = [
     ["Floor", floorTile, setFloorTile, true],
@@ -485,36 +484,61 @@ export default function AtlasImportModal({ onClose }: Props) {
               Add an atlas to assign tiles.
             </span>
           ) : (
-            tileRows.map(([name, value, setter, required]) => (
-              <div
-                key={name}
-                style={{ display: "flex", flexDirection: "column", gap: 6 }}
-              >
-                <div style={{ ...row }}>
-                  <span style={{ ...label, minWidth: 72 }}>
-                    {name}
-                    {required && <span style={{ color: "#e05050" }}> *</span>}
-                  </span>
-                  {value ? (
-                    <span style={{ fontSize: 11, color: "#6080b0" }}>
-                      {value}
+            <>
+              {entriesForGrid.length > 1 && (
+                <select
+                  value={filterId}
+                  onChange={(e) => setFilterId(e.target.value)}
+                  style={{
+                    background: "#0d1428",
+                    border: "1px solid #1e2a50",
+                    borderRadius: 3,
+                    color: "#c8d0f8",
+                    padding: "4px 6px",
+                    fontSize: 12,
+                    fontFamily: "monospace",
+                    alignSelf: "flex-start",
+                  }}
+                >
+                  <option value={ALL_ATLASES}>All atlases</option>
+                  {entriesForGrid.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.pngName}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {tileRows.map(([name, value, setter, required]) => (
+                <div
+                  key={name}
+                  style={{ display: "flex", flexDirection: "column", gap: 6 }}
+                >
+                  <div style={{ ...row }}>
+                    <span style={{ ...label, minWidth: 72 }}>
+                      {name}
+                      {required && <span style={{ color: "#e05050" }}> *</span>}
                     </span>
-                  ) : (
-                    <span style={{ fontSize: 11, color: "#506080" }}>
-                      {required ? "— choose below —" : "— optional —"}
-                    </span>
-                  )}
+                    {value ? (
+                      <span style={{ fontSize: 11, color: "#6080b0" }}>
+                        {value}
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: 11, color: "#506080" }}>
+                        {required ? "— choose below —" : "— optional —"}
+                      </span>
+                    )}
+                  </div>
+                  <TileGrid
+                    packed={atlasConfig?.packed ?? null}
+                    atlasUrl={packedAtlasUrl}
+                    entries={entriesForGrid}
+                    spriteNames={visibleSpriteNames}
+                    value={value}
+                    onChange={setter}
+                  />
                 </div>
-                <TileGrid
-                  packed={atlasConfig?.packed ?? null}
-                  atlasUrl={packedAtlasUrl}
-                  entries={entriesForGrid}
-                  spriteNames={allSpriteNames}
-                  value={value}
-                  onChange={setter}
-                />
-              </div>
-            ))
+              ))}
+            </>
           )}
         </div>
       </div>

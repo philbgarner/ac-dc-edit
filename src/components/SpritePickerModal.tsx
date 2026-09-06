@@ -1,8 +1,10 @@
+import { useMemo, useState } from 'react'
 import Modal from './Modal'
 import { useData } from '../DataContext'
 import type { PackedAtlas } from 'atomic-core'
 
 const TILE_SIZE = 44
+const ALL_ATLASES = '__all__'
 
 function spriteStyle(packed: PackedAtlas, atlasUrl: string, name: string, displaySize: number) {
   const sprite = packed.getByName(name)
@@ -30,10 +32,25 @@ interface Props {
 }
 
 export default function SpritePickerModal({ selected, onSelect, onClose }: Props) {
-  const { atlasConfig, packedAtlasUrl } = useData()
+  const { atlasConfig, packedAtlasUrl, atlasEntries } = useData()
 
   const packed = atlasConfig?.packed
   const spriteNames = atlasConfig?.spriteNames ?? []
+
+  // Default to whichever atlas currently owns the selected sprite, so reopening
+  // the picker for an existing assignment starts scoped to its own set.
+  const [filterId, setFilterId] = useState<string>(() => {
+    const owner = atlasEntries.find((e) => e.spriteNames.includes(selected))
+    return owner?.id ?? ALL_ATLASES
+  })
+
+  const visibleNames = useMemo(() => {
+    if (filterId === ALL_ATLASES) return spriteNames
+    const entry = atlasEntries.find((e) => e.id === filterId)
+    if (!entry) return spriteNames
+    const names = new Set(entry.spriteNames)
+    return spriteNames.filter((name) => names.has(name))
+  }, [filterId, spriteNames, atlasEntries])
 
   function pick(name: string) {
     onSelect(name)
@@ -43,6 +60,22 @@ export default function SpritePickerModal({ selected, onSelect, onClose }: Props
   return (
     <Modal title="Pick Sprite" onClose={onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {atlasEntries.length > 1 && (
+          <select
+            value={filterId}
+            onChange={(e) => setFilterId(e.target.value)}
+            style={{
+              background: '#0d1428', border: '1px solid #1e2a50', borderRadius: 3,
+              color: '#c8d0f8', padding: '4px 6px', fontSize: 12, fontFamily: 'monospace',
+              alignSelf: 'flex-start',
+            }}
+          >
+            <option value={ALL_ATLASES}>All atlases</option>
+            {atlasEntries.map((e) => (
+              <option key={e.id} value={e.id}>{e.pngName}</option>
+            ))}
+          </select>
+        )}
         {packed && packedAtlasUrl ? (
           <div style={{
             display: 'flex', flexWrap: 'wrap', gap: 3,
@@ -50,7 +83,7 @@ export default function SpritePickerModal({ selected, onSelect, onClose }: Props
             background: '#0d1020', borderRadius: 4, padding: 6,
             border: '1px solid #1e2a50',
           }}>
-            {spriteNames.map(name => {
+            {visibleNames.map(name => {
               const style = spriteStyle(packed, packedAtlasUrl, name, TILE_SIZE)
               if (!style) return null
               const isSelected = name === selected
