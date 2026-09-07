@@ -73,6 +73,58 @@ export default function FluidDefEditor({ fluidDefs, onChange }: Props) {
                 style={{ ...inputStyle, width: 56 }}
               />
             </div>
+            <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ color: '#506080', fontSize: 10, minWidth: 52 }}>opacity</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={def.opacity ?? 0.85}
+                onChange={(e) => update(id, { opacity: Number(e.target.value) })}
+                style={{ flex: 1 }}
+              />
+              <span style={{ color: '#8090c0', fontSize: 10, minWidth: 28, textAlign: 'right' }}>
+                {(def.opacity ?? 0.85).toFixed(2)}
+              </span>
+            </div>
+            <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ color: '#506080', fontSize: 10, minWidth: 52 }}>refraction</span>
+              <input
+                type="range"
+                min={0}
+                max={2}
+                step={0.05}
+                value={def.refractionIndex ?? 0}
+                onChange={(e) => update(id, { refractionIndex: Number(e.target.value) })}
+                style={{ flex: 1 }}
+              />
+              <span style={{ color: '#8090c0', fontSize: 10, minWidth: 28, textAlign: 'right' }}>
+                {(def.refractionIndex ?? 0).toFixed(2)}
+              </span>
+            </div>
+            <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ color: '#506080', fontSize: 10, minWidth: 52 }}>glow</span>
+              <input
+                type="color"
+                value={rgb01ToHex(def.glowColor ?? [0, 0, 0])}
+                onChange={(e) => update(id, { glowColor: hexToRgb01(e.target.value) })}
+                title="Glow color"
+                style={{ width: 28, height: 20, border: '1px solid #304060', borderRadius: 3, cursor: 'pointer', background: 'none', padding: 1 }}
+              />
+              <input
+                type="range"
+                min={0}
+                max={2}
+                step={0.05}
+                value={def.glowIntensity ?? 0}
+                onChange={(e) => update(id, { glowIntensity: Number(e.target.value) })}
+                style={{ flex: 1 }}
+              />
+              <span style={{ color: '#8090c0', fontSize: 10, minWidth: 28, textAlign: 'right' }}>
+                {(def.glowIntensity ?? 0).toFixed(2)}
+              </span>
+            </div>
           </div>
         )
       })}

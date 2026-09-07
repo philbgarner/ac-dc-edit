@@ -648,8 +648,9 @@ export default function DungeonView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, atlasConfig, rendererSettings, fluidField]);
 
-  // Effect: live-update the fluid palette's colors whenever fluidDefs changes,
-  // without tearing down and rebuilding the whole renderer/surface mesh.
+  // Effect: live-update the fluid palette's colors and per-type rendering
+  // properties (opacity/refraction/glow) whenever fluidDefs changes, without
+  // tearing down and rebuilding the whole renderer/surface mesh.
   useEffect(() => {
     if (!fluidSurface) return;
     const palette = new Float32Array(MAX_FLUID_PALETTE_SIZE * 3);
@@ -659,6 +660,12 @@ export default function DungeonView() {
       palette[id * 3] = def.color[0];
       palette[id * 3 + 1] = def.color[1];
       palette[id * 3 + 2] = def.color[2];
+      fluidSurface.setFluidProperty(id, {
+        opacity: def.opacity,
+        refractionIndex: def.refractionIndex,
+        glowColor: def.glowColor,
+        glowIntensity: def.glowIntensity,
+      });
     }
     fluidSurface.material.uniforms.uPalette.value = palette;
   }, [fluidSurface, fluidDefs]);
