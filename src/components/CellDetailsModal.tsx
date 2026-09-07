@@ -14,11 +14,13 @@ import {
   setCeilingPanelCount,
   setFloorHeightOffset,
   setCeilingHeightOffset,
+  MAX_MASS,
 } from "atomic-core";
 import type { SpriteMap, BspDungeonOutputs } from "atomic-core";
 import styles from "./CellDetailsModal.module.css";
 import { computeRegionRect, SliderRow, OFFSET_NEUTRAL } from "./cellHelpers";
 import { findOpenDoorCandidates } from "../doorCandidates";
+import { getFluidCell, writeFluidCell } from "../fluidHelpers";
 
 function readR8(
   tex: { image: { data: ArrayLike<number> } },
@@ -86,6 +88,9 @@ export default function CellDetailsModal({ onClose }: Props) {
     renderer,
     doors,
     setDoors,
+    fluidField,
+    fluidSurface,
+    fluidDefs,
   } = useData();
   const [paintOpen, setPaintOpen] = useState(false);
   const [skirtOpen, setSkirtOpen] = useState(false);
@@ -262,6 +267,24 @@ export default function CellDetailsModal({ onClose }: Props) {
     }
     setCellColliderFlags({ ...cellColliderFlags, [key]: v });
     renderer?.rebuild();
+  }
+
+  const fluidHere = fluidField && outputs ? getFluidCell(fluidField, outputs, cx, cz) : null;
+  const fluidTypeIds = Object.keys(fluidDefs).map(Number).sort((a, b) => a - b);
+  // How many steps below neutral floor this cell sits — mass is expressed in
+  // the same step units as floorElevation (DEFAULT_STEP_HEIGHT = 1 per step),
+  // so a pit needs mass roughly equal to its depth to fill to the rim. MAX_MASS
+  // (1.0) is only the simulation's own per-tick transfer cap, not an authoring
+  // limit — since we never run stepFluid here, a static cell's mass can be set
+  // to whatever depth is wanted.
+  const pitDepth = Math.max(0, -floorSteps);
+  const fluidSliderMax = pitDepth > 0 ? pitDepth + 1 : MAX_MASS;
+
+  function writeFluid(type: number, mass: number) {
+    if (!fluidField || !outputs) return;
+    writeFluidCell(fluidField, outputs, cx, cz, type, mass);
+    fluidSurface?.sync();
+    forceUpdate((n) => n + 1);
   }
 
   function syncDecorations(decs: DecorationPlacement[]) {
@@ -443,6 +466,70 @@ export default function CellDetailsModal({ onClose }: Props) {
               customFlagNames={customFlagNames}
               onCustomFlagNamesChange={setCustomFlagNames}
             />
+          </AccordionSection>
+        )}
+
+        {fluidField && (
+          <AccordionSection
+            title={`Fluid${fluidHere && fluidHere.mass > 0 ? ` (${fluidDefs[fluidHere.type]?.name ?? fluidHere.type}, depth ${fluidHere.mass.toFixed(2)})` : ""}`}
+          >
+            {fluidHere?.isSolid ? (
+              <span className={styles.mutedNoteSm}>
+                cell is solid — cannot hold fluid
+              </span>
+            ) : fluidTypeIds.length === 0 ? (
+              <span className={styles.mutedNoteSm}>
+                no fluid types defined — add one via the Fluids toolbar button
+              </span>
+            ) : (
+              <>
+                <div className={styles.rowCenter}>
+                  <span className={styles.labelWide}>Fluid type</span>
+                  <select
+                    value={fluidHere?.type ?? 0}
+                    onChange={(e) => {
+                      const type = Number(e.target.value);
+                      const mass = type === 0 ? 0 : (fluidHere?.mass || (pitDepth > 0 ? pitDepth : MAX_MASS));
+                      writeFluid(type, mass);
+                    }}
+                    className={styles.select}
+                  >
+                    <option value={0}>None</option>
+                    {fluidTypeIds.map((id) => (
+                      <option key={id} value={id}>
+                        {fluidDefs[id]!.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {fluidHere && fluidHere.type > 0 && (
+                  <>
+                    <div className={styles.sliderRow}>
+                      <span className={styles.sliderLabel}>Depth</span>
+                      <input
+                        type="range" min={0} max={fluidSliderMax} step={0.05} value={fluidHere.mass}
+                        onChange={(e) => writeFluid(fluidHere.type, Number(e.target.value))}
+                        className={styles.slider}
+                      />
+                      <span className={styles.sliderValue}>{fluidHere.mass.toFixed(2)}</span>
+                    </div>
+                    {pitDepth > 0 && (
+                      <div className={styles.rowCenter}>
+                        <span className={styles.mutedNoteSm}>
+                          pit is {pitDepth} step{pitDepth === 1 ? "" : "s"} deep
+                        </span>
+                        <button
+                          onClick={() => writeFluid(fluidHere.type, pitDepth)}
+                          className={styles.ellipsisBtn}
+                        >
+                          Fill to floor level
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
           </AccordionSection>
         )}
 

@@ -10,10 +10,12 @@ import {
   setCeilingPanelCount,
   setFloorHeightOffset,
   setCeilingHeightOffset,
+  MAX_MASS,
 } from "atomic-core";
 import type { BspDungeonOutputs } from "atomic-core";
 import styles from "./CellDetailsModal.module.css";
 import { computeRegionRect, SliderRow, OFFSET_NEUTRAL } from "./cellHelpers";
+import { getFluidCell, writeFluidCell } from "../fluidHelpers";
 
 interface Props {
   onClose: () => void;
@@ -31,6 +33,9 @@ export default function MultiCellDetailsModal({ onClose }: Props) {
     customFlagNames,
     setCustomFlagNames,
     renderer,
+    fluidField,
+    fluidSurface,
+    fluidDefs,
   } = useData();
   const [floorSteps, setFloorSteps] = useState(0);
   const [ceilSteps, setCeilSteps] = useState(0);
@@ -183,6 +188,25 @@ export default function MultiCellDetailsModal({ onClose }: Props) {
     for (const { cx, cz } of selectedCells) next[`${cx},${cz}`] = v;
     setCellColliderFlags(next);
     renderer?.rebuild();
+  }
+
+  const fluidTypeIds = Object.keys(fluidDefs).map(Number).sort((a, b) => a - b);
+  const fluidHere = fluidField && outputs ? getFluidCell(fluidField, outputs, firstCell.cx, firstCell.cz) : null;
+  // Pit depth of the first selected cell (see CellDetailsModal for why mass
+  // isn't capped at MAX_MASS here) — applied uniformly to the whole
+  // selection, matching this modal's existing "shown from first cell" convention.
+  const firstFloorR8: number = texFloor?.image.data
+    ? ((texFloor.image.data as Uint8Array)[firstCell.cz * width + firstCell.cx] ?? OFFSET_NEUTRAL)
+    : OFFSET_NEUTRAL;
+  const firstFloorStepsForFluid = firstFloorR8 === 0 ? 0 : firstFloorR8 - OFFSET_NEUTRAL;
+  const fluidPitDepth = Math.max(0, -firstFloorStepsForFluid);
+  const fluidSliderMax = fluidPitDepth > 0 ? fluidPitDepth + 1 : MAX_MASS;
+
+  function writeAllFluid(type: number, mass: number) {
+    if (!fluidField || !outputs) return;
+    for (const { cx, cz } of selectedCells) writeFluidCell(fluidField, outputs, cx, cz, type, mass);
+    fluidSurface?.sync();
+    forceUpdate((n) => n + 1);
   }
 
   return (
@@ -375,6 +399,68 @@ export default function MultiCellDetailsModal({ onClose }: Props) {
               customFlagNames={customFlagNames}
               onCustomFlagNamesChange={setCustomFlagNames}
             />
+          </AccordionSection>
+        )}
+
+        {fluidField && (
+          <AccordionSection title="Fluid">
+            <div className={styles.mutedNoteSm} style={{ marginBottom: 4 }}>
+              Applies to all {selectedCells.length} selected cells (shown from
+              first cell); solid cells are skipped
+            </div>
+            {fluidTypeIds.length === 0 ? (
+              <span className={styles.mutedNoteSm}>
+                no fluid types defined — add one via the Fluids toolbar button
+              </span>
+            ) : (
+              <>
+                <div className={styles.rowCenter}>
+                  <span className={styles.labelWide}>Fluid type</span>
+                  <select
+                    value={fluidHere?.type ?? 0}
+                    onChange={(e) => {
+                      const type = Number(e.target.value);
+                      const mass = type === 0 ? 0 : (fluidHere?.mass || (fluidPitDepth > 0 ? fluidPitDepth : MAX_MASS));
+                      writeAllFluid(type, mass);
+                    }}
+                    className={styles.select}
+                  >
+                    <option value={0}>None</option>
+                    {fluidTypeIds.map((id) => (
+                      <option key={id} value={id}>
+                        {fluidDefs[id]!.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {fluidHere && fluidHere.type > 0 && (
+                  <>
+                    <div className={styles.sliderRow}>
+                      <span className={styles.sliderLabel}>Depth</span>
+                      <input
+                        type="range" min={0} max={fluidSliderMax} step={0.05} value={fluidHere.mass}
+                        onChange={(e) => writeAllFluid(fluidHere.type, Number(e.target.value))}
+                        className={styles.slider}
+                      />
+                      <span className={styles.sliderValue}>{fluidHere.mass.toFixed(2)}</span>
+                    </div>
+                    {fluidPitDepth > 0 && (
+                      <div className={styles.rowCenter}>
+                        <span className={styles.mutedNoteSm}>
+                          first cell's pit is {fluidPitDepth} step{fluidPitDepth === 1 ? "" : "s"} deep
+                        </span>
+                        <button
+                          onClick={() => writeAllFluid(fluidHere.type, fluidPitDepth)}
+                          className={styles.ellipsisBtn}
+                        >
+                          Fill to floor level
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
           </AccordionSection>
         )}
 

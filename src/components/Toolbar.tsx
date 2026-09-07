@@ -10,6 +10,8 @@ import DungeonSettingsModal from "./DungeonSettingsModal";
 import DungeonLightsModal from "./DungeonLightsModal";
 import DoorEditorModal from "./DoorEditorModal";
 import NewMapModal from "./NewMapModal";
+import FluidDefsModal from "./FluidDefsModal";
+import { serializeFluidField } from "../fluidHelpers";
 
 interface Props {
   onOpenMapEditor: () => void;
@@ -21,9 +23,10 @@ export default function Toolbar({ onOpenMapEditor }: Props) {
   const [showNewMap, setShowNewMap] = useState(false);
   const [showLights, setShowLights] = useState(false);
   const [showDoors, setShowDoors] = useState(false);
+  const [showFluids, setShowFluids] = useState(false);
   const [showAtlasEditor, setShowAtlasEditor] = useState(false);
   const [showExportAtlas, setShowExportAtlas] = useState(false);
-  const { game, generatorOptions, setImportRequest, setImportRawFile, cellDecorations, rendererSettings, skyboxConfig, atlasConfig, atlasEntries } = useData();
+  const { game, generatorOptions, setImportRequest, setImportRawFile, cellDecorations, rendererSettings, skyboxConfig, atlasConfig, atlasEntries, fluidField, fluidDefs } = useData();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleExport = () => {
@@ -60,6 +63,8 @@ export default function Toolbar({ onOpenMapEditor }: Props) {
       ...mapFile,
       ...(entities.length > 0 && { entities }),
       ...(skyboxConfig && { skyboxConfig }),
+      ...(fluidField && { fluid: serializeFluidField(fluidField) }),
+      ...(Object.keys(fluidDefs).length > 0 && { fluidDefs }),
     };
     const blob = new Blob([JSON.stringify(editorFile)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -164,6 +169,9 @@ export default function Toolbar({ onOpenMapEditor }: Props) {
         <button onClick={() => setShowDoors(true)} style={btnStyle}>
           Doors
         </button>
+        <button onClick={() => setShowFluids(true)} style={btnStyle}>
+          Fluids
+        </button>
         <button onClick={() => setShowSettings(true)} style={btnStyle}>
           Settings
         </button>
@@ -188,6 +196,9 @@ export default function Toolbar({ onOpenMapEditor }: Props) {
       )}
       {showDoors && (
         <DoorEditorModal onClose={() => setShowDoors(false)} />
+      )}
+      {showFluids && (
+        <FluidDefsModal onClose={() => setShowFluids(false)} />
       )}
     </>
   );

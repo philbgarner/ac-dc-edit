@@ -4,6 +4,8 @@ import {
   createGame,
   createDungeonRenderer,
   attachKeybindings,
+  fluidFieldFromDungeon,
+  createFluidSurface,
 } from "atomic-core";
 import type {
   DungeonRenderer,
@@ -11,10 +13,17 @@ import type {
   LayerHandle,
   CellInfo,
   BspDungeonOutputs,
+  FluidSurfaceHandle,
+  FluidDef,
 } from "atomic-core";
 import { useData, DEFAULT_RENDERER_SETTINGS } from "../DataContext";
 import type { PaintTool, RendererSettings } from "../DataContext";
 import { hexToRgb01, rgb01ToHex } from "../colorUtils";
+import { applySerializedFluidField } from "../fluidHelpers";
+import type { SerializedFluidField } from "../fluidHelpers";
+
+/** Fluid palette max id, matching atomic-core's MAX_PALETTE_SIZE (fluid ids 1-15, 0 reserved for empty). */
+const MAX_FLUID_PALETTE_SIZE = 16;
 
 /** Minimum downward step count between cells that triggers a playtest fall-damage toast. */
 const FALL_DAMAGE_HEIGHT = 3;
@@ -121,6 +130,12 @@ export default function DungeonView() {
     setSkyboxConfig,
     doors,
     setDoors,
+    fluidField,
+    setFluidField,
+    fluidSurface,
+    setFluidSurface,
+    fluidDefs,
+    setFluidDefs,
   } = useData();
 
   const DEFAULT_GENERATOR_OPTIONS = {
@@ -210,9 +225,9 @@ export default function DungeonView() {
 
     g.generate();
 
+    const outputs = g.dungeon.outputs!;
     const imported = importRequest?.importResult;
     if (imported) {
-      const outputs = g.dungeon.outputs!;
       const { width: W, height: H } = outputs;
       const src = imported.dungeon.textures;
 
@@ -389,6 +404,18 @@ export default function DungeonView() {
       setSkyboxConfig(null);
       setDoors([]);
     }
+
+    // Build the fluid field for the new dungeon (sized to its grid, deriving
+    // isSolid/floorElevation from the just-restored textures), overlaying any
+    // authored placement from the imported file. The custom fluid-type
+    // library is only replaced when the imported file bundles its own, so a
+    // shared map is self-contained but a fresh generate keeps your library.
+    const field = fluidFieldFromDungeon(outputs);
+    const importedFluid = imported ? (importRawFile?.fluid as SerializedFluidField | undefined) : undefined;
+    if (importedFluid) applySerializedFluidField(field, importedFluid);
+    setFluidField(field);
+    const importedFluidDefs = imported ? (importRawFile?.fluidDefs as Record<number, FluidDef> | undefined) : undefined;
+    if (importedFluidDefs) setFluidDefs(importedFluidDefs);
 
     setGame(g);
 
@@ -578,6 +605,29 @@ export default function DungeonView() {
     rendererRef.current = r;
     setRenderer(r);
 
+    // The fluid surface is a separate mesh added directly to the renderer's
+    // scene, so it must be rebuilt every time the renderer itself is
+    // (re)created — not just when fluidField changes. Initial palette comes
+    // from the current fluidDefs; subsequent color/name edits are pushed live
+    // by the palette-sync effect below rather than rebuilding this mesh.
+    const fs: FluidSurfaceHandle | null = fluidField
+      ? createFluidSurface(r, fluidField, {
+          tileSize: rendererSettings.tileSize,
+          // Must match the renderer's own floor-height step scale exactly
+          // (dungeonRenderer.ts: offsetStep = tileSize * offsetFactor) or a
+          // pool on a non-neutral floor height renders at the wrong world Y —
+          // createFluidSurface's own default (tileSize * 0.5) only happens to
+          // match when offsetFactor is left at the engine's default of 0.5,
+          // which this app overrides (DEFAULT_RENDERER_SETTINGS.offsetFactor).
+          worldUnitsPerStep: rendererSettings.tileSize * rendererSettings.offsetFactor,
+          fluidDefs,
+          fogColor: rendererSettings.fogColor,
+          fogNear: rendererSettings.fogNear,
+          fogFar: rendererSettings.fogFar,
+        })
+      : null;
+    setFluidSurface(fs);
+
     // Restore selection highlight after renderer recreate
     refreshSelectHighlight();
 
@@ -589,9 +639,29 @@ export default function DungeonView() {
       selectHandleRef.current = null;
       rendererRef.current = null;
       setRenderer(null);
+      fs?.remove();
+      setFluidSurface(null);
       r.destroy();
     };
-  }, [game, atlasConfig, rendererSettings]);
+    // fluidDefs is deliberately excluded — its initial value seeds the palette here;
+    // later edits are synced live by the palette effect below without a full rebuild.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, atlasConfig, rendererSettings, fluidField]);
+
+  // Effect: live-update the fluid palette's colors whenever fluidDefs changes,
+  // without tearing down and rebuilding the whole renderer/surface mesh.
+  useEffect(() => {
+    if (!fluidSurface) return;
+    const palette = new Float32Array(MAX_FLUID_PALETTE_SIZE * 3);
+    for (const [idStr, def] of Object.entries(fluidDefs)) {
+      const id = Number(idStr);
+      if (id <= 0 || id >= MAX_FLUID_PALETTE_SIZE) continue;
+      palette[id * 3] = def.color[0];
+      palette[id * 3 + 1] = def.color[1];
+      palette[id * 3 + 2] = def.color[2];
+    }
+    fluidSurface.material.uniforms.uPalette.value = palette;
+  }, [fluidSurface, fluidDefs]);
 
   // Effect 3: sync snapCameraToFloor at runtime — no renderer recreation needed
   useEffect(() => {

@@ -1,5 +1,5 @@
 import type { RendererSettings } from "./DataContext";
-import type { TextureAtlasJson } from "atomic-core";
+import type { TextureAtlasJson, FluidDef } from "atomic-core";
 import type { TileAttribute } from "./pixelEditor/types";
 
 const DB_NAME = "ac-dc-edit";
@@ -10,6 +10,7 @@ const STORE_ATLAS_DRAFTS = "atlasDrafts";
 const LS_SETTINGS = "ac-dc-edit:settings";
 const LS_TILES = "ac-dc-edit:tileAssignments";
 const LS_SKYBOX_LEGACY = "ac-dc-edit:skybox";
+const LS_FLUID_DEFS = "ac-dc-edit:fluidDefs";
 
 export interface StoredAtlasEntry {
   id: string;
@@ -195,6 +196,23 @@ export function loadSettings(): RendererSettings | null {
   try {
     const raw = localStorage.getItem(LS_SETTINGS);
     return raw ? (JSON.parse(raw) as RendererSettings) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveFluidDefs(defs: Record<number, FluidDef>): void {
+  try {
+    localStorage.setItem(LS_FLUID_DEFS, JSON.stringify(defs));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadFluidDefs(): Record<number, FluidDef> | null {
+  try {
+    const raw = localStorage.getItem(LS_FLUID_DEFS);
+    return raw ? (JSON.parse(raw) as Record<number, FluidDef>) : null;
   } catch {
     return null;
   }

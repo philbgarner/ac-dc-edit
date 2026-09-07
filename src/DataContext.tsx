@@ -17,6 +17,9 @@ import type {
   ImportResult,
   CameraMode,
   DoorRecord,
+  FluidDef,
+  FluidField,
+  FluidSurfaceHandle,
 } from "atomic-core";
 export type { CameraMode, DoorRecord };
 
@@ -30,6 +33,8 @@ import {
   saveTileAssignments,
   loadSkyboxConfig,
   saveSkyboxConfig,
+  loadFluidDefs,
+  saveFluidDefs,
 } from "./persistence";
 
 export type { SurfacePaintTarget };
@@ -222,6 +227,15 @@ interface DataContextValue {
   /** Raw parsed map file from the last import, for accessing editor-extension fields. */
   importRawFile: Record<string, unknown> | null;
   setImportRawFile: (raw: Record<string, unknown> | null) => void;
+  /** Custom fluid type registry (id 1-15 -> name/color/density), persisted locally and embedded per-map. */
+  fluidDefs: Record<number, FluidDef>;
+  setFluidDefs: (defs: Record<number, FluidDef>) => void;
+  /** Live per-cell fluid placement for the current dungeon. Rebuilt on every generate/import, not persisted directly. */
+  fluidField: FluidField | null;
+  setFluidField: (field: FluidField | null) => void;
+  /** Renderer-side mesh mirroring fluidField. Rebuilt alongside the renderer. */
+  fluidSurface: FluidSurfaceHandle | null;
+  setFluidSurface: (surface: FluidSurfaceHandle | null) => void;
 }
 
 const DataContext = createContext<DataContextValue>({
@@ -268,6 +282,12 @@ const DataContext = createContext<DataContextValue>({
   setSkyboxConfig: () => {},
   importRawFile: null,
   setImportRawFile: () => {},
+  fluidDefs: {},
+  setFluidDefs: () => {},
+  fluidField: null,
+  setFluidField: () => {},
+  fluidSurface: null,
+  setFluidSurface: () => {},
 });
 
 export function DataProvider({ children }: { children: ReactNode }) {
@@ -308,6 +328,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [skyboxConfig, setSkyboxConfig] = useState<SkyboxConfig | null>(null);
   const skyboxLoadedRef = useRef(false);
   const [importRawFile, setImportRawFile] = useState<Record<string, unknown> | null>(null);
+  const [fluidDefs, setFluidDefs] = useState<Record<number, FluidDef>>(() => loadFluidDefs() ?? {});
+  const [fluidField, setFluidField] = useState<FluidField | null>(null);
+  const [fluidSurface, setFluidSurface] = useState<FluidSurfaceHandle | null>(null);
 
   useEffect(() => {
     if (!atlasConfig) { setPackedAtlasUrl(null); return; }
@@ -376,6 +399,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     saveSettings(rendererSettings);
   }, [rendererSettings]);
+
+  // Persist the custom fluid type library whenever it changes.
+  useEffect(() => {
+    saveFluidDefs(fluidDefs);
+  }, [fluidDefs]);
 
   // Persist atlas entries whenever they change (skip until initial load done).
   useEffect(() => {
@@ -493,6 +521,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setSkyboxConfig,
         importRawFile,
         setImportRawFile,
+        fluidDefs,
+        setFluidDefs,
+        fluidField,
+        setFluidField,
+        fluidSurface,
+        setFluidSurface,
       }}
     >
       {children}
