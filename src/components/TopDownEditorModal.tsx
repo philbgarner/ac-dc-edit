@@ -65,46 +65,41 @@ function getFilledCircleCells(center: CellInfo, edge: CellInfo): CellInfo[] {
 
 function getFloodFillCells(info: CellInfo, outputs: unknown): CellInfo[] {
   const o = outputs as {
+    width?: number;
+    height?: number;
+    textures?: { regionId?: unknown };
     rooms?: Map<
       number,
       { rect: { x: number; y: number; w: number; h: number } }
     >;
   } | null;
-  const rooms = o?.rooms;
   const rid = info.regionId as unknown as number;
-  if (!rooms || !rid) return [info];
-  const room = rooms.get(rid);
-  if (!room) return [info];
-  const { x, y, w, h } = room.rect;
-  const cells: CellInfo[] = [];
-  for (let cz = y; cz < y + h; cz++)
-    for (let cx = x; cx < x + w; cx++) cells.push(makeCell(cx, cz, rid));
-  return cells;
-}
 
-function findRegionId(
-  cx: number,
-  cz: number,
-  outputs: unknown,
-): number | undefined {
-  const o = outputs as {
-    rooms?: Map<
-      number,
-      { rect: { x: number; y: number; w: number; h: number } }
-    >;
-  } | null;
-  const rooms = o?.rooms;
-  if (!rooms) return undefined;
-  for (const [rid, room] of rooms) {
-    if (
-      cx >= room.rect.x &&
-      cx < room.rect.x + room.rect.w &&
-      cz >= room.rect.y &&
-      cz < room.rect.y + room.rect.h
-    )
-      return rid;
+  if (rid) {
+    const room = o?.rooms?.get(rid);
+    if (room) {
+      const { x, y, w, h } = room.rect;
+      const cells: CellInfo[] = [];
+      for (let cz = y; cz < y + h; cz++)
+        for (let cx = x; cx < x + w; cx++) cells.push(makeCell(cx, cz, rid));
+      return cells;
+    }
   }
-  return undefined;
+
+  // No assigned region — select every cell on the map that's also
+  // unassigned (regionId 0), not just ones contiguous with the click, so
+  // it behaves like clicking inside an existing room selects that whole room.
+  const width = o?.width ?? 0;
+  const height = o?.height ?? 0;
+  const regionTex = o?.textures?.regionId;
+  if (!width || !height) return [info];
+
+  const cells: CellInfo[] = [];
+  for (let cz = 0; cz < height; cz++)
+    for (let cx = 0; cx < width; cx++)
+      if (readR8(regionTex, width, cx, cz) === 0) cells.push(makeCell(cx, cz, 0));
+
+  return cells.length > 0 ? cells : [info];
 }
 
 function recomputeDistToWall(solidData: Uint8Array, W: number, H: number): Uint8Array {
@@ -440,7 +435,8 @@ export default function TopDownEditorModal({ onClose }: Props) {
     const cx = Math.floor(x / cellW);
     const cz = Math.floor(y / cellH);
     if (cx < 0 || cx >= mapWidth || cz < 0 || cz >= mapHeight) return null;
-    return makeCell(cx, cz, findRegionId(cx, cz, outputsRef.current));
+    const regionTex = outputsRef.current?.textures.regionId;
+    return makeCell(cx, cz, readR8(regionTex, mapWidth, cx, cz));
   }
 
   function handleCellInteract(info: CellInfo) {

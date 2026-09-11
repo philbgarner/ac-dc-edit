@@ -75,6 +75,7 @@ export default function NewMapModal({ onClose }: Props) {
   const [minRoomSize, setMinRoomSize] = useState(rawOpts?.minRoomSize ?? 5)
   const [maxRoomSize, setMaxRoomSize] = useState(rawOpts?.maxRoomSize ?? 11)
   const [showAdvanced, setShowAdvanced] = useState(false)
+  const [openSky, setOpenSky] = useState(false)
 
   function rollSeed() {
     setSeedInput(String(Math.floor(Math.random() * 0xffffffff)))
@@ -124,7 +125,7 @@ export default function NewMapModal({ onClose }: Props) {
     }
     if (theme) opts.theme = theme
 
-    setImportRequest({ options: opts as unknown as GeneratorOptions, seq: Date.now() })
+    setImportRequest({ options: opts as unknown as GeneratorOptions, seq: Date.now(), openSky })
     onClose()
   }
 
@@ -266,6 +267,21 @@ export default function NewMapModal({ onClose }: Props) {
               {theme === 'dungeon' && 'Cobblestone / Cobblestone / Cobblestone'}
               {theme === '' && 'Uses atlas default tile assignments'}
             </span>
+          </div>
+        </div>
+
+        {/* Sky */}
+        <div>
+          <div style={sectionLabel}>Sky</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
+            <span style={labelStyle}>Open sky (all cells)</span>
+            <input
+              type="checkbox" checked={openSky}
+              onChange={e => setOpenSky(e.target.checked)}
+            />
+          </div>
+          <div style={{ color: '#506090', fontSize: 11, marginTop: 4 }}>
+            Removes every cell's ceiling, exposing the whole map to open sky.
           </div>
         </div>
 

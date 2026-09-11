@@ -6,6 +6,7 @@ import {
   attachKeybindings,
   fluidFieldFromDungeon,
   createFluidSurface,
+  setCeilingHeightOffset,
 } from "atomic-core";
 import type {
   DungeonRenderer,
@@ -403,6 +404,13 @@ export default function DungeonView() {
       setCellDecorations({});
       setSkyboxConfig(null);
       setDoors([]);
+
+      if (importRequest.openSky) {
+        const { width: W, height: H } = outputs;
+        for (let cz = 0; cz < H; cz++)
+          for (let cx = 0; cx < W; cx++)
+            setCeilingHeightOffset(outputs, cx, cz, 0);
+      }
     }
 
     // Build the fluid field for the new dungeon (sized to its grid, deriving

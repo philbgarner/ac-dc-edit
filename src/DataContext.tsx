@@ -212,8 +212,8 @@ interface DataContextValue {
   setCellDecorations: (decorations: Record<string, DecorationPlacement[]>) => void;
   generatorOptions: GeneratorOptions | null;
   setGeneratorOptions: (opts: GeneratorOptions | null) => void;
-  importRequest: { options: GeneratorOptions; seq: number; importResult?: ImportResult } | null;
-  setImportRequest: (req: { options: GeneratorOptions; seq: number; importResult?: ImportResult } | null) => void;
+  importRequest: { options: GeneratorOptions; seq: number; importResult?: ImportResult; openSky?: boolean } | null;
+  setImportRequest: (req: { options: GeneratorOptions; seq: number; importResult?: ImportResult; openSky?: boolean } | null) => void;
   dungeonLights: LightPlacement[];
   setDungeonLights: (lights: LightPlacement[]) => void;
   /**
@@ -321,7 +321,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [customFlagNames, setCustomFlagNames] = useState<Record<number, string>>({});
   const [cellDecorations, setCellDecorations] = useState<Record<string, DecorationPlacement[]>>({});
   const [generatorOptions, setGeneratorOptions] = useState<GeneratorOptions | null>(null);
-  const [importRequest, setImportRequest] = useState<{ options: GeneratorOptions; seq: number; importResult?: ImportResult } | null>(null);
+  const [importRequest, setImportRequest] = useState<{ options: GeneratorOptions; seq: number; importResult?: ImportResult; openSky?: boolean } | null>(null);
   const [dungeonLights, setDungeonLights] = useState<LightPlacement[]>([]);
   const lightRefsRef = useRef<Map<string, THREE.PointLight>>(new Map());
   const [doors, setDoors] = useState<DoorRecord[]>([]);
