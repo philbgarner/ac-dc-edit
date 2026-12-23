@@ -286,7 +286,7 @@ export interface GraphicsSettings {
   drawTops?: boolean;
   /** Project bump amount 0..2 multiplying every tile's bump. Absent = 1. 0 = off. */
   bumpAmount?: number;
-  /** Corner shading 0..1: how dark inner corners get in first person. Absent = 0 (off). */
+  /** Corner shading ("AO" in the Graphics panel) 0..1: how dark inner corners get in first person. Absent = 0 (off). */
   cornerShading?: number;
 }
 

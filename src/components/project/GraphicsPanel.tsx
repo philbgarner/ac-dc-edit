@@ -92,7 +92,7 @@ export default function GraphicsPanel({ store }: { store: EditorStore }) {
           value={Math.round((g.bumpAmount ?? 1) * 100)} min={0} max={200} onChange={(v) => set({ bumpAmount: clampBumpAmount(v / 100) })}
         />
         <NumberRow
-          label="Corner shading" unit="%" title="Darkens the corners where walls meet, in the preview and the exported game (0 = off)"
+          label="AO" unit="%" title="Ambient occlusion: darkens the corners where walls meet, in the preview and the exported game (0 = off)"
           value={Math.round((g.cornerShading ?? 0) * 100)} min={0} max={100} onChange={(v) => set({ cornerShading: clampCornerShading(v / 100) })}
         />
       </Section>

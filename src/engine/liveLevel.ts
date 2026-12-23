@@ -327,7 +327,7 @@ export interface LiveLevel {
   setTopsDrawn(on: boolean): void;
   /** Bump amount for the texture pack's height maps, 0..2; the renderer clamps. Both modes. */
   setBumpAmount(amount: number): void;
-  /** Preview: corner shading strength 0..1 (Graphics "Corner shading"). A no-op in the edit view. */
+  /** Preview: corner shading strength 0..1 (Graphics "AO"). A no-op in the edit view. */
   setCornerShading(amount: number): void;
   /** Preview: the lights shining now, over the level's ambient light. Replaces the last list; pushed or switched lights need a new call. A no-op in the edit view. */
   setLights(lights: readonly CellLight[]): void;
