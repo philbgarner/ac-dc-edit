@@ -50,6 +50,13 @@ describe("NPC dialogue cleaning", () => {
     // Saving and loading the flow again is stable.
     expect(load([npc(flow)])[0]!.props.dialogue).toEqual(flow);
   });
+  it("an old chart comes back with its safe line off Start, and stays as the author leaves it", () => {
+    const flow = load([npc([{ id: "a", pages: "Hi", choices: [{ label: "Go", goto: "b" }] }, { id: "b", pages: "Bye" }])])[0]!.props.dialogue as DialogueFlow;
+    expect(flow.lines.map((l) => l.opening)).toEqual([true, false]);
+    expect(load([npc(flow)])[0]!.props.dialogue).toEqual(flow);
+    const back = { ...flow, lines: flow.lines.map((l) => ({ ...l, opening: true })) };
+    expect(load([npc(back)])[0]!.props.dialogue).toEqual(back);
+  });
   it("other objects are left as they are", () => {
     const m: PlacedObject = { id: "m", kind: "monster", x: 1, z: 1, props: { dialogue: "junk" } };
     expect(load([m])[0]!.props.dialogue).toBe("junk");

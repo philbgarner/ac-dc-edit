@@ -31,6 +31,7 @@ are never read back into the document.
 | `scripts/bake-ascii-atlas.mjs` | Bakes the IBM BIOS 8x8 bitmap font into `src/assets/asciiAtlas.png` and `.json` (`npm run bake:ascii`). |
 | `src/pixelEditor/*` | Tile drafts, pixel operations, shelf packer, atlas compositing, texture pack persistence and clipboard I/O. |
 | `src/export/exportGame.ts` | Game export bundle. |
+| `src/export/gameZip.ts` | The export zip: written by the editor, read by the runtime. |
 | `src/runtime/session.ts` | Framework-free game session (turns, pushes, doors, travel, party, events), shared by the preview and the runtime. |
 | `src/runtime/index.ts` | Standalone runtime entry (`Roguelike.load`), built to `dist-runtime/`. |
 | `src/runtime/bundle.ts` | Game export → `Level` decoding and start location. |

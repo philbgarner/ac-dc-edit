@@ -8,7 +8,7 @@ damage), exported on `playerStart` (section 10.2), and the host can override any
 reads the melee stats below; any other stat is stored and reported but not interpreted.
 
 ```js
-const game = await Roguelike.load("data/mygame.game.json", {
+const game = await Roguelike.load("data/mygame.game.zip", {
   container: $("game"),
   maxHp: 30,                       // default: the export's playerStart.hp, else 20
   stats: { ac: 4, torch: 3 },      // merged over the export's stats (its damage stays)
@@ -85,5 +85,9 @@ and writes it.
 - **Events.** Every real change (a setter, `setToken`, the debugger) fires `tokenchange`
   (`{ key, value, prev, op, sourceId?, levelId, turn }`; `value` is `undefined` after a delete, `op` is `"clear"` for a
   delete and `"set"` for `setToken` writes) and then a `broadcast` on the reserved channel `quest` (section 11.6).
+- **Triggers.** A Quest token trigger (6.3) goes off when a token changes or its condition turns true or false; section
+  7.1 says when it is checked. The starting tokens are its baseline on a level not yet visited: `setToken` doesn't move
+  it and `restart()` returns to it. So a host that loads with saved tokens makes those the baseline: triggers without a
+  condition stay silent, conditions already met go `on`.
 - **Doors.** A door's `keyTokens` requirements are checked when it is bumped or used (6.4).
 - **Saving.** Persisting progress is the host's job: store `game.getTokens()`, and pass it back as `tokens` to `load`.

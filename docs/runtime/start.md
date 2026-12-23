@@ -39,9 +39,8 @@ code dependency.
 
 From the editor, export:
 
-- **Export for game** → `mygame.game.json` (required).
-- **Textures → Export pack** → `pack.png` + `pack.json` (only if the project uses a custom texture pack), plus
-  `pack.height.png` when a tile has a height (pass it as `texturePack.height`).
+- **Export for game** → `mygame.game.zip`, one file with the game and its texture pack (section 10.2). Give it to
+  `load` as it is. Or unpack it, host the files yourself, and pass the `.game.json` with the textures as `texturePack`.
 - Any sound files your Broadcast traps reference (for example `alarm.ogg`), copied into a folder of your choice.
 
 A typical host project layout:
@@ -51,18 +50,17 @@ my-game/
 ├── index.html
 ├── main.js                     # your code
 ├── lib/Roguelike-runtime.iife.js
-├── data/mygame.game.json
-├── data/pack.png
-├── data/pack.json
+├── data/mygame.game.zip
 └── sfx/alarm.ogg
 ```
 
-**Serve the folder over HTTP.** The runtime `fetch`es the game and pack JSON, which browsers block on `file://` pages.
-Any static server works, for example `npx serve my-game` or `python3 -m http.server`. Relative URLs passed to the
-runtime resolve against the page, like any other `fetch`.
+**Serve the folder over HTTP.** The runtime `fetch`es the export, which browsers block on `file://` pages. Any static
+server works, for example `npx serve my-game` or `python3 -m http.server`. Relative URLs passed to the runtime resolve
+against the page, like any other `fetch`.
 
-To run from `file://` instead, as `examples/basic.html` does, load the export as a script that assigns it to a global,
-and pass the object rather than a URL. Leave out `texturePack` (it is fetched), or pass `data:` URLs for it:
+To run from `file://` instead, as `examples/basic.html` does, unpack the zip, load the export as a script that assigns
+it to a global, and pass the object rather than a URL. Leave out `texturePack` (it is fetched), or pass `data:` URLs for
+it:
 
 ```html
 <!-- mygame.js contains:  window.MY_GAME = { "format": "Roguelike-game", ... };  -->
@@ -112,9 +110,8 @@ cutscene overlay driven by broadcasts, a pause menu on Esc, and a game-over scre
 const $ = (id) => document.getElementById(id);
 const show = (id, on) => $(id).classList.toggle("show", on);
 
-Roguelike.load("data/mygame.game.json", {
+Roguelike.load("data/mygame.game.zip", {
   container: $("game"),
-  texturePack: { image: "data/pack.png", json: "data/pack.json" }, // add height: "data/pack.height.png" if the pack has one
   sfxBase: "sfx/",
   // Handlers here are attached before the first level loads, so they see it.
   on: {

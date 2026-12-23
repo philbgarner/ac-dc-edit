@@ -20,7 +20,8 @@ method, event, trap or panel, run `scripts/doc-find.sh <name>`.
 - [5c, 5d, 5e Sprite effects, death effects, tint](docs/objects/effects-tint.md): effect types and their settings
 - [6, 6.1, 6.2, 6.5 Traps: registry, shared settings, links](docs/traps/registry-links.md): damage, save, re-arm,
   hiding, disarming, link actions and events
-- [6.3 Triggers](docs/traps/triggers.md): plates, tripwires, levers, timers, logic gates, checkpoints, rest points
+- [6.3 Triggers](docs/traps/triggers.md): plates, tripwires, levers, quest token triggers, timers, logic gates,
+  checkpoints, rest points
 - [6.4a Trap effects: hazards](docs/traps/hazards.md): darts, spikes, gas, falling blocks, pits, blades, statues
 - [6.4b Trap effects: fluid, walls, doors, magic](docs/traps/fluid-doors-magic.md): water sources, drains, wards,
   illusory walls, doors, quest token setters
@@ -51,7 +52,7 @@ method, event, trap or panel, run `scripts/doc-find.sh <name>`.
 - [11.8a Recipes: page](docs/runtime/recipes-page.md): controls, saving, potions, party HUD, screenshake
 - [11.8b Recipes: UI](docs/runtime/recipes-ui.md): inventory, settings, combat HUD, troubleshooting
 - [11.8c Recipes: events](docs/runtime/recipes-events.md): effects, signs, NPCs, quests, death effects
-- [10.2 Game export file](docs/formats/game-export.md): the `*.game.json` format
+- [10.2 Game export file](docs/formats/game-export.md): the `*.game.zip` and its `*.game.json` format
 - [7a Simulation: the simulator](docs/simulation/simulator.md): its API, particles, gas exposure, detection
 - [7b Simulation: rest and snapshots](docs/simulation/rest-snapshots.md): checkpoints, rest points, saved state
 - [7.1, 7.2 Turns and activation](docs/simulation/turns-activation.md): turn order, firing, disarming, detect magic

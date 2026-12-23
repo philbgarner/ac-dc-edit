@@ -2,7 +2,19 @@
 
 ## 10.2 Game export (`*.game.json`)
 
-This is written by **Export for game** and implemented in `src/export/exportGame.ts`.
+**Export for game** downloads `<title>.game.zip` (`src/export/gameZip.ts`), with everything the runtime needs to be
+handed (section 11.3):
+
+| File | Holds |
+| --- | --- |
+| `<title>.game.json` | The game: every level, the items and the settings (below) |
+| `textures.png`, `textures.json` | The whole texture pack, in the format of **Export pack** (section 9.4) |
+| `textures.height.png` | The pack's heights, only when a tile has one (section 9.5) |
+
+The texture files are left out when the pack is empty. The built-in placeholder sprites and ASCII glyphs aren't in it
+(they are part of the runtime script), and neither are sound files.
+
+The game JSON is implemented in `src/export/exportGame.ts`.
 
 ```ts
 interface GameExport {
@@ -26,7 +38,7 @@ interface GameExport {
     damageType?: DamageType;               // the party's melee damage type; readers clean it, an unknown word becoming "slashing" (absent = slashing)
   } | null;
   tiles: string[][];                       // Project.tiles (texture stacks)
-  graphics: { fogNear: number; fogFar: number; cameraPitch: number; cameraOffsetX?: number; cameraOffsetY?: number; cameraOffsetZ?: number; drawTops?: boolean; bumpAmount?: number }; // cells, cells, degrees down; camera offset in cells (right, up, back), readers default missing fields to 0 (optional, no version bump); drawTops (v10): draw cell tops in play, absent = true; bumpAmount: texture-pack height map strength 0..2, absent = 1 (optional, no version bump; older runtimes ignore it; the pack itself isn't in the bundle: the host passes texturePack.height, section 11.3)
+  graphics: { fogNear: number; fogFar: number; cameraPitch: number; cameraOffsetX?: number; cameraOffsetY?: number; cameraOffsetZ?: number; drawTops?: boolean; bumpAmount?: number }; // cells, cells, degrees down; camera offset in cells (right, up, back), readers default missing fields to 0 (optional, no version bump); drawTops (v10): draw cell tops in play, absent = true; bumpAmount: texture-pack height map strength 0..2, absent = 1 (optional, no version bump; older runtimes ignore it; the pack itself isn't in this JSON: it is beside it in the zip)
   textureRoles: { wallTile: string; floorTile: string; ceilTile: string; topTile?: string }; // active at export; topTile (v10) only when the pack has a Top role (absent = None: the runtime then ignores the pack's own Top role)
   fluids?: FluidTypeDef[];                 // the project's effective fluid types (section 3, "Fluids"); absent in older exports, where readers use the built-ins. Cleaned again on load
   gameplay: { mode?: "auto" | "realtime" | "turnBased"; realtime: boolean; tickMs: number; clickRange?: number; floatingNumbers?: false; floatingDamageColour?: string; floatingHealColour?: string; floatingNeutralColour?: string }; // added within v2; readers default it to { true, 250 }, and clickRange (1..12) to 3. The floating-number fields are optional, added within v9 with no version bump: absent means on with the default colours (#ff5555, #55ff55, #aaaaaa); readers keep `floatingNumbers` only when it is false and drop invalid colours
@@ -57,11 +69,14 @@ block's `rooms`; an older runtime ignores it. A host reads it through `getRoomGr
 rather than parsing the block.
 
 NPCs are exported like any other object (`kind: "npc"`, with their `props`, `props.dialogue` included); the runtime
-reads their props with the defaults above and cleans the dialogue when a talk opens. Objects in the export keep their
-`props` unchanged, so each billboard's `props.effects` stack, `props.tint` / `props.tintStrength` and a monster's
-`props.deathEffect` travel with it (the runtime cleans a death effect when it reads it, like a stack); the runtime
-cleans a stack when it draws it, so a hand-edited export can't break the shader (unknown types are dropped, settings
-clamped). The player start's stack is also copied to `playerStart.effects` for the party sprite.
+reads their props with the defaults above and cleans the dialogue when a talk opens. A line's `opening` and `choicesAt`
+are optional (no version bump). An older runtime ignores `opening`, so replies count as openings: it plays the same
+whenever a real opening holds, and otherwise may open with a reply instead of "has nothing to say"; it also drops lines
+past 32. Objects in the export keep their `props` unchanged, so each billboard's `props.effects` stack, `props.tint` /
+`props.tintStrength` and a monster's `props.deathEffect` travel with it (the runtime cleans a death effect when it reads
+it, like a stack); the runtime cleans a stack when it draws it, so a hand-edited export can't break the shader (unknown
+types are dropped, settings clamped). The player start's stack is also copied to `playerStart.effects` for the party
+sprite.
 
 `depth` is additive (the version is unchanged): the runtime uses it when it's an integer 1–99, else the level's 1-based
 position in `levels`.

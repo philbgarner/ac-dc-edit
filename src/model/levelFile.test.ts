@@ -6,6 +6,7 @@ import {
   resolvePlayerStart, type LevelFile,
 } from "./levelFile";
 import { projectToJson } from "./serialize";
+import type { DialogueFlow } from "./dialogue";
 import { PALETTE } from "../palette";
 import { LEVEL_FILE_VERSION, type ItemDef, type Level, type PlacedObject, type Project } from "./types";
 
@@ -35,6 +36,19 @@ describe("level file round trip", () => {
     const file = through(src, "a");
     const o = file.level.objects.find((k) => k.id === "n");
     expect(o).toMatchObject({ kind: "npc", x: 2, z: 3, props: { name: "Bob", movement: "room", room: 1 } });
+  });
+
+  it("an NPC's old chart comes back with its safe line off Start; again changes nothing, even after the author put it back", () => {
+    const trip = (dialogue: unknown) => {
+      const src = proj();
+      src.levels[0].objects = [{ id: "n", kind: "npc", x: 2, z: 3, props: { name: "Bob", dialogue } }];
+      return through(src, "a").level.objects[0].props.dialogue as DialogueFlow;
+    };
+    const flow = trip([{ id: "a", pages: "Hi", choices: [{ label: "Go", goto: "b" }] }, { id: "b", pages: "Bye" }]);
+    expect(flow.lines.map((l) => l.opening)).toEqual([true, false]);
+    expect(trip(flow)).toEqual(flow);
+    const back = { ...flow, lines: flow.lines.map((l) => ({ ...l, opening: true })) };
+    expect(trip(back)).toEqual(back);
   });
 
   it("restores cells, rooms, objects and links in an empty project", () => {

@@ -31,6 +31,7 @@ import { ANY_FLUID } from "../model/fluids";
 import { DEFAULT_MELEE_DAMAGE_TYPE, damageTypeOf, type DamageType, type Hit } from "../model/damage";
 import { decode, encode } from "../runtime/snapshotCodec";
 import { countedEvent, isTriggerEvent, legacyEvents, linkListens, linkListensTo, objectEvents, pairOf } from "./linkEvents";
+import { hasTokenCondition, initialTokenSeen, isTokenTrigger, readTokenTrigger } from "./tokenTrigger";
 import { gateInputs, gateOp, gateOrder, gateValue, inputKind, isGate, type GateOp } from "./gates";
 import { spawnId, spawnOf, spawnTemplateOf } from "./spawn";
 import { npcAllowed, npcStepOptions, pickNpcStep, type NpcBounds } from "./npcMove";
@@ -498,7 +499,8 @@ export interface ObjState {
   illusionRevealed: boolean;
   /**
    * Pressure plates / area triggers: their enter went off and nobody has left since (a leave link
-   * may fire). Read-only: not in TrapStatePatch. Always false for everything else.
+   * may fire). Quest token triggers with a condition: their on went off and the condition still holds.
+   * Read-only: not in TrapStatePatch. Always false for everything else.
    */
   held: boolean;
   /**
@@ -507,6 +509,12 @@ export interface ObjState {
    * older snapshots without it restore as false.
    */
   wet: boolean;
+  /**
+   * Quest token triggers: what it last saw (the encoded token value, or "1"/"0" for a condition; see
+   * Simulator.checkTokens). Read-only: not in TrapStatePatch. Always "" for everything else; older
+   * snapshots without it start from the starting tokens.
+   */
+  tokenSeen: string;
 }
 
 /** What the fluid on a cell is now (the drawn level, whole levels) for Simulator.fluidPlates; null = no visible fluid. */
@@ -550,7 +558,16 @@ interface Pending {
    * effects, timers and receivers (all links fire) and in older saves (the source's main event).
    */
   event?: TriggerEvent;
+  /** "links" of a quest token trigger into logic gates (see PendingGates). */
+  gates?: PendingGates;
 }
+
+/**
+ * How a quest token trigger's firing reaches logic gates, when not as its event says. "pulse": as a
+ * momentary input (it was set off while its condition isn't met). "only": the gates' inputs alone
+ * change, no other link fires (a repeat the loop guard stopped).
+ */
+type PendingGates = "pulse" | "only";
 
 /** A trigger's per-link events (see traps/linkEvents), worked out once per level. */
 interface TriggerInfo {
@@ -746,6 +763,15 @@ export interface Simulator {
    * Pure: the session supplies `levelAt`. `player` as for `fire`.
    */
   fluidPlates(turn: number, levelAt: FluidLevelAt, player?: CellRef): SimEvent[];
+  /**
+   * Quest token triggers: each whose token (or condition) reads differently from what it last saw goes
+   * off (with a condition: on or off). What it saw is recorded even when it can't fire. `fired` bounds
+   * one chain of changes: pass the same set while re-checking after settling the returned events, and a
+   * trigger that would repeat an event only logs "token loop, stopped". Changes nothing and returns []
+   * when nothing differs. `player` as for `fire`; `surroundings`: the level's walkability and trap
+   * destroyers now, as in TurnInput (a check on arrival comes before the level's first step here).
+   */
+  checkTokens(turn: number, getToken: (key: string) => TokenValue | undefined, fired: Set<string>, player?: CellRef, surroundings?: Pick<TurnInput, "walkable" | "destroyerAt">): SimEvent[];
   /**
    * These water sources added fluid this turn. Counts one turn for each that has Run for (turns)
    * above 0 and is open; on the last one it closes (a "state" event, "stops flowing"). Fires no links.
@@ -1059,6 +1085,11 @@ export interface SimulatorOptions {
    * cell free. Default: nothing held. Must not throw or use rng.
    */
   holdsCellOnDeath?: (monsterId: string) => boolean;
+  /**
+   * The session's starting tokens: what a quest token trigger on a never-visited level compares with.
+   * Default: none set.
+   */
+  startToken?: (key: string) => TokenValue | undefined;
 }
 
 /** A decoration's starting (and max) HP: its `hp` prop rounded and clamped to 1..999, default 1. */
@@ -1219,6 +1250,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       illusionRevealed: o.trapType === "illusoryWall" && bool(o.props.startsRevealed, false),
       held: false,
       wet: false,
+      tokenSeen: initialTokenSeen(o, opts.startToken ?? (() => undefined)),
       on: bool(o.props.startsOn, false),
       open: bool(o.props.startsOpen, false) || !bool(o.props.startsLocked, true),
       position: 0,
@@ -1989,7 +2021,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
   function fireMonsterTriggers(movers: readonly MonsterMover[]) {
     for (const o of traps) {
       const def = getTrapType(o.trapType)!;
-      if (!isTriggerType(def) || def.id === "receiver" || def.id === "timer" || isGateId(o.id)) continue;
+      if (!isTriggerType(def) || def.id === "receiver" || def.id === "timer" || isGateId(o.id) || isTokenTrigger(o)) continue;
       const whoDefault = def.params.find((p) => p.key === "who")?.default;
       const who = str(o.props.who, typeof whoDefault === "string" ? whoDefault : "player");
       if (who !== "monster" && who !== "any") continue;
@@ -2339,12 +2371,26 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
   const timerCooldown = (o: PlacedObject) => Math.max(0, num(o.props.cooldown, 0));
 
   /** (Re)start a Timer's countdown, dropping any countdown already running so it never fires twice. */
-  function startTimer(o: PlacedObject, st: ObjState) {
+  function startTimer(o: PlacedObject, st: ObjState, from = S.turn) {
     const t = timerDelay(o);
     S.pending = S.pending.filter((p) => !(p.kind === "timer" && p.id === o.id));
-    S.pending.push({ at: S.turn + t, kind: "timer", id: o.id });
-    st.pendingAt = S.turn + t;
+    S.pending.push({ at: from + t, kind: "timer", id: o.id });
+    st.pendingAt = from + t;
     emit({ kind: "trigger", sourceId: o.id, text: `${objectLabel(o)}: started (${t} turns)` });
+  }
+
+  /**
+   * The level starts running: timers that start enabled begin their countdown on turn `from` (the
+   * first step), and gates read their sources (any already true fires on at the next settle).
+   */
+  function boot(from: number) {
+    if (S.booted) return;
+    S.booted = true;
+    for (const o of traps) {
+      const st = S.state.get(o.id)!;
+      if (o.trapType === "timer" && st.enabled && st.pendingAt === undefined) startTimer(o, st, from);
+    }
+    for (const o of gateList) S.gates.set(o.id, seedGate(o));
   }
 
   /** Stop a Timer's running countdown. */
@@ -2375,9 +2421,10 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
   }
 
   /**
-   * One event `ev` of a plate, tripwire, button, lever, area trigger or treasure tamper:
+   * One event `ev` of a plate, tripwire, button, lever, area trigger, treasure tamper or quest token
+   * trigger with a condition:
    * - The counted event (or a per-object legacy event): activateInner's checks, count, reveal and
-   *   re-arm; a lever flips; a plate's enter holds it. Links listening to `ev` fire.
+   *   re-arm; a lever flips; a plate's enter (a token trigger's on) holds it. Links listening to `ev` fire.
    * - A pair's second event (leave, off) when the first counts: the release. Fires only after its
    *   partner went off (the plate is held, the lever is on); only disarmed or broken stop it; never
    *   counted or revealed.
@@ -2392,7 +2439,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     const listened = links.some((l) => linkListensTo(l, ev, isGateId(l.to)));
     const lever = o.trapType === "lever";
     const wasHeld = st.held;
-    if (ev === "leave") st.held = false;
+    if (ev === "leave" || (ev === "off" && isTokenTrigger(o))) st.held = false;
     const { pair, counted } = info;
     if (pair && ev === pair[1] && counted === pair[0]) {
       if (lever ? !st.on : !wasHeld) return;
@@ -2417,11 +2464,11 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     }
   }
 
-  /** Fire `o`'s links now, or after its Delay (a queued firing remembers its event). */
-  function fireLinks(o: PlacedObject, depth: number, ev?: TriggerEvent) {
+  /** Fire `o`'s links now, or after its Delay (a queued firing remembers its event and `gates`, see PendingGates). */
+  function fireLinks(o: PlacedObject, depth: number, ev?: TriggerEvent, gates?: PendingGates) {
     const delay = Math.max(0, num(o.props.delay, 0));
-    if (delay > 0) S.pending.push({ at: S.turn + delay, kind: "links", id: o.id, ...(ev ? { event: ev } : {}) });
-    else propagate(o.id, depth + 1, ev);
+    if (delay > 0) S.pending.push({ at: S.turn + delay, kind: "links", id: o.id, ...(ev ? { event: ev } : {}), ...(gates ? { gates } : {}) });
+    else propagate(o.id, depth + 1, ev, gates);
   }
 
   /** Report a pending trigger reveal that no event has carried yet (before anything else can fire and overwrite it). */
@@ -2429,6 +2476,25 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     if (!pendingDetect) return;
     const d = pendingDetect;
     emit({ kind: "state", sourceId: d.id, text: spotText(byId.get(d.id)!) });
+  }
+
+  /** Not broken, disabled, spent, re-arming or at its Max activations. */
+  function canGoOff(o: PlacedObject, st: ObjState): boolean {
+    const max = num(o.props.maxActivations, 0);
+    return !st.broken && st.enabled && !st.spent && S.turn >= st.armedAt && !(max > 0 && st.activations >= max);
+  }
+
+  /**
+   * A token trigger's on or off that the loop guard stopped: what it stands for (`held`, its gates'
+   * inputs) still follows the condition, without firing its other links or counting.
+   */
+  function followStopped(o: PlacedObject, st: ObjState, ev: "on" | "off") {
+    if (st.disarmed || st.broken || (ev === "on" ? !canGoOff(o, st) : !st.held)) {
+      if (ev === "off") st.held = false;
+      return;
+    }
+    st.held = ev === "on";
+    fireLinks(o, 0, ev, "only");
   }
 
   /**
@@ -2455,11 +2521,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       startTimer(o, st);
       return;
     }
-    if (st.broken) return;
-    if (!st.enabled) return;
-    if (st.spent || S.turn < st.armedAt) return;
-    const max = num(o.props.maxActivations, 0);
-    if (max > 0 && st.activations >= max) return;
+    if (!canGoOff(o, st)) return;
 
     // A trap destroyer in the blade's target cell jams it: no swing, no damage, no links, for good.
     if (isBladeTrap(o)) {
@@ -2485,11 +2547,13 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     if (mode === "once") st.spent = true;
     else if (mode === "reset") st.armedAt = S.turn + Math.max(1, num(o.props.rearmTurns, 10));
 
+    // Set off by a link or the host while its condition isn't met, a token trigger is momentary: no off would follow.
+    const unmet = hasTokenCondition(o) && st.tokenSeen !== "1";
     if (isTriggerType(def) && def.category === "trigger") {
       if (def.id === "lever") st.on = !st.on;
-      // A plate's counted enter holds it until someone leaves (its leave links may fire then).
+      // A plate's counted enter holds it until someone leaves (its leave links may fire then); a token trigger's on until its off.
       const pair = pairOf(o);
-      if (ev !== undefined && pair && def.id !== "lever" && ev === pair[0]) st.held = true;
+      if (ev !== undefined && pair && def.id !== "lever" && ev === pair[0] && !unmet) st.held = true;
       emit({ kind: "trigger", sourceId: id, ...(ev !== undefined ? { event: ev } : {}), text: `${objectLabel(o)}${def.id === "lever" ? ` (${st.on ? "on" : "off"})` : ""}` });
     } else {
       const outer = effectDepth;
@@ -2500,7 +2564,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       if (def.id === "broadcast") receive(channelOf(o), depth + 1);
     }
 
-    fireLinks(o, depth, ev);
+    fireLinks(o, depth, ev, unmet ? "pulse" : undefined);
   }
 
   function receive(channel: string, depth: number) {
@@ -2525,7 +2589,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
 
   /**
    * A gate's inputs read from its sources' current state, marked dirty: a lever or gate that is on,
-   * a held plate or area trigger (the party may load standing on one) and destroyed furniture count
+   * a held plate, area trigger or token trigger with a condition, and destroyed furniture count
    * as on; momentary sources as off.
    */
   function seedGate(o: PlacedObject): GateState {
@@ -2536,6 +2600,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       let on: boolean;
       if (src?.kind === "trap" && (src.trapType === "lever" || isGate(src))) on = !!st?.on;
       else if (src?.kind === "trap" && (src.trapType === "pressurePlate" || src.trapType === "areaTrigger")) on = !!st?.held;
+      else if (src && hasTokenCondition(src)) on = !!st?.held;
       else on = !!S.furniture.get(from)?.destroyed;
       inputs.set(from, on ? Infinity : -1);
     }
@@ -2545,15 +2610,15 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
   /**
    * Source `srcId` fired event `ev` (undefined: all links fired) into gate `gateId`. Plates and area
    * triggers follow enter/leave, levers and gates on/off; destroyed furniture stays on; anything
-   * else (or a level source's event outside its pair) is a pulse of the gate's Pulse turns.
+   * else (or a level source's event outside its pair, or with `pulse`) is a pulse of the gate's Pulse turns.
    */
-  function gateInput(gateId: string, srcId: string, ev: TriggerEvent | undefined) {
+  function gateInput(gateId: string, srcId: string, ev: TriggerEvent | undefined, pulse = false) {
     const gate = byId.get(gateId);
     const g = S.gates.get(gateId);
     const src = sourceObject(srcId);
     if (!gate || !g || !src) return;
     let v: number | undefined;
-    if (inputKind(src) === "level") {
+    if (!pulse && inputKind(src) === "level") {
       if (src.kind === "decoration") v = Infinity;
       else {
         const pair: readonly [TriggerEvent, TriggerEvent] = src.trapType === "pressurePlate" || src.trapType === "areaTrigger" ? ["enter", "leave"] : ["on", "off"];
@@ -2768,10 +2833,11 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
   }
 
   /** Fire `fromId`'s links; with `ev`, only those listening to it (see traps/linkEvents' linkListens). */
-  function propagate(fromId: string, depth: number, ev?: TriggerEvent) {
+  function propagate(fromId: string, depth: number, ev?: TriggerEvent, gates?: PendingGates) {
     for (const l of linksFrom.get(fromId) ?? []) {
       // A link into a gate is an input: it hears every event, and its action is ignored.
-      if (isGateId(l.to)) { gateInput(l.to, l.from, ev); continue; }
+      if (isGateId(l.to)) { gateInput(l.to, l.from, ev, gates === "pulse"); continue; }
+      if (gates === "only") continue;
       if (ev !== undefined && !linkListens(l, ev)) continue;
       const loot = lootById.get(l.to);
       if (loot) { lockLoot(loot, l.action); continue; }
@@ -2887,7 +2953,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       S.pending = S.pending.filter((p) => p.at > S.turn);
       for (const p of due) {
         // A firing queued before per-link events (no `event`) fires as its source's main event.
-        if (p.kind === "links") propagate(p.id, depth, p.event ?? trigInfo.get(p.id)?.counted);
+        if (p.kind === "links") propagate(p.id, depth, p.event ?? trigInfo.get(p.id)?.counted, p.gates);
         else if (p.kind === "strike") {
           const o = byId.get(p.id);
           const bst = S.state.get(p.id);
@@ -3015,16 +3081,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       reserved = [];
       if (input.walkable) hostWalkable = input.walkable;
       destroyerAt = input.destroyerAt ?? (() => undefined);
-      // Timers that start enabled are running from level load: begin their countdown on the first step.
-      if (!S.booted) {
-        S.booted = true;
-        for (const o of traps) {
-          const st = S.state.get(o.id)!;
-          if (o.trapType === "timer" && st.enabled) startTimer(o, st);
-        }
-        // Gates read their sources; any that is already true fires on at this step's settle.
-        for (const o of gateList) S.gates.set(o.id, seedGate(o));
-      }
+      boot(S.turn);
       expirePulses();
       // The party's attack lands first, so a monster it kills never gets to hit back.
       if (input.attack) resolvePartyAttack(input.attack, input);
@@ -3038,8 +3095,8 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       for (const o of signs) readSign(o, input);
       for (const o of traps) {
         const def = getTrapType(o.trapType)!;
-        // Timers count down; gates follow their inputs (stepping on a gate's cell does nothing).
-        if (!isTriggerType(def) || def.id === "timer" || isGateId(o.id)) continue;
+        // Timers count down; gates follow their inputs and token triggers the tokens (stepping on their cell does nothing).
+        if (!isTriggerType(def) || def.id === "timer" || isGateId(o.id) || isTokenTrigger(o)) continue;
         const info = trigInfo.get(o.id);
         if (info) for (const ev of eventsOf(o, def, info, input)) fireEvent(o, ev, 0);
         else if (triggered(o, def, input)) activate(o.id, 0);
@@ -3349,6 +3406,40 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
         // The state follows the water even while spent, disabled or broken, so a later re-enable doesn't fire for a stale rise.
         st.wet = wet;
         fireEvent(o, wet ? "enter" : "leave", 0);
+      }
+      processPending(0);
+      sweepEngaged();
+      return events;
+    },
+    checkTokens(t, getToken, fired, player, surroundings) {
+      const changed: { o: PlacedObject; seen: string; event: "on" | "off" | undefined }[] = [];
+      for (const o of traps) {
+        const r = readTokenTrigger(o, getToken);
+        if (r && r.seen !== S.state.get(o.id)!.tokenSeen) changed.push({ o, ...r });
+      }
+      // Nothing to do: touch no state (gates mustn't settle early).
+      if (!changed.length) return [];
+      S.turn = t;
+      if (player) S.lastPlayer = player;
+      if (surroundings?.walkable) hostWalkable = surroundings.walkable;
+      if (surroundings?.destroyerAt) destroyerAt = surroundings.destroyerAt;
+      reserved = [];
+      events = [];
+      // Arriving comes before the first step: what goes off now must find timers and gates running.
+      // Timers still count from that step, the next turn.
+      boot(t + 1);
+      for (const { o, seen, event } of changed) {
+        // Recorded even while spent, disabled or stopped, so a later re-enable doesn't fire for an old change.
+        S.state.get(o.id)!.tokenSeen = seen;
+        const key = `${o.id}:${event ?? "any"}`;
+        if (fired.has(key)) {
+          emit({ kind: "message", sourceId: o.id, text: `${objectLabel(o)}: token loop, stopped` });
+          if (event) followStopped(o, S.state.get(o.id)!, event);
+          continue;
+        }
+        fired.add(key);
+        if (event) fireEvent(o, event, 0);
+        else activate(o.id, 0);
       }
       processPending(0);
       sweepEngaged();

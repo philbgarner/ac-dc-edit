@@ -97,6 +97,31 @@ describe("opening a talk", () => {
     s.destroy();
   });
 
+  it("an NPC whose only line isn't on Start has nothing to say", async () => {
+    const { s, on, lines } = await setup([npc("n", 2, 1, { lines: [{ id: "a", pages: "Psst", opening: false }] })]);
+    const talks = on("talk");
+    await s.act("interact");
+    expect(talks).toEqual([]);
+    expect(lines).toContain("Bob has nothing to say.");
+    s.destroy();
+  });
+
+  it("a Once opening leads to its reply; the next talk never opens with the reply", async () => {
+    const dialogue = { lines: [
+      { id: "a", once: true, opening: true, pages: "Hi", choices: [{ label: "Go on", goto: "b" }] },
+      { id: "b", opening: false, pages: "More" },
+    ] };
+    const { s, on, lines } = await setup([npc("n", 2, 1, dialogue)]);
+    const talks = on("talk");
+    await s.act("interact");
+    s.answerTalk(0);
+    s.endTalk();
+    await s.act("interact");
+    expect(talks.map((t) => t.lineId)).toEqual(["a", "b"]);
+    expect(lines).toContain("Bob has nothing to say.");
+    s.destroy();
+  });
+
   it("in a fight a click logs \"Not now\" and a bump logs \"is in the way\"", async () => {
     const { s, on, lines, click } = await setup([npc("n", 2, 1, hello), goblin("g", 1, 2)]);
     const talks = on("talk");

@@ -63,6 +63,43 @@ OSE "room trap".
 
 `container` (`chest`, `coffin`, `sarcophagus`, `urn`, `altar`, `pile`). OSE "treasure trap".
 
+### `tokenTrigger`
+
+*Footprint:* cell
+
+*Link events:* `on`, `off` with a Condition; none without (all its links fire)
+
+**Quest token trigger.** `key` (Token, trimmed; default `quest`), `condition` (Condition, default blank), `delay`,
+`maxActivations`, `rearm` (default `always`), `hidden` (default on: an icon in the editor and never a sprite in play,
+since it is never spotted or revealed; off shows its sprite), `startsEnabled`. Goes off when a quest token (section
+11.4) changes. Stepping on its cell does nothing, for the party or monsters. Links can `activate` it, enable it and
+disable it. With a condition, `activate` counts as `on`; while the condition isn't met it is momentary (`held` stays
+false, a gate gets a pulse, no `off` follows).
+
+**Without a condition** it goes off on any change of its Token: set to another value (`1`, `"1"` and `true` all differ),
+created or deleted. A blank Token watches nothing. **With a condition** (the syntax of a door's Opened by tokens, 6.4:
+`red_key`, `stage=2`, `gems>=3`, a comma list means any one met) it ignores Token and works like a pressure plate: `on`
+when the condition becomes true, `off` when it stops, and `off` only after an `on` that went off. A condition with no
+readable entry is never met. Clearing a condition leaves its `on` / `off` links, which then fire on every change.
+
+It compares what it last saw (`TrapState.tokenSeen`) with what is true when it is checked (section 7.1), so changes that
+cancel out before the check do nothing. A change while it is disabled, spent or re-arming is recorded, so enabling it
+later doesn't fire for an old change. When the party arrives on its level:
+
+| Case | No condition | Condition |
+| --- | --- | --- |
+| First arrival (stairs, teleport) | once if the value differs from the starting one | `on` if true |
+| Return to the level | once if it differs from last seen | `on` if newly true, `off` if newly false |
+| Game load, start level | nothing | `on` if the starting tokens meet it |
+| `restart()` | nothing | `on` on arrival if the starting tokens meet it |
+| Checkpoint restore, level in the save | nothing, unless a change was unsettled when saved (then once) | the same |
+| Checkpoint restore, level not in the save | as a first arrival | as a first arrival |
+
+**Loops.** Within one chain of changes each trigger goes off at most once per event; a repeat only logs a `message`
+"\<name>: token loop, stopped" (with a condition, `held` and the gates it feeds still follow it). So one linked to a
+setter that increments its own token counts up once. With a Delay each later turn is a new chain, so it repeats once per
+delay.
+
 ### `timer`
 
 *Footprint:* cell
@@ -156,19 +193,21 @@ editor shows their icon (`&`, `+`, `¬`) as a floor marker in the gate colour.
 - **Inputs.** Every link into a gate is an input, keyed by its source: several links from one source are one input, and
   the link's `event` and `action` are ignored (it hears every event its source fires). Any link source can feed a gate:
   triggers, effects, timers, receivers, signs, destructible furniture and other gates.
-- **Level and pulse inputs.** A pressure plate or area trigger is on from its `enter` until its `leave`, a lever or
-  another gate from its `on` until its `off`, and destructible furniture for good once destroyed. The plate's own rules
-  carry over: a disabled or spent plate doesn't go on, a disarmed one keeps its last value, the first leave of two
-  occupants releases it, and a party already standing on a plate at level start isn't on. Everything else (wall button,
-  tripwire, treasure tamper, glyph, timer, receiver, including a monster's death channel through a receiver, sign,
-  effect, or a level source firing an event outside its pair) is a **pulse**: on for the gate's Pulse turns from the
-  turn it fires (1 = that turn only), or for good with Pulse turns 0. A source's own Delay delays the input.
+- **Level and pulse inputs.** A pressure plate or area trigger is on from its `enter` until its `leave`, a lever, a
+  Quest token trigger with a condition or another gate from its `on` until its `off`, and destructible furniture for
+  good once destroyed. The plate's own rules carry over: a disabled or spent plate doesn't go on, a disarmed one keeps
+  its last value, the first leave of two occupants releases it, and a party already standing on a plate at level start
+  isn't on. Everything else (wall button, tripwire, treasure tamper, glyph, timer, a Quest token trigger without a
+  condition, receiver, including a monster's death channel through a receiver, sign, effect, or a level source firing an
+  event outside its pair) is a **pulse**: on for the gate's Pulse turns from the turn it fires (1 = that turn only), or
+  for good with Pulse turns 0. A source's own Delay delays the input.
 - **Result.** AND is on while all inputs are on, OR while any is, NOT while none is (several inputs: NOR). A gate with
   no inputs never fires. When its result changes, it emits a `trigger` event (`event` `on` or `off`, text "\<name> (on)"
   / "(off)") and fires its links with that event after its Delay: links choose `on`, `off` or `any`, like a lever's. Its
   output is `ObjState.on`, starting off.
 - **Start state.** A gate that is already true at the simulator's first step (NOT of an empty plate, OR with a Starts on
-  lever) fires `on` then, once per simulator: revisits don't repeat it, `restart()` does.
+  lever, a Quest token trigger that went off on arrival) fires `on` then, once per simulator: revisits don't repeat it,
+  `restart()` does.
 - **Settling.** Gates settle after all of a step's input changes, in topological order over gate-to-gate links, so they
   never fire on an in-between state.
 - **Loops.** Each gate changes its output at most once per turn; a further change waits for the next turn (it stays

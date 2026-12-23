@@ -127,6 +127,9 @@ else (`3 keys`, `1e3`, `0x10`) text.
 from the current value if that is a number, else 0 (a missing, boolean or text token counts as 0); a decrement can go
 negative. `clear` deletes the token. A blank key does nothing but log "no token key set".
 
+A Quest token trigger (`tokenTrigger`, 6.3) on the party's level reacts to the change in the same turn. The `quest`
+broadcast that follows a change (section 11.6) still fires no Receivers.
+
 ### `door`
 
 *Footprint:* cell

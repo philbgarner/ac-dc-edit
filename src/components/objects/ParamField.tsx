@@ -102,7 +102,7 @@ export function ParamField({ param, value: rawValue, onChange, store, objectId, 
       );
     }
     case "text": {
-      const tokenErrors = p.key === "keyTokens" && !mixed ? parseTokenRequirements(value).errors : [];
+      const tokenErrors = (p.key === "keyTokens" || p.key === "condition") && !mixed ? parseTokenRequirements(value).errors : [];
       return (
         <>
           <Row label={p.label} title={p.help}>

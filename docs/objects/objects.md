@@ -30,12 +30,12 @@ defaults for the rest. **Starting tokens** (`tokens`, a `{ key: value }` object)
 player starts with: the Inspector shows one row per token (key, value, delete) with an add row, edits are normal
 undoable prop edits, and a value is parsed as in 6.4 (`true`/`false`, a number, else text).
 
-Below it, **Used in this project** lists the token keys that Quest token setters and doors' Opened by tokens refer to
-and that aren't already added; click one to add it as `true`. The preview starts with these tokens, and the runtime uses
-them as the default for the `tokens` load option (section 11.3). **Party sprite** (`sprite`, `hurtSprite`,
-`hurtThreshold`, `deadSprite`, `deathEffect`, all optional): **Sprite** (an atlas name, blank by default) replaces the
-"@" marker in the editor's 3D view (the 2D grid icon stays the "@"); blank keeps the marker in the editor and draws
-nothing in preview and the game.
+Below it, **Used in this project** lists the token keys that Quest token setters, Quest token triggers (their
+Condition's, else their Token) and doors' Opened by tokens refer to and that aren't already added; click one to add it
+as `true`. The preview starts with these tokens, and the runtime uses them as the default for the `tokens` load option
+(section 11.3). **Party sprite** (`sprite`, `hurtSprite`, `hurtThreshold`, `deadSprite`, `deathEffect`, all optional):
+**Sprite** (an atlas name, blank by default) replaces the "@" marker in the editor's 3D view (the 2D grid icon stays the
+"@"); blank keeps the marker in the editor and draws nothing in preview and the game.
 
 In preview and the game it is one camera-facing billboard for the whole party at the party's cell, resting on the floor
 at scale 1, gliding with the camera's own move and turn tweens. It is hidden automatically unless the camera offset

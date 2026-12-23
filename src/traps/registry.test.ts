@@ -333,6 +333,17 @@ describe("monster combat params", () => {
   });
 });
 
+describe("quest token trigger registry", () => {
+  it("is a cell trigger with on/off events and the documented defaults, and no Triggered by", () => {
+    const def = getTrapType("tokenTrigger")!;
+    expect(def).toMatchObject({ label: "Quest token trigger", category: "trigger", footprint: "cell", events: ["on", "off"] });
+    expect(defaultProps(def.params)).toMatchObject({
+      key: "quest", condition: "", delay: 0, maxActivations: 0, rearm: "always", rearmTurns: 10, hidden: true, startsEnabled: true,
+    });
+    expect(def.params.some((p) => p.key === "who")).toBe(false);
+  });
+});
+
 describe("placed Item params", () => {
   it("has itemId (an item pick), gold (coins only), sprite, tint and notes", () => {
     const params = paramsFor("item");

@@ -60,7 +60,9 @@ the combat menu, is gone.)
 A quest token really changed (a setter, `setToken` or the debugger). `value`/`prev` are `undefined` for a missing token;
 `op` is `set`, `increment`, `decrement` or `clear` (`clear` whenever the token was deleted, `set` for `setToken`
 writes). Not fired by `restart()`. `restoreCheckpoint()` fires it for each key it changed (`sourceId: "checkpoint"`,
-`op` `set` or `clear`) with no broadcast; otherwise a `broadcast` on `quest` follows.
+`op` `set` or `clear`) with no broadcast; otherwise a `broadcast` on `quest` follows. What Quest token triggers do about
+it (their `sim` events, doors opening) comes later: in the same turn, just after a `setToken`, or once the talk closes
+for a dialogue choice.
 
 ### `trapdetected`
 

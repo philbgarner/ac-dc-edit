@@ -161,10 +161,15 @@ Invariants maintained by the editor:
   becomes `null`, gate inputs naming no node, the gate itself or a duplicate dropped, at most 16; loops are kept and
   never hold); a line's `when` naming no node becomes `null`; positions are rounded, and missing ones get the automatic
   layout or the default Start / End positions. For the lines in both forms: non-object lines and choices are skipped;
-  lines past 32 and choices past 4 are dropped; a missing, blank or duplicate id gets the lowest free `lN` (explicit ids
+  lines past 64 and choices past 4 are dropped; a missing, blank or duplicate id gets the lowest free `lN` (explicit ids
   win); long text is cut to its limit; a choice with a blank label is dropped; a token with a blank key or an unknown op
   becomes `null`, and a value that isn't a string, finite number or boolean becomes `null`; `goto` is trimmed, blank =
-  `null`. It never throws. There is no version bump.
+  `null`. A missing `opening` reads as true, and `choicesAt` is rounded, or `null` when it is malformed or the line has
+  no choices. **Charts from before `opening`** (no line has the field, in either form) then get their safe lines taken
+  off Start (`opening: false`): let A be the first line with no condition and no Once; a line after A leaves Start when
+  the choices of A or of a line before it lead to it, directly or not. Talks never got past A, so the same lines play as
+  before. When any line has the field the author's choice stands and nothing is taken off; cleaning writes the field on
+  every line, so this runs once. It never throws. There is no version bump.
 - Links reference objects on the same level. Deleting an object deletes its links. NPCs are never link sources or
   targets (section 6.5).
 - A trigger may hold several links to one target (say `enter: open` and `leave: close`), but never two with the same

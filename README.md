@@ -30,7 +30,7 @@ npm run dev        # http://localhost:5173
 
 Objects sharing a cell show a ×N badge on the map, and the Inspector lists the stack (top first) with a "Send to top" button.
 
-Work is autosaved to the browser's IndexedDB. Use **Save** to write a portable project file and **Export for game** to produce game data.
+Work is autosaved to the browser's IndexedDB. Use **Save** to write a portable project file and **Export for game** to get one zip with the game and its textures, which the runtime loads as it is.
 
 ## Documentation
 

@@ -46,11 +46,6 @@
   --xy-controls-button-color: #cbdbfc;
 }
 
-.flowCanvas :global(.react-flow__edge.missing) path {
-  stroke: #df7126;
-  stroke-dasharray: 5 4;
-}
-
 .flowSide {
   width: 300px;
   flex: none;
@@ -74,9 +69,9 @@
 
 .flowStart { border-color: #6abe30; }
 
-.flowEnd { border-color: #ac3232; }
-
 .flowLine { border-color: #5b6ee1; }
+
+.flowChoices { border-color: #8f974a; }
 
 .flowCompare { border-color: #639bff; background: #222034; }
 
@@ -125,6 +120,17 @@
   color: #847e87;
   font-size: smaller;
 }
+
+.flowEnds {
+  color: #847e87;
+  font-size: smaller;
+  white-space: nowrap;
+}
+
+/* After .flowEnds: it wins there. */
+.flowMissing { color: #df7126; }
+
+.flowNotice { color: #df7126; }
 
 .flowBadge {
   background: #8f563b;

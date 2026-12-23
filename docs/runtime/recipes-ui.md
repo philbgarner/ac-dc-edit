@@ -150,7 +150,7 @@ screen. Call `Roguelike.load` again to start a new game.
 ```html
 <script type="module">
   import { load, DEFAULT_KEYS } from "./lib/Roguelike-runtime.js";
-  const game = await load("data/mygame.game.json", { container: document.getElementById("game") });
+  const game = await load("data/mygame.game.zip", { container: document.getElementById("game") });
   game.on("broadcast", (e) => console.log("broadcast", e.channel));
 </script>
 ```

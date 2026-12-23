@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditorStore, useEditor } from "./model/store";
-import { loadAutosave, saveAutosave, downloadText, pickTextFile, safeFilename } from "./model/persistence";
+import { loadAutosave, saveAutosave, downloadBlob, downloadText, pickTextFile, safeFilename } from "./model/persistence";
 import { projectFromJson, projectToJson } from "./model/serialize";
 import { rotatedNamesNeeded, type AtlasBundle, type RotationNeed } from "./engine/placeholderAtlas";
-import { bundleForPack, emptyPack, loadPack, savePack } from "./pixelEditor/texturePack";
+import { bundleForPack, emptyPack, loadPack, packFiles, savePack } from "./pixelEditor/texturePack";
 import type { AtlasDraft } from "./pixelEditor/types";
 import { exportGame } from "./export/exportGame";
+import { buildGameZip, ZIP_PACK_NAME } from "./export/gameZip";
 import EditorViewport from "./components/viewport/EditorViewport";
 import TopBar from "./components/shell/TopBar";
 import Workspaces from "./components/shell/Workspaces";
@@ -238,8 +239,11 @@ export default function App() {
     try {
       store.setStatus("Exporting…");
       const bundle = await exportGame(store.project, atlas ?? undefined);
-      downloadText(`${safeFilename(store.project.meta.title)}.game.json`, JSON.stringify(bundle));
-      store.setStatus(`Exported ${bundle.levels.length} level(s)${bundle.playerStart ? "" : " — warning: no player start"}`);
+      const textures = pack ? await packFiles(pack, ZIP_PACK_NAME) : null;
+      const name = safeFilename(store.project.meta.title);
+      const zip = buildGameZip(name, bundle, textures) as Uint8Array<ArrayBuffer>;
+      downloadBlob(`${name}.game.zip`, new Blob([zip], { type: "application/zip" }));
+      store.setStatus(`Exported ${bundle.levels.length} level(s) ${textures ? `and ${pack!.tiles.length} texture(s)` : "(no texture pack)"}${bundle.playerStart ? "" : " — warning: no player start"}`);
     } catch (e) {
       console.error(e);
       store.setStatus(`Export failed: ${(e as Error).message}`);

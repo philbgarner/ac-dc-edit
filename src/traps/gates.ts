@@ -7,6 +7,7 @@
  * input, and a link's event and action are ignored (it hears every event).
  */
 import type { Level, Link, PlacedObject } from "../model/types";
+import { hasTokenCondition } from "./tokenTrigger";
 
 export type GateOp = "and" | "or" | "not";
 
@@ -40,12 +41,13 @@ export function gateValue(op: GateOp, values: readonly boolean[]): boolean {
 
 /**
  * How a source drives a gate input. "level": it stays on until its release (pressure plate, area
- * trigger, lever, another gate) or for good (destructible furniture, on destruction). "pulse": on for
+ * trigger, lever, quest token trigger with a condition, another gate) or for good (destructible furniture, on destruction). "pulse": on for
  * the gate's Pulse turns each time it fires (everything else).
  */
 export function inputKind(source: Pick<PlacedObject, "kind" | "trapType" | "props">): "level" | "pulse" {
   if (source.kind === "trap") {
     const t = source.trapType;
+    if (t === "tokenTrigger") return hasTokenCondition(source) ? "level" : "pulse";
     if (t === "pressurePlate" || t === "areaTrigger" || t === "lever" || isGate(source)) return "level";
     return "pulse";
   }

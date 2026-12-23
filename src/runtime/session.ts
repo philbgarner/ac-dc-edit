@@ -1366,6 +1366,10 @@ export function createSession(opts: SessionOptions): Session {
       if (!destroyed) syncPartyLook();
     });
   }
+  /** The starting tokens, never written: what quest token triggers on a never-visited level compare with. */
+  const startTokens = createTokens(opts.tokens);
+  /** A queued fireTokenTriggers() is waiting (see queueTokenTriggers). */
+  let tokenTriggersQueued = false;
   /** Set once the session is up; token changes before that have no level to report. */
   const tokens = createTokens(opts.tokens, (c) => {
     const at = { levelId: current?.level.id ?? "", turn };
@@ -1376,6 +1380,8 @@ export function createSession(opts: SessionOptions): Session {
       token: c, sourceId: c.sourceId, text,
     });
     log("broadcast", text);
+    // Never checked here: this runs inside apply(), and the simulator must not be re-entered.
+    queueTokenTriggers();
   });
   events.on("floor", () => { minimapDirty = true; });
   let turn = 0;
@@ -1820,6 +1826,49 @@ export function createSession(opts: SessionOptions): Session {
     talk = null;
     events.emit("talkend", { levelId: t.cur.level.id, turn, npcId: t.view.npcId, lineId: t.line.id, reason });
     syncMode();
+    queueTokenTriggers(); // token triggers wait while a talk is open
+  }
+
+  /**
+   * Set off the current level's quest token triggers whose token or condition changed since they last
+   * looked, and settle what they do. Repeats while that changes more tokens; each trigger goes off at
+   * most once per event in one call. Waits while a talk is open. Returns whether anything happened.
+   * It ends once a pass only stopped repeats: a token a host handler or a gate changes in answer to
+   * that waits for the next check, or a handler that writes a token on every log line would never end.
+   */
+  function fireTokenTriggers(): boolean {
+    const fired = new Set<string>();
+    let any = false;
+    for (;;) {
+      const cur = current;
+      if (!cur || talk || dead || destroyed) break;
+      const before = fired.size;
+      const evs = cur.sim.checkTokens(turn, tokens.get, fired, playerCell(cur), surroundings(cur));
+      if (!evs.length) break;
+      any = true;
+      settle(cur, evs, null);
+      if (fired.size === before) break;
+    }
+    // The changes made meanwhile have been checked, or wait: the check they queued is off.
+    tokenTriggersQueued = false;
+    return any;
+  }
+
+  /** Check the token triggers once the running code is done (a token changed, or a talk closed). */
+  function queueTokenTriggers(): void {
+    if (tokenTriggersQueued) return;
+    tokenTriggersQueued = true;
+    queueMicrotask(() => {
+      if (!tokenTriggersQueued) return; // a direct check already did it
+      tokenTriggersQueued = false;
+      const cur = current;
+      if (!cur || destroyed || !fireTokenTriggers()) return;
+      if (current === cur) {
+        if (!busy) void flushSealPushes(cur);
+        syncEncounter(cur, false);
+      }
+      if (paused && current) events.emit("inspect", { levelId: current.level.id, turn, reason: "patch" });
+    });
   }
 
   /** A hostile monster is engaged, or a fight is on. */
@@ -1953,6 +2002,17 @@ export function createSession(opts: SessionOptions): Session {
     };
   }
 
+  /** What the simulator asks about the level as it stands: where monsters can walk, and what jams a blade. */
+  function surroundings(cur: Current) {
+    return {
+      walkable: monsterWalkable(cur),
+      destroyerAt: (x: number, z: number) => {
+        const d = trapDestroyerAt(playLevel(cur), cur.pos, x, z, furnitureGone(cur));
+        return d ? String(d.props.name || d.props.type || "furniture").trim() : undefined;
+      },
+    };
+  }
+
   /**
    * Advance the trap simulation (and the monsters) one turn and react to it. `attack`: the cell the
    * party swings at this turn (resolved first). In a fight monsters act in initiative order; `only`
@@ -1964,11 +2024,7 @@ export function createSession(opts: SessionOptions): Session {
     turn++;
     const evs = cur.sim.step({
       turn, player: now, prev, interact, movers, ...(remote ? { interactRemote: true } : {}), ...(wallIds ? { interactWallIds: wallIds } : {}), ...(attack ? { attack } : {}),
-      walkable: monsterWalkable(cur), opaque: sightBlocked(cur), party: combatant(),
-      destroyerAt: (x, z) => {
-        const d = trapDestroyerAt(playLevel(cur), cur.pos, x, z, furnitureGone(cur));
-        return d ? String(d.props.name || d.props.type || "furniture").trim() : undefined;
-      },
+      ...surroundings(cur), opaque: sightBlocked(cur), party: combatant(),
       ...(encounter.active ? { order: encounter.monsterOrder() } : {}),
       ...(only ? { only } : {}),
       ...gasReader(cur),
@@ -1980,6 +2036,8 @@ export function createSession(opts: SessionOptions): Session {
     minimapDirty = true;
     events.emit("turn", { levelId: cur.level.id, turn, x: now.x, z: now.z, facing: yawToFacing(cur.live.game.player.facing) });
     settle(cur, evs, prev);
+    // Tokens the turn changed set their triggers off now, so a door they open lets water through this turn.
+    if (current === cur) fireTokenTriggers();
     // Fluid moves once per turn, after the turn's effects (a source opened, a door opened).
     const fluidChange = stepFluids(cur);
     // Water pressure plates read the level the fluid just reached, so they go off the same turn.
@@ -2566,8 +2624,16 @@ export function createSession(opts: SessionOptions): Session {
     return true;
   }
 
+  type LoadResult = "ok" | "missing" | "cancelled";
+  /** The newest load, for one that sent the party on as it arrived (see loadLevel). */
+  let newestLoad: Promise<LoadResult> | null = null;
+
   /** Build a level; "missing" leaves the current level running, "cancelled" means a newer load won. */
-  async function load(to: Location, reason: TravelReason): Promise<"ok" | "missing" | "cancelled"> {
+  function load(to: Location, reason: TravelReason): Promise<LoadResult> {
+    return (newestLoad = loadLevel(to, reason));
+  }
+
+  async function loadLevel(to: Location, reason: TravelReason): Promise<LoadResult> {
     const base = opts.levels(to.levelId);
     if (!base) return "missing";
     // Any load closes a talk, a rebuild too (the level objects are replaced).
@@ -2599,7 +2665,7 @@ export function createSession(opts: SessionOptions): Session {
     syncMode();
 
     let sim = sims.get(base.id);
-    if (!sim) sims.set(base.id, (sim = createSimulator(base, rng, opts.items ?? [], { depth, furnitureAt: (id) => moved.get(base.id)?.get(id), onCheck: onCheckFor(base.id), holdsCellOnDeath: holdsCellFor(base) })));
+    if (!sim) sims.set(base.id, (sim = createSimulator(base, rng, opts.items ?? [], { depth, furnitureAt: (id) => moved.get(base.id)?.get(id), onCheck: onCheckFor(base.id), holdsCellOnDeath: holdsCellFor(base), startToken: startTokens.get })));
     // Ambush copies (rest points) are monsters of the level from here on (the host's level is never mutated).
     const level: Level = { ...base, objects: [...base.objects, ...sim.spawned()] };
     let pos = moved.get(level.id);
@@ -2698,6 +2764,12 @@ export function createSession(opts: SessionOptions): Session {
     }
     log("info", `— ${level.name} —`);
     events.emit("levelchange", { from, to: level.id, name: level.name, reason, x: to.x, z: to.z, facing: to.facing, turn, palette: [...paletteOf(level)] });
+    // Arriving catches the level's token triggers up with changes made while the party was away.
+    if (current === cur && fireTokenTriggers()) {
+      // One of them sent the party elsewhere: this is done when that level is up.
+      if (current !== cur) return loadSeq !== seq && newestLoad ? newestLoad : "ok";
+      if (!busy) void flushSealPushes(cur);
+    }
     // Back on a level where monsters were still fighting: the fight resumes (no opening strike).
     syncEncounter(cur, false);
     // Arriving (start, stairs, teleport, restart) spots what's in front; rebuilding the same level doesn't roll.
@@ -4247,7 +4319,7 @@ export function createSession(opts: SessionOptions): Session {
     const { state } = parsed;
     const nextSims = new Map<string, Simulator>();
     for (const [levelId, l] of parsed.levels) {
-      nextSims.set(levelId, createSimulator(l.level, rng, opts.items ?? [], { depth: depthFor(levelId), from: l.sim, furnitureAt: (id) => moved.get(levelId)?.get(id), ignoreIds, onCheck: onCheckFor(levelId), holdsCellOnDeath: holdsCellFor(l.level) }));
+      nextSims.set(levelId, createSimulator(l.level, rng, opts.items ?? [], { depth: depthFor(levelId), from: l.sim, furnitureAt: (id) => moved.get(levelId)?.get(id), ignoreIds, onCheck: onCheckFor(levelId), holdsCellOnDeath: holdsCellFor(l.level), startToken: startTokens.get }));
     }
 
     const packBefore = pack.entries();

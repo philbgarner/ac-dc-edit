@@ -2,8 +2,8 @@
 <!--
   Roguelike runtime demo. Build the runtime first (npm run build:runtime),
   then serve the repo root (npm run dev, or npx serve .) and open
-  /examples/runtime.html. Pick a ".game.json" from the editor's
-  "Export for game" (and optionally the texture pack's .png + .json).
+  /examples/runtime.html. Pick the ".game.zip" from the editor's
+  "Export for game", or a ".game.json" and the texture pack's .png + .json.
 
   Everything outside the 320x200 view (HUD, the broadcast "cutscene",
   game over) is this page's own UI, driven by runtime events.
@@ -25,7 +25,7 @@
 </head>
 <body>
   <header>
-    <label>Game export <input id="gameFile" type="file" accept=".json" /></label>
+    <label>Game export <input id="gameFile" type="file" accept=".zip,.json" /></label>
     <label>Pack .png <input id="packPng" type="file" accept="image/png" /></label>
     <label>Pack .json <input id="packJson" type="file" accept=".json" /></label>
     <button id="start">Start</button>
@@ -55,12 +55,11 @@
     }
 
     $("start").onclick = async () => {
-      if (!$("gameFile").files[0]) return alert("Pick a .game.json first");
+      if (!$("gameFile").files[0]) return alert("Pick a .game.zip or .game.json first");
       game?.destroy();
-      const bundle = JSON.parse(await $("gameFile").files[0].text());
       const png = url($("packPng")), json = url($("packJson"));
       try {
-        game = await Roguelike.load(bundle, {
+        game = await Roguelike.load($("gameFile").files[0], {
           container: $("game"),
           texturePack: png && json ? { image: png, json } : undefined,
           sfxBase: "../public/sfx/",

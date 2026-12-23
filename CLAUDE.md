@@ -23,6 +23,8 @@ scripts/doc-find.sh --section 11.6b           # one section; 11.6 lists its part
 scripts/doc-find.sh --toc 11                  # sections under a number, with their cost
 ```
 
-It prints the whole entry, then one line for each other section that mentions the name. Phrases work too, even where the
-text is folded over two lines (`grep` misses those). The end of `DOCUMENTATION.md` says how to add an entry or section;
-`npx vitest run src/docs.test.ts` checks it.
+**Use it every time you look in `docs/`; never `grep`, `sed`, `cat`, `head` or `tail` a file there.** It prints the
+whole entry word for word, so you can edit from its output, then one line for each other section that mentions the name.
+Phrases work too, even where the text is folded over two lines (`grep` misses those). One name or phrase per call. The
+only exception: the Read tool on the lines it gave, when Edit needs a Read first. Check your edits with `git diff`. The
+end of `DOCUMENTATION.md` says how to add an entry or section; `npx vitest run src/docs.test.ts` checks it.

@@ -2,13 +2,14 @@
  * The dialogue flow chart as React Flow nodes and edges, and the inverse: handle and edge ids back to
  * flow edits. Pure; only React Flow's types are imported (erased), so no React Flow code loads here.
  *
- * Item ids: "start", "end", "line:<id>", "cond:<id>". Handles: Start sources "p:<lineId>"; line targets
- * "enter" and "when", line sources "c:<index>"; End target "in"; condition source "out"; gate target "in".
+ * Item ids: "start", "line:<id>", "choices:<id>" (that line's choices block), "cond:<id>". Handles: Start sources
+ * "p:<lineId>" and "new"; line targets "enter" and "when", line source "next"; choices target "in", choices sources
+ * "c:<index>"; condition source "out"; gate target "in".
  */
 import type { Edge, Node } from "@xyflow/react";
-import { splitPages, type DialogueFlow, type DialogueLine } from "../../model/dialogue";
+import { openingLines, splitPages, type DialogueFlow, type DialogueLine } from "../../model/dialogue";
 import { nodeLabel } from "../../model/dialogueCondition";
-import { disconnectChoice, disconnectInput, disconnectWhen, type FlowEnd, type FlowSource } from "../../model/dialogueEdit";
+import { disconnectChoice, disconnectInput, disconnectWhen, setOpening, type FlowEnd, type FlowSource } from "../../model/dialogueEdit";
 
 export interface FlowViewData { flow: DialogueFlow; selected: string | null; problemsById: ReadonlySet<string> }
 
@@ -25,14 +26,20 @@ export function toNodes(d: FlowViewData): Node[] {
   const { flow, selected, problemsById } = d;
   const sel = (id: string) => selected === id;
   const problem = (id: string) => problemsById.has(id);
+  const lineIds = new Set(flow.lines.map((l) => l.id));
+  const openings = openingLines(flow);
   const out: Node[] = [
-    { id: "start", type: "start", position: { ...flow.start }, deletable: false, selected: sel("start"), data: { lines: flow.lines.map((l) => ({ id: l.id, title: lineTitle(l) })), problem: false } },
-    { id: "end", type: "end", position: { ...flow.end }, deletable: false, selected: sel("end"), data: { problem: false } },
+    { id: "start", type: "start", position: { ...flow.start }, deletable: false, selected: sel("start"), data: { lines: openings.map((l) => ({ id: l.id, title: lineTitle(l) })), problem: problem("start") } },
   ];
-  flow.lines.forEach((line, i) => {
+  let priority = 0;
+  for (const line of flow.lines) {
     const id = `line:${line.id}`;
-    out.push({ id, type: "line", position: { x: line.x, y: line.y }, selected: sel(id), data: { line, priority: i + 1, title: lineTitle(line), problem: problem(id) } });
-  });
+    out.push({ id, type: "line", position: { x: line.x, y: line.y }, selected: sel(id), data: { line, priority: line.opening ? ++priority : null, title: lineTitle(line), problem: problem(id) } });
+    if (line.choices.length === 0 || !line.choicesAt) continue;
+    const choicesId = `choices:${line.id}`;
+    const rows = line.choices.map((c) => ({ label: c.label, end: c.goto === null ? "ends" : lineIds.has(c.goto) ? null : "missing" }));
+    out.push({ id: choicesId, type: "choices", position: { ...line.choicesAt }, selected: sel(choicesId), data: { line, rows, problem: problem(choicesId) } });
+  }
   for (const node of flow.nodes) {
     const id = `cond:${node.id}`;
     out.push({ id, type: node.kind === "compare" ? "compare" : "gate", position: { x: node.x, y: node.y }, selected: sel(id), data: { node, label: nodeLabel(node), problem: problem(id) } });
@@ -43,15 +50,16 @@ export function toNodes(d: FlowViewData): Node[] {
 export function toEdges(flow: DialogueFlow): Edge[] {
   const out: Edge[] = [];
   const lineIds = new Set(flow.lines.map((l) => l.id));
-  for (const l of flow.lines) {
-    out.push({ id: `s:${l.id}`, source: "start", sourceHandle: `p:${l.id}`, target: `line:${l.id}`, targetHandle: "enter", deletable: false, reconnectable: false });
+  for (const l of openingLines(flow)) {
+    out.push({ id: `s:${l.id}`, source: "start", sourceHandle: `p:${l.id}`, target: `line:${l.id}`, targetHandle: "enter", reconnectable: false });
   }
   for (const l of flow.lines) {
-    l.choices.forEach((c, j) => {
-      const base = { id: `c:${l.id}:${j}`, source: `line:${l.id}`, sourceHandle: `c:${j}` };
-      if (c.goto !== null && lineIds.has(c.goto)) out.push({ ...base, target: `line:${c.goto}`, targetHandle: "enter" });
-      else out.push({ ...base, target: "end", targetHandle: "in", ...(c.goto !== null ? { className: "missing" } : {}) });
-    });
+    if (l.choices.length > 0 && l.choicesAt) {
+      out.push({ id: `n:${l.id}`, source: `line:${l.id}`, sourceHandle: "next", target: `choices:${l.id}`, targetHandle: "in", deletable: false, selectable: false, reconnectable: false });
+      l.choices.forEach((c, j) => {
+        if (c.goto !== null && lineIds.has(c.goto)) out.push({ id: `c:${l.id}:${j}`, source: `choices:${l.id}`, sourceHandle: `c:${j}`, target: `line:${c.goto}`, targetHandle: "enter" });
+      });
+    }
     if (l.when !== null) out.push({ id: `w:${l.id}`, source: `cond:${l.when}`, sourceHandle: "out", target: `line:${l.id}`, targetHandle: "when" });
   }
   for (const n of flow.nodes) {
@@ -64,7 +72,10 @@ export function toEdges(flow: DialogueFlow): Edge[] {
 const after = (s: string, prefix: string): string | null => (s.startsWith(prefix) && s.length > prefix.length ? s.slice(prefix.length) : null);
 
 export function parseSource(nodeId: string, handleId: string | null): FlowSource | null {
-  const lineId = after(nodeId, "line:");
+  if (nodeId === "start") return handleId === "new" ? { kind: "start" } : null;
+  const nextId = after(nodeId, "line:");
+  if (nextId !== null) return handleId === "next" ? { kind: "next", lineId: nextId } : null;
+  const lineId = after(nodeId, "choices:");
   if (lineId !== null) {
     const idx = handleId === null ? null : after(handleId, "c:");
     if (idx === null || !/^\d+$/.test(idx)) return null;
@@ -76,15 +87,16 @@ export function parseSource(nodeId: string, handleId: string | null): FlowSource
 }
 
 export function parseTarget(nodeId: string, handleId: string | null): FlowEnd | null {
-  if (nodeId === "end") return handleId === "in" ? { kind: "end" } : null;
   const lineId = after(nodeId, "line:");
   if (lineId !== null) return handleId === "enter" || handleId === "when" ? { kind: "line", lineId, pin: handleId } : null;
+  const choicesId = after(nodeId, "choices:");
+  if (choicesId !== null) return handleId === "in" ? { kind: "choices", lineId: choicesId } : null;
   const condId = after(nodeId, "cond:");
   if (condId !== null && handleId === "in") return { kind: "gate", nodeId: condId };
   return null;
 }
 
-/** The flow without the wire `edgeId`: a choice then ends the talk, a line always matches, a gate loses the input. Start wires can't go (null). */
+/** The flow without the wire `edgeId`: a choice then ends the talk, a line always matches, a gate loses the input, a line leaves Start. The wire to a choices block can't go (null). */
 export function edgeToDisconnect(flow: DialogueFlow, edgeId: string): DialogueFlow | null {
   const c = after(edgeId, "c:");
   if (c !== null) {
@@ -94,6 +106,8 @@ export function edgeToDisconnect(flow: DialogueFlow, edgeId: string): DialogueFl
     if (k <= 0 || !/^\d+$/.test(idx)) return null;
     return disconnectChoice(flow, c.slice(0, k), Number(idx));
   }
+  const s = after(edgeId, "s:");
+  if (s !== null) return setOpening(flow, s, false);
   const w = after(edgeId, "w:");
   if (w !== null) return disconnectWhen(flow, w);
   const i = after(edgeId, "i:");

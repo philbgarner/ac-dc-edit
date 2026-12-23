@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DialogueLine } from "../model/dialogue";
 import { answerChoice, talkView } from "./talk";
 
-const line = (over: Partial<DialogueLine> = {}): DialogueLine => ({ id: "l1", when: null, pages: "Hi", once: false, choices: [], x: 0, y: 0, ...over });
+const line = (over: Partial<DialogueLine> = {}): DialogueLine => ({ id: "l1", when: null, pages: "Hi", once: false, choices: [], x: 0, y: 0, opening: true, choicesAt: null, ...over });
 const npc = { id: "n", name: "Bob", x: 3, z: 4 };
 
 describe("talkView", () => {
@@ -18,7 +18,7 @@ describe("talkView", () => {
 });
 
 describe("answerChoice", () => {
-  const target = line({ id: "l2", when: "never_holds", once: true, pages: "Secret" });
+  const target = line({ id: "l2", opening: false, when: "never_holds", once: true, pages: "Secret" });
   const first = line({ choices: [
     { label: "End", token: null, goto: null },
     { label: "Lost", token: null, goto: "gone" },
@@ -32,7 +32,7 @@ describe("answerChoice", () => {
     expect(answerChoice(lines, first, 0)).toEqual({ choice: { index: 0, label: "End", token: null, goto: null }, next: null });
     expect(answerChoice(lines, first, 1)?.next).toBeNull();
   });
-  it("a valid goto gives the line even when its condition would fail; the token is a copy", () => {
+  it("a valid goto gives the line even when it isn't on Start and its condition would fail; the token is a copy", () => {
     const r = answerChoice(lines, first, 2)!;
     expect(r.next).toBe(target);
     expect(r.choice.token).toEqual({ key: "met", op: "set", value: "yes" });

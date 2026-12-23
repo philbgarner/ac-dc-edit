@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { emptyDialogueFlow, MAX_DIALOGUE_LINES, type DialogueFlow, type DialogueLine } from "./dialogue";
+import { emptyDialogueFlow, MAX_DIALOGUE_LINES, MAX_LINE_CHOICES, type DialogueFlow, type DialogueLine } from "./dialogue";
 import { MAX_CONDITION_NODES, MAX_GATE_INPUTS, type DialogueConditionNode, type DialogueGateNode } from "./dialogueCondition";
 import {
-  addCondition, addLine, connect, disconnectChoice, disconnectInput, disconnectWhen, moveItems, moveLine, removeLine, removeNode,
-  updateCondition, updateLine,
+  addChoice, addCondition, addLine, addLineFromChoice, clearChoices, connect, disconnectChoice, disconnectInput, disconnectWhen, moveItems,
+  moveLine, removeChoice, removeLine, removeNode, setOpening, updateCondition, updateLine,
 } from "./dialogueEdit";
 
-const line = (id: string, over: Partial<DialogueLine> = {}): DialogueLine => ({ id, when: null, pages: "Hi", once: false, choices: [], x: 0, y: 0, ...over });
+const line = (id: string, over: Partial<DialogueLine> = {}): DialogueLine => ({ id, when: null, pages: "Hi", once: false, choices: [], x: 0, y: 0, opening: true, choicesAt: null, ...over });
 const choice = (label: string, goto: string | null = null) => ({ label, token: null, goto });
 const cmp = (id: string): DialogueConditionNode => ({ id, kind: "compare", key: "k", op: "set", value: null, x: 0, y: 0 });
 const gate = (id: string, inputs: string[] = [], kind: DialogueGateNode["kind"] = "and"): DialogueGateNode => ({ id, kind, inputs, x: 0, y: 0 });
@@ -25,17 +25,30 @@ function sample(): DialogueFlow {
 const gateOf = (f: DialogueFlow, id: string) => f.nodes.find((n) => n.id === id) as DialogueGateNode;
 
 describe("connect", () => {
-  it("choice → line enter sets goto; choice → end sets null", () => {
+  it("choice → line enter sets goto", () => {
     const f = sample();
     expect(connect(f, { kind: "choice", lineId: "a", index: 1 }, { kind: "line", lineId: "c", pin: "enter" })!.lines[0].choices[1].goto).toBe("c");
-    expect(connect(f, { kind: "choice", lineId: "a", index: 0 }, { kind: "end" })!.lines[0].choices[0].goto).toBeNull();
   });
   it("refuses a missing line or choice", () => {
     const f = sample();
-    expect(connect(f, { kind: "choice", lineId: "zz", index: 0 }, { kind: "end" })).toBeNull();
-    expect(connect(f, { kind: "choice", lineId: "a", index: 2 }, { kind: "end" })).toBeNull();
-    expect(connect(f, { kind: "choice", lineId: "a", index: -1 }, { kind: "end" })).toBeNull();
+    expect(connect(f, { kind: "choice", lineId: "zz", index: 0 }, { kind: "line", lineId: "c", pin: "enter" })).toBeNull();
+    expect(connect(f, { kind: "choice", lineId: "a", index: 2 }, { kind: "line", lineId: "c", pin: "enter" })).toBeNull();
+    expect(connect(f, { kind: "choice", lineId: "a", index: -1 }, { kind: "line", lineId: "c", pin: "enter" })).toBeNull();
     expect(connect(f, { kind: "choice", lineId: "a", index: 0 }, { kind: "line", lineId: "zz", pin: "enter" })).toBeNull();
+  });
+  it("start → line enter puts it on Start; null when it already is, or for anything else", () => {
+    const f = setOpening(sample(), "a", false)!;
+    expect(connect(f, { kind: "start" }, { kind: "line", lineId: "a", pin: "enter" })).toEqual(setOpening(f, "a", true));
+    expect(connect(f, { kind: "start" }, { kind: "line", lineId: "b", pin: "enter" })).toBeNull();
+    expect(connect(f, { kind: "start" }, { kind: "line", lineId: "a", pin: "when" })).toBeNull();
+    expect(connect(f, { kind: "start" }, { kind: "choices", lineId: "a" })).toBeNull();
+    expect(connect(f, { kind: "start" }, { kind: "gate", nodeId: "g" })).toBeNull();
+  });
+  it("a line's output connects to nothing; a condition doesn't go into a line that isn't on Start", () => {
+    const f = setOpening(sample(), "b", false)!;
+    for (const to of [{ kind: "line", lineId: "b", pin: "enter" }, { kind: "choices", lineId: "a" }, { kind: "gate", nodeId: "g" }] as const)
+      expect(connect(f, { kind: "next", lineId: "a" }, to)).toBeNull();
+    expect(connect(f, { kind: "cond", nodeId: "y" }, { kind: "line", lineId: "b", pin: "when" })).toBeNull();
   });
   it("cond → line when replaces the earlier one", () => {
     const f = sample();
@@ -61,7 +74,8 @@ describe("connect", () => {
     expect(connect(f, { kind: "choice", lineId: "a", index: 0 }, { kind: "line", lineId: "b", pin: "when" })).toBeNull();
     expect(connect(f, { kind: "choice", lineId: "a", index: 0 }, { kind: "gate", nodeId: "g" })).toBeNull();
     expect(connect(f, { kind: "cond", nodeId: "x" }, { kind: "line", lineId: "b", pin: "enter" })).toBeNull();
-    expect(connect(f, { kind: "cond", nodeId: "x" }, { kind: "end" })).toBeNull();
+    expect(connect(f, { kind: "cond", nodeId: "x" }, { kind: "choices", lineId: "a" })).toBeNull();
+    expect(connect(f, { kind: "choice", lineId: "a", index: 0 }, { kind: "choices", lineId: "b" })).toBeNull();
   });
   it("never mutates the input", () => {
     const f = sample();
@@ -98,10 +112,10 @@ describe("removeLine and removeNode", () => {
 describe("moveItems and moveLine", () => {
   it("moves each item kind, rounded; unknown ids are ignored", () => {
     const out = moveItems(sample(), [
-      { id: "start", x: 1.4, y: 2.6 }, { id: "end", x: 9, y: 9 }, { id: "line:b", x: 10.5, y: -1 }, { id: "cond:y", x: 3, y: 4 }, { id: "line:zz", x: 1, y: 1 }, { id: "x", x: 5, y: 5 },
+      { id: "start", x: 1.4, y: 2.6 }, { id: "choices:b", x: 7.6, y: 8 }, { id: "choices:c", x: 9, y: 9 }, { id: "line:b", x: 10.5, y: -1 }, { id: "cond:y", x: 3, y: 4 }, { id: "line:zz", x: 1, y: 1 }, { id: "x", x: 5, y: 5 },
     ]);
     expect(out.start).toEqual({ x: 1, y: 3 });
-    expect(out.end).toEqual({ x: 9, y: 9 });
+    expect(out.lines.map((l) => l.choicesAt)).toEqual([null, { x: 8, y: 8 }, null]);
     expect([out.lines[1].x, out.lines[1].y]).toEqual([11, -1]);
     expect([out.nodes[1].x, out.nodes[1].y]).toEqual([3, 4]);
     expect([out.nodes[0].x, out.nodes[0].y]).toEqual([0, 0]);
@@ -113,12 +127,72 @@ describe("moveItems and moveLine", () => {
     expect(moveLine(sample(), "c", 1)).toBeNull();
     expect(moveLine(sample(), "zz", 1)).toBeNull();
   });
+  it("skips the lines that aren't on Start", () => {
+    const f = setOpening(sample(), "b", false)!;
+    expect(moveLine(f, "a", 1)!.lines.map((l) => l.id)).toEqual(["c", "b", "a"]);
+    expect(moveLine(f, "c", -1)!.lines.map((l) => l.id)).toEqual(["c", "b", "a"]);
+    expect(moveLine(f, "b", 1)).toBeNull();
+    expect(moveLine(setOpening(f, "c", false)!, "a", 1)).toBeNull();
+  });
+});
+
+describe("setOpening", () => {
+  it("off keeps the line's place, condition and Once; on makes it last in priority", () => {
+    const f = { ...sample(), lines: sample().lines.map((l) => (l.id === "a" ? { ...l, once: true } : l)) };
+    const off = setOpening(f, "a", false)!;
+    expect(off.lines.map((l) => [l.id, l.opening])).toEqual([["a", false], ["b", true], ["c", true]]);
+    expect(off.lines[0]).toMatchObject({ when: "g", once: true });
+    const on = setOpening(off, "a", true)!;
+    expect(on.lines.map((l) => [l.id, l.opening])).toEqual([["b", true], ["c", true], ["a", true]]);
+    expect(on.lines[2]).toMatchObject({ when: "g", once: true });
+  });
+  it("null when already so or missing", () => {
+    expect(setOpening(sample(), "a", true)).toBeNull();
+    expect(setOpening(setOpening(sample(), "a", false)!, "a", false)).toBeNull();
+    expect(setOpening(sample(), "zz", true)).toBeNull();
+  });
+});
+
+describe("choices", () => {
+  it("addLineFromChoice adds a line that isn't on Start and points the choice at it, whatever it led to", () => {
+    const f = sample();
+    const out = addLineFromChoice(f, "a", 0, { x: 1.6, y: 2 })!;
+    expect(out.lines[3]).toMatchObject({ id: "l1", opening: false, x: 2, y: 2 });
+    expect(out.lines[0].choices.map((c) => c.goto)).toEqual(["l1", null]);
+    expect(out.lines.map((l) => l.id)).toContain("b");
+    expect(f).toEqual(sample());
+  });
+  it("addLineFromChoice is refused for a missing choice or line, and at the cap", () => {
+    const at = { x: 0, y: 0 };
+    for (const i of [-1, 2, 0.5, NaN]) expect(addLineFromChoice(sample(), "a", i, at)).toBeNull();
+    expect(addLineFromChoice(sample(), "zz", 0, at)).toBeNull();
+    const full: DialogueFlow = { ...emptyDialogueFlow(), lines: Array.from({ length: MAX_DIALOGUE_LINES }, (_, i) => line(`l${i + 1}`, { choices: [choice("Go")] })) };
+    expect(addLineFromChoice(full, "l1", 0, at)).toBeNull();
+  });
+  it("addChoice appends one that ends the talk and places a new block only", () => {
+    const first = addChoice(sample(), "c", { x: 1.4, y: 2.6 })!;
+    expect(first.lines[2]).toMatchObject({ choices: [{ label: "…", token: null, goto: null }], choicesAt: { x: 1, y: 3 } });
+    expect(addChoice(first, "c", { x: 9, y: 9 })!.lines[2].choicesAt).toEqual({ x: 1, y: 3 });
+    expect(addChoice(sample(), "c")!.lines[2].choicesAt).toBeNull();
+    expect(addChoice(sample(), "zz")).toBeNull();
+    const full = { ...emptyDialogueFlow(), lines: [line("a", { choices: Array.from({ length: MAX_LINE_CHOICES }, () => choice("x")) })] };
+    expect(addChoice(full, "a")).toBeNull();
+  });
+  it("removeChoice and clearChoices: the block goes with the last choice", () => {
+    const f = moveItems(sample(), [{ id: "choices:a", x: 5, y: 6 }]);
+    const one = removeChoice(f, "a", 0);
+    expect(one.lines[0]).toMatchObject({ choices: [choice("Bye")], choicesAt: { x: 5, y: 6 } });
+    expect(removeChoice(one, "a", 0).lines[0]).toMatchObject({ choices: [], choicesAt: null });
+    expect(removeChoice(f, "a", 7)).toEqual(f);
+    expect(clearChoices(f, "a").lines[0]).toMatchObject({ choices: [], choicesAt: null });
+    expect(clearChoices(f, "a").lines.slice(1)).toEqual(f.lines.slice(1));
+  });
 });
 
 describe("addLine and addCondition", () => {
   it("adds a blank line at a rounded position, refused at the cap", () => {
     const out = addLine(sample(), { x: 1.5, y: 2.2 })!;
-    expect(out.lines[3]).toEqual({ id: "l1", when: null, pages: "", once: false, choices: [], x: 2, y: 2 });
+    expect(out.lines[3]).toEqual({ id: "l1", when: null, pages: "", once: false, choices: [], x: 2, y: 2, opening: true, choicesAt: null });
     const full: DialogueFlow = { ...emptyDialogueFlow(), lines: Array.from({ length: MAX_DIALOGUE_LINES }, (_, i) => line(`l${i + 1}`)) };
     expect(addLine(full, { x: 0, y: 0 })).toBeNull();
   });

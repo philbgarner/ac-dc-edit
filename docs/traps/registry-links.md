@@ -75,12 +75,12 @@ trap: its type's default; melee: `slashing`) and isn't rewritten.
 *Keys:* `hidden`, `detectChance`
 
 Boolean. Chance in 6. In play, a hidden trap is spotted automatically: each time the party enters a cell (a move, or
-arriving on a level) or turns in place, every hidden, unseen, unspent, unbroken trap (a snapped tripwire is not spotted)
-that covers the cell in front of it (a pressure plate, any cell of a tripwire or area, a cell trap; a wall trap from its
-own cell facing the wall it is mounted on, opposite its `facing`) rolls 1d6 on the seeded rng and is spotted on a roll
-up to its chance. 0 never spots, 6 always does (no roll). Every entry or turn is a fresh roll; waiting, interacting and
-`rebuild()` don't roll. Disabled traps still roll. A hidden trap that goes off is revealed too. A spotted trap is drawn
-and reported by the `trapdetected` event. Area / room triggers have the param too (default 2).
+arriving on a level) or turns in place, every hidden, unseen, unspent, unbroken trap (not a snapped tripwire or quest
+token trigger) that covers the cell in front of it (a pressure plate, any cell of a tripwire or area, a cell trap; a
+wall trap from its own cell facing the wall it is mounted on, opposite its `facing`) rolls 1d6 on the seeded rng and is
+spotted on a roll up to its chance. 0 never spots, 6 always does (no roll). Every entry or turn is a fresh roll;
+waiting, interacting and `rebuild()` don't roll. Disabled traps still roll. A hidden trap that goes off is revealed too.
+A spotted trap is drawn and reported by the `trapdetected` event. Area / room triggers have the param too (default 2).
 
 ### Disarming
 
@@ -144,9 +144,9 @@ twice for one start.
 
 **Link events.** Each link also has an `event` (`LinkEvent`): which of its source's events fires it. `"any"` fires on
 every event the source has; the others name one. The events a trigger offers are its type's (section 6.3: plate and area
-`enter`/`leave`, tripwire `enter`, wall button `interact`, lever `on`/`off`, treasure tamper `tamper`); receivers,
-timers, glyphs, signs, destructible furniture and effects used as sources offer only `"any"`. The rules
-(`src/traps/linkEvents.ts`):
+`enter`/`leave`, tripwire `enter`, wall button `interact`, lever and Quest token trigger with a condition `on`/`off`,
+treasure tamper `tamper`); receivers, timers, glyphs, Quest token triggers without a condition, signs, destructible
+furniture and effects used as sources offer only `"any"`. The rules (`src/traps/linkEvents.ts`):
 
 - **Several links per target.** A trigger may hold several links to one target, e.g. a plate's `enter: open` and
   `leave: close` into a door. Only an exact duplicate (same source, target, event and action) is refused. `any` next to
@@ -155,11 +155,11 @@ timers, glyphs, signs, destructible furniture and effects used as sources offer 
   look: the first event of a pair (`enter` of `enter`/`leave`, `on` of `on`/`off`), or the type's only event. A plate
   whose links all listen to `leave` (and an off-only lever) counts its `leave` (`off`) instead.
 - **Release.** The second event of a pair (`leave`, `off`) fires only if its partner went off: the plate is *held* (its
-  counted enter went off and nobody has left since; `TrapState.held`) or the lever is on. It is never blocked or
-  counted: it ignores `enabled`, Fire once, Re-arm turns and Max activations, and doesn't reveal. Only disarmed or
-  broken stop it. The first leave releases the plate, and later leaves fire nothing until the next enter goes off. So a
-  crate left on a plate while the party steps off still fires the leave link; a second occupant arriving on a held plate
-  fires the counted enter again.
+  counted enter went off and nobody has left since; `TrapState.held`; a Quest token trigger's `on` holds it the same
+  way) or the lever is on. It is never blocked or counted: it ignores `enabled`, Fire once, Re-arm turns and Max
+  activations, and doesn't reveal. Only disarmed or broken stop it. The first leave releases the plate, and later leaves
+  fire nothing until the next enter goes off. So a crate left on a plate while the party steps off still fires the leave
+  link; a second occupant arriving on a held plate fires the counted enter again.
 - **Unlistened events.** With links, an event none of them listens to does nothing (a lever still flips, unblocked and
   uncounted, and reports it). With no links at all, the counted event still goes off (it counts, re-arms and reveals).
 - **Delay** stays on the trigger and applies to all of its links. A queued firing remembers its event.

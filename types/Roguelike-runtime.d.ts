@@ -250,5 +250,8 @@ export interface LoadOptions {
   on?: { [K in keyof GameEvents]?: (event: GameEvents[K]) => void }
 }
 
-/** `source`: the URL of a level exported from dc-edit, or its parsed JSON. */
-export function load(source: string | object, options: LoadOptions): Promise<Game>
+/**
+ * `source`: an "Export for game" zip (its textures load with it) or the game JSON on its own (pass `texturePack`
+ * for its textures), as a URL, a Blob or File, or bytes; or the parsed game JSON.
+ */
+export function load(source: string | Blob | ArrayBuffer | Uint8Array | object, options: LoadOptions): Promise<Game>

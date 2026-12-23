@@ -8,24 +8,27 @@ A `SessionSnapshot`: everything `getState()` returns plus the current level's `m
 (`{ id, name, object, state, initiative? }`: `object` is the `PlacedObject` with its props, `state` a `MonsterState`,
 `initiative` its `InitiativeEntry` while fighting), `traps` (`{ id, trapType, name, object, state, door?, gate? }`:
 `state` is a `TrapState`
-`{ enabled, activations, spent, armedAt, on, open, position, burnStart, burnUntil, pendingAt?, broken, revealed, disarmed, sealed, pieces, illusionRevealed, held, wet, poured }`
-(`poured`: turns a limited Water source (`runTurns` above 0, section 6.4) has poured since it last opened; 0 for
+`{ enabled, activations, spent, armedAt, on, open, position, burnStart, burnUntil, pendingAt?, broken, revealed, disarmed, sealed, pieces, illusionRevealed, held, wet, poured, tokenSeen }`
+(`tokenSeen`: what a Quest token trigger last saw, the token's value as JSON or `"1"` / `"0"` for its condition (section
+6.3); `""` for everything else; read-only, not in `TrapStatePatch`; an older checkpoint starts it from the starting
+tokens; `poured`: turns a limited Water source (`runTurns` above 0, section 6.4) has poured since it last opened; 0 for
 everything else; read-only, not in `TrapStatePatch`; an older checkpoint restores it as 0; the lingering gas fields
 `lingerStart`, `lingerUntil` and `hit` were removed with gas clouds, and the `ward` and `gas` markers were removed too
 (use the entry's `trapType`); an older checkpoint that has any of them restores with them dropped; `wet`: a pressure
 plate with `who: "water"` has fluid at or above its Water level on its cell now (section 7.1 step 5); false for
 everything else; read-only, not in `TrapStatePatch`; an older checkpoint restores it as false; `held`: a pressure plate
-or area trigger whose counted enter went off and nobody has left since, so a leave link may fire; false for everything
-else; read-only, not in `TrapStatePatch`; an older checkpoint restores it as false, so a party standing on a plate when
-it was saved fires no leave link on the first step off; `illusionRevealed`: an illusory wall shows see-through (a
-barrier, or open floor when it doesn't block) rather than as a solid wall while enabled; starts from `startsRevealed`,
-cleared by an enable link, `patchObject(id, { enabled: true })` or revealing it; false for everything else; read-only,
-not in `TrapStatePatch`; `sealed`: a falling block with dropped furniture has its newest piece standing (destroying that
-piece clears it; destroying an older one doesn't); the debugger may set it (a fresh piece drops, when the newest isn't
-standing) or clear it (the newest piece goes, silently) with `patchObject(id, { sealed })` (setting it while the party
-stands on the block throws, as does setting it on a block with no dropped furniture); `pieces`: how many pieces a
-falling block has ever dropped (the newest id is `<blockId>~seal<pieces>`, `~seal` for 1); the ones still on the level
-are `sim.pieceIds(blockId)`; 0 for everything else; read-only, not in `TrapStatePatch`; `pendingAt`: a Timer's countdown
+or area trigger whose counted enter went off and nobody has left since, so a leave link may fire, or a Quest token
+trigger whose `on` went off and whose condition still holds; false for everything else; read-only, not in
+`TrapStatePatch`; an older checkpoint restores it as false, so a party standing on a plate when it was saved fires no
+leave link on the first step off; `illusionRevealed`: an illusory wall shows see-through (a barrier, or open floor when
+it doesn't block) rather than as a solid wall while enabled; starts from `startsRevealed`, cleared by an enable link,
+`patchObject(id, { enabled: true })` or revealing it; false for everything else; read-only, not in `TrapStatePatch`;
+`sealed`: a falling block with dropped furniture has its newest piece standing (destroying that piece clears it;
+destroying an older one doesn't); the debugger may set it (a fresh piece drops, when the newest isn't standing) or clear
+it (the newest piece goes, silently) with `patchObject(id, { sealed })` (setting it while the party stands on the block
+throws, as does setting it on a block with no dropped furniture); `pieces`: how many pieces a falling block has ever
+dropped (the newest id is `<blockId>~seal<pieces>`, `~seal` for 1); the ones still on the level are
+`sim.pieceIds(blockId)`; 0 for everything else; read-only, not in `TrapStatePatch`; `pendingAt`: a Timer's countdown
 fires on this turn; absent when it isn't counting down; `broken`: a blade trap broken by a trap destroyer; `revealed`: a
 hidden trap the party has seen, because it was spotted, went off, or (blades) swung or jammed, so it's drawn even if
 `hidden`; read-only); Door objects add `door: { open, locked }` from the live door; logic gates add `gate`

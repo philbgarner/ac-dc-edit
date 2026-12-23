@@ -5,8 +5,8 @@
 0. **Gates.** On the first step every logic gate reads its sources (a Starts on lever and destroyed furniture count as
    on, the rest as off). At the start of every step, momentary gate inputs that have just run out go off and their gates
    are re-evaluated at this step's settle.
-1. **Triggers.** For each object of category `trigger` or `both`, excluding timers and logic gates, every event it
-   offers (section 6.5) is tested:
+1. **Triggers.** For each object of category `trigger` or `both`, excluding timers, logic gates and Quest token triggers
+   (step 8), every event it offers (section 6.5) is tested:
    - `enter`: the player is in the footprint now and was not before.
    - `leave`: the reverse of `enter`.
    - `interact` / `tamper`: `interact` is set, and either the interact cell or the player's cell is in the footprint.
@@ -69,6 +69,14 @@
    from the next turn. `step()` reads the gas as it stood at the start of the turn (`TurnInput.gasAt`) for monster
    movement. Gas only moves on the level the party is on: a level it left freezes until it returns. The opening strike
    of a fight runs this too.
+8. **Quest token triggers (the session).** `step()` doesn't read tokens. The session calls `sim.checkTokens(turn,
+   getToken, fired, …)` and settles the result, repeating with the same `fired` set until nothing new goes off (section
+   7a); a token changed in answer to a stopped repeat waits for the next check. It does so: straight after the simulator
+   step and its settle, before the water sources, so a door opened this way lets water through the same turn; on
+   arriving on a level, for any reason (after `levelchange`); just after a token write outside a turn (`setToken`, the
+   debugger, a host `fire()` that runs a setter); and when an NPC talk closes. It never checks while a talk is open or
+   the party is down, and only checks the level the party is on: other levels catch up on arrival (the table in section
+   6.3).
 
 ## 7.2 Activation
 

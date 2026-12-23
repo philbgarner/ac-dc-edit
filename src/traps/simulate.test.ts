@@ -2297,7 +2297,7 @@ describe("snapshots (checkpoints)", () => {
   const OBJ_STATE_KEYS = {
     enabled: true, activations: true, spent: true, armedAt: true, on: true, open: true, position: true,
     burnStart: true, burnUntil: true, pendingAt: true, broken: true, revealed: true, disarmed: true, sealed: true, pieces: true,
-    illusionRevealed: true, held: true, wet: true, poured: true,
+    illusionRevealed: true, held: true, wet: true, poured: true, tokenSeen: true,
   } satisfies Record<keyof ObjState, true>;
   /** Fields a fresh state leaves out (set only while something is running, or only on some trap types). */
   const OPTIONAL_KEYS = ["pendingAt"];
@@ -4645,5 +4645,267 @@ describe("damage types", () => {
     const sim = createSimulator(corridor([crate("c", 3, 5)]), max);
     expect(types(sim.damageFurniture("c", 1, 1, at), "furniture")).toEqual(["slashing"]);
     expect(types(sim.damageFurniture("c", 1, 2, at, "acid"), "furniture")).toEqual(["acid"]);
+  });
+});
+
+describe("quest token triggers (checkTokens)", () => {
+  type Tokens = Record<string, string | number | boolean>;
+  let n = 0;
+  const ln = (from: string, to: string, event: Link["event"] = "any", action: Link["action"] = "activate"): Link => ({ id: `tl${n++}`, from, to, action, event });
+  const door = () => trap("door", "door", 9, 9);
+  const onOff = [ln("t", "door", "on", "open"), ln("t", "door", "off", "close")];
+  const reader = (tokens: Tokens) => { const m = new Map(Object.entries(tokens)); return (k: string) => m.get(k); };
+  const at = (x: number, z: number) => ({ x, z });
+  const stay = (sim: Simulator, turn: number) => sim.step({ turn, player: at(1, 1), prev: at(1, 1) });
+  const doorOps = (evs: SimEvent[]) => evs.filter((e) => e.door).map((e) => e.door!.op);
+  /** What trigger "t" reported: its events ("any" without one). */
+  const went = (evs: SimEvent[], id = "t") => evs.filter((e) => e.kind === "trigger" && e.sourceId === id).map((e) => e.event ?? "any");
+  /** One check with a fresh chain. */
+  const check = (sim: Simulator, tokens: Tokens, turn = 1) => sim.checkTokens(turn, reader(tokens), new Set());
+  const make = (props: Record<string, unknown>, links: Link[], start: Tokens = {}, extra: PlacedObject[] = []) => {
+    const level = levelWith([trap("t", "tokenTrigger", 5, 5, props), door(), ...extra], links);
+    return { level, sim: createSimulator(level, makeRng(1), [], { startToken: reader(start) }) };
+  };
+  const again = (sim: Simulator, level: Level, start: Tokens = {}) =>
+    createSimulator(level, makeRng(1), [], { from: JSON.parse(JSON.stringify(sim.snapshot())), startToken: reader(start) });
+
+  it("any change: goes off on a change only, not on the same value or a change and change back", () => {
+    const { sim } = make({ key: "gems" }, [ln("t", "door", "any", "toggle")], { gems: 1 });
+    expect(check(sim, { gems: 1 })).toEqual([]);
+    const evs = check(sim, { gems: 2 });
+    expect(went(evs)).toEqual(["any"]);
+    expect(doorOps(evs)).toEqual(["toggle"]);
+    expect(check(sim, { gems: 2 })).toEqual([]); // set to 3 and back before the check looks the same
+    expect(went(check(sim, {}))).toEqual(["any"]); // deleted
+    expect(went(check(sim, { gems: "2" }))).toEqual(["any"]);
+  });
+
+  it("a leftover on link of a trigger with no condition fires on every change", () => {
+    const { sim } = make({ key: "gems" }, [ln("t", "door", "on", "open")]);
+    expect(doorOps(check(sim, { gems: 1 }))).toEqual(["open"]);
+    expect(doorOps(check(sim, {}))).toEqual(["open"]);
+  });
+
+  it("condition: on when it becomes true, off when it stops, nothing while it stays", () => {
+    const { sim } = make({ condition: "gems>=3" }, onOff);
+    expect(check(sim, { gems: 2 })).toEqual([]);
+    const on = check(sim, { gems: 3 });
+    expect(went(on)).toEqual(["on"]);
+    expect(doorOps(on)).toEqual(["open"]);
+    expect(sim.stateOf("t")).toMatchObject({ held: true, tokenSeen: "1" });
+    expect(check(sim, { gems: 9 })).toEqual([]);
+    const off = check(sim, { gems: 1 });
+    expect(went(off)).toEqual(["off"]);
+    expect(doorOps(off)).toEqual(["close"]);
+    expect(sim.stateOf("t")).toMatchObject({ held: false, tokenSeen: "0" });
+  });
+
+  it("condition already true on a fresh simulator: on once, even from the starting tokens", () => {
+    const { sim } = make({ condition: "gems>=3" }, onOff, { gems: 3 });
+    expect(went(check(sim, { gems: 3 }))).toEqual(["on"]);
+    expect(check(sim, { gems: 3 })).toEqual([]);
+  });
+
+  it("off follows only an on that went off; a change while disabled is recorded, not saved up", () => {
+    const { sim } = make({ condition: "gems>=3", startsEnabled: false }, onOff);
+    expect(check(sim, { gems: 3 })).toEqual([]);
+    expect(sim.stateOf("t")!.tokenSeen).toBe("1");
+    sim.patchState("t", { enabled: true });
+    expect(check(sim, { gems: 3 })).toEqual([]);
+    expect(check(sim, { gems: 0 })).toEqual([]);
+    expect(went(check(sim, { gems: 3 }))).toEqual(["on"]);
+    sim.patchState("t", { enabled: false });
+    expect(went(check(sim, { gems: 0 }))).toEqual(["off"]); // a release is never blocked
+  });
+
+  it("Fire once blocks the second on, never the off", () => {
+    const { sim } = make({ condition: "gems>=3", rearm: "once" }, onOff);
+    expect(went(check(sim, { gems: 3 }))).toEqual(["on"]);
+    expect(went(check(sim, { gems: 0 }))).toEqual(["off"]);
+    expect(check(sim, { gems: 3 })).toEqual([]);
+    expect(check(sim, { gems: 0 })).toEqual([]);
+  });
+
+  it("Delay queues the links with their event", () => {
+    const { sim } = make({ condition: "gems>=3", delay: 2 }, onOff);
+    stay(sim, 1);
+    const evs = check(sim, { gems: 3 }, 1);
+    expect(went(evs)).toEqual(["on"]);
+    expect(doorOps(evs)).toEqual([]);
+    expect(doorOps(stay(sim, 2))).toEqual([]);
+    expect(doorOps(stay(sim, 3))).toEqual(["open"]);
+  });
+
+  it("one chain: a repeat of the same event logs the loop and consumes the value", () => {
+    const { sim } = make({ key: "gems" }, [ln("t", "door", "any", "toggle")]);
+    const fired = new Set<string>();
+    expect(went(sim.checkTokens(1, reader({ gems: 1 }), fired))).toEqual(["any"]);
+    const evs = sim.checkTokens(1, reader({ gems: 2 }), fired);
+    expect(evs).toMatchObject([{ kind: "message", sourceId: "t", text: "Quest token trigger: token loop, stopped" }]);
+    expect(sim.checkTokens(1, reader({ gems: 2 }), fired)).toEqual([]);
+    expect(check(sim, { gems: 2 })).toEqual([]);
+    expect(went(check(sim, { gems: 3 }))).toEqual(["any"]); // the next chain goes off again
+  });
+
+  it("one chain may go on and off once each", () => {
+    const { sim } = make({ condition: "gems>=3" }, onOff);
+    const fired = new Set<string>();
+    expect(went(sim.checkTokens(1, reader({ gems: 3 }), fired))).toEqual(["on"]);
+    expect(went(sim.checkTokens(1, reader({ gems: 0 }), fired))).toEqual(["off"]);
+    expect(sim.checkTokens(1, reader({ gems: 3 }), fired)).toMatchObject([{ kind: "message" }]);
+  });
+
+  it("walking onto it does nothing, for the party and for monsters", () => {
+    for (const props of [{ key: "gems" }, { condition: "gems>=3" }, { key: "gems", who: "any" }]) {
+      const { level, sim } = make(props, [ln("t", "door", "any", "open"), ln("t", "door", "enter", "open")]);
+      dig(level, [[4, 5], [5, 5]]);
+      const evs = [...sim.step({ turn: 1, player: at(5, 5), prev: at(4, 5) }), ...sim.step({ turn: 2, player: at(4, 5), prev: at(5, 5) })];
+      expect(evs.filter((e) => e.sourceId === "t" || e.door), JSON.stringify(props)).toEqual([]);
+    }
+    const gob: PlacedObject = { id: "gob", kind: "monster", x: 7, z: 5, props: { type: "goblin", hitDice: "5", sightRange: 12, behaviour: "chase" } };
+    const { level, sim } = make({ key: "gems", who: "monster" }, [ln("t", "door", "any", "open")], {}, [gob]);
+    dig(level, [[2, 5], [3, 5], [4, 5], [5, 5], [6, 5], [7, 5]]);
+    const evs: SimEvent[] = [];
+    let onIt = false;
+    for (let turn = 1; turn <= 6; turn++) {
+      evs.push(...sim.step({ turn, player: at(2, 5), prev: at(2, 5) }));
+      const m = sim.monsterState("gob")!;
+      if (m.x === 5 && m.z === 5) onIt = true;
+    }
+    expect(onIt).toBe(true);
+    expect(evs.filter((e) => e.sourceId === "t" || e.door)).toEqual([]);
+  });
+
+  it("a link can set it off: a conditioned one goes on", () => {
+    const { sim } = make({ condition: "gems>=3" }, onOff);
+    expect(went(sim.fire("t", 1))).toEqual(["on"]);
+  });
+
+  it("survives a snapshot; one without tokenSeen starts from the starting tokens", () => {
+    const { level, sim } = make({ condition: "gems>=3", rearm: "once" }, onOff);
+    check(sim, { gems: 3 });
+    const back = again(sim, level);
+    expect(back.stateOf("t")).toMatchObject({ held: true, spent: true, tokenSeen: "1" });
+    expect(check(back, { gems: 3 })).toEqual([]);
+    expect(went(check(back, { gems: 0 }))).toEqual(["off"]);
+
+    const b = make({ key: "gems" }, [ln("t", "door", "any", "open")], { gems: 1 });
+    check(b.sim, { gems: 5 });
+    expect(check(again(b.sim, b.level, { gems: 1 }), { gems: 5 })).toEqual([]);
+    const old = decode(JSON.parse(JSON.stringify(b.sim.snapshot()))) as { state: Map<string, Partial<ObjState>> };
+    delete old.state.get("t")!.tokenSeen;
+    const from = createSimulator(b.level, makeRng(1), [], { from: encode(old), startToken: reader({ gems: 1 }) });
+    expect(from.stateOf("t")!.tokenSeen).toBe("1");
+    expect(went(check(from, { gems: 5 }))).toEqual(["any"]);
+  });
+
+  it("feeds a gate: a pulse from before the first step reaches it; a met condition seeds it on", () => {
+    const gate = (props: Record<string, unknown> = {}) => trap("g", "gateOr", 0, 0, props);
+    const links = () => [ln("t", "g"), ln("g", "door", "on", "open"), ln("g", "door", "off", "close")];
+    const pulse = make({ key: "gems" }, links(), {}, [gate({ pulseTurns: 2 })]);
+    expect(went(check(pulse.sim, { gems: 1 }, 0), "g")).toEqual(["on"]);
+    expect([1, 2, 3].map((t) => went(stay(pulse.sim, t), "g"))).toEqual([[], ["off"], []]);
+    // The same through a save taken before that first step.
+    const saved = make({ key: "gems" }, links(), {}, [gate({ pulseTurns: 0 })]);
+    expect(went(check(saved.sim, { gems: 1 }, 0), "g")).toEqual(["on"]);
+    const back = again(saved.sim, saved.level);
+    expect([1, 2, 3].map((t) => went(stay(back, t), "g"))).toEqual([[], [], []]);
+    expect(back.stateOf("g")!.on).toBe(true);
+
+    const level = make({ condition: "gems>=3" }, links(), {}, [gate()]);
+    expect(went(check(level.sim, { gems: 3 }, 0), "g")).toEqual(["on"]);
+    expect([1, 2].map((t) => went(stay(level.sim, t), "g"))).toEqual([[], []]);
+    expect(went(check(level.sim, { gems: 0 }, 3), "g")).toEqual(["off"]);
+  });
+
+  describe("on arrival, before the level's first step", () => {
+    const gate = (props: Record<string, unknown> = {}) => trap("g", "gateOr", 0, 0, props);
+    const turns = (sim: Simulator, id: string, upTo: number) =>
+      Array.from({ length: upTo }, (_, i) => i + 1).filter((t) => went(stay(sim, t), id).length > 0);
+
+    it("its Delay delays a gate too", () => {
+      const { sim } = make({ condition: "q", delay: 4 }, [ln("t", "g"), ln("g", "door", "on", "open")], {}, [gate()]);
+      check(sim, { q: true }, 0);
+      expect(turns(sim, "g", 6)).toEqual([4]);
+    });
+
+    it("a waiting Timer it starts counts once, from the arrival", () => {
+      const { sim } = make({ key: "q" }, [ln("t", "tm")], {}, [trap("tm", "timer", 1, 0, { delay: 3, startsEnabled: false })]);
+      const said = [...check(sim, { q: 1 }, 0), ...[1, 2, 3, 4].flatMap((t) => stay(sim, t))].filter((e) => e.sourceId === "tm");
+      expect(said.map((e) => [e.turn, e.text])).toEqual([[0, "Timer: started (3 turns)"], [3, "Timer: time's up!"]]);
+    });
+
+    it("a Timer that starts enabled still counts from the first step", () => {
+      const timer = () => [trap("tm", "timer", 1, 0, { delay: 3 })];
+      const upAt = (sim: Simulator) => [1, 2, 3, 4, 5].filter((t) => stay(sim, t).some((e) => e.text === "Timer: time's up!"));
+      const plain = make({ key: "q" }, [], {}, timer());
+      const early = make({ key: "q" }, [], {}, timer());
+      expect(went(check(early.sim, { q: 1 }, 0))).toEqual(["any"]);
+      expect(upAt(early.sim)).toEqual(upAt(plain.sim));
+    });
+
+    it("a gate hears what it sets off in turn (a Receiver)", () => {
+      const { sim } = make({ key: "q" }, [ln("t", "bc"), ln("rc", "g"), ln("g", "door", "on", "open")], {}, [
+        trap("bc", "broadcast", 1, 0, { channel: "c" }), trap("rc", "receiver", 2, 0, { channel: "c" }), gate({ pulseTurns: 0 }),
+      ]);
+      expect(doorOps(check(sim, { q: 1 }, 0))).toEqual(["open"]);
+      stay(sim, 1);
+      expect(sim.stateOf("g")!.on).toBe(true);
+    });
+
+    it("the level's trap destroyers jam a blade it fires", () => {
+      const fire = (destroyerAt?: () => string) => {
+        const { sim } = make({ key: "q" }, [ln("t", "axe")], {}, [{ ...trap("axe", "axeBlade", 5, 5), facing: 0 }]);
+        return sim.checkTokens(0, reader({ q: 1 }), new Set(), at(1, 1), { walkable: () => true, destroyerAt }).some((e) => e.broken);
+      };
+      expect(fire(() => "anvil")).toBe(true);
+      expect(fire()).toBe(false);
+    });
+  });
+
+  it("a repeat the loop guard stops still brings its gate and held in line with the condition", () => {
+    const { sim } = make({ condition: "q" }, [ln("t", "g"), ln("t", "door", "off", "close"), ln("g", "door", "on", "open")], {}, [trap("g", "gateOr", 0, 0)]);
+    stay(sim, 1);
+    check(sim, { q: 1 }, 2);
+    const fired = new Set<string>();
+    expect(went(sim.checkTokens(3, reader({}), fired))).toEqual(["off"]);
+    expect(went(sim.checkTokens(3, reader({ q: 1 }), fired))).toEqual(["on"]);
+    const evs = sim.checkTokens(3, reader({}), fired);
+    expect(went(evs)).toEqual([]);
+    expect(doorOps(evs)).toEqual([]); // its other links stay quiet
+    expect(sim.stateOf("t")).toMatchObject({ held: false, tokenSeen: "0" });
+    stay(sim, 4);
+    expect(sim.stateOf("g")!.on).toBe(false);
+  });
+
+  it("set off by a link while its condition isn't met, it is momentary: not held, a pulse to its gate", () => {
+    for (const delay of [0, 2]) {
+      const { sim } = make({ condition: "q", delay }, [ln("t", "g")], {}, [trap("g", "gateOr", 0, 0)]);
+      stay(sim, 1);
+      sim.fire("t", 2);
+      expect(sim.stateOf("t")!.held).toBe(false);
+      for (let t = 3; t <= 6; t++) stay(sim, t);
+      expect(sim.stateOf("g")).toMatchObject({ on: false });
+      expect(went(check(sim, { q: 1 }, 7))).toEqual(["on"]);
+      stay(sim, 8); stay(sim, 9); stay(sim, 10);
+      expect(sim.stateOf("g")!.on).toBe(true);
+    }
+  });
+
+  it("is never spotted or revealed: hidden, it stays wiring", () => {
+    const { level, sim } = make({ key: "q", hidden: true, detectChance: 6 }, [ln("t", "door", "any", "open")]);
+    dig(level, [[5, 4], [5, 5]]);
+    const evs = [...([0, 1, 2, 3] as const).flatMap((facing) => sim.look({ turn: 1, player: at(5, 4), facing })), ...check(sim, { q: 1 }, 3)];
+    expect(went(evs)).toEqual(["any"]);
+    expect(evs.filter((e) => e.detected)).toEqual([]);
+    expect(sim.stateOf("t")!.revealed).toBe(false);
+  });
+
+  it("changes nothing on a level with no token trigger, or when nothing differs", () => {
+    const sim = createSimulator(levelWith([trap("lv", "lever", 1, 0), trap("g", "gateNot", 0, 0), door()], [ln("lv", "g")]), makeRng(1));
+    stay(sim, 1);
+    const before = sim.snapshot();
+    expect(sim.checkTokens(7, reader({ gems: 3 }), new Set(), at(4, 4))).toEqual([]);
+    expect(sim.snapshot()).toEqual(before);
   });
 });

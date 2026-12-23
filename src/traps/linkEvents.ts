@@ -10,8 +10,9 @@
  */
 import { LINK_EVENTS, type Link, type LinkAction, type LinkEvent, type PlacedObject, type TriggerEvent } from "../model/types";
 import { getTrapType } from "./registry";
+import { hasTokenCondition } from "./tokenTrigger";
 
-type Source = Pick<PlacedObject, "id" | "kind" | "trapType">;
+type Source = Pick<PlacedObject, "id" | "kind" | "trapType"> & { props?: Readonly<Record<string, unknown>> };
 
 const TRIGGER_EVENT_LIST: readonly TriggerEvent[] = LINK_EVENTS.filter((e): e is TriggerEvent => e !== "any");
 
@@ -25,20 +26,23 @@ export function isTriggerEvent(v: unknown): v is TriggerEvent {
   return v !== "any" && isLinkEvent(v);
 }
 
-/** The events `o`'s type offers (none for non-triggers and triggers without a list). */
+/** The events `o`'s type offers (none for non-triggers, triggers without a list, and quest token triggers with no condition). */
 export function typeEvents(o: Source): readonly TriggerEvent[] {
   if (o.kind !== "trap") return [];
+  if (o.trapType === "tokenTrigger" && !hasTokenCondition(o)) return [];
   return getTrapType(o.trapType)?.events ?? [];
 }
 
 /**
- * Pressure plates and area triggers pair enter/leave, levers on/off: [first, second]. The first
+ * Pressure plates and area triggers pair enter/leave, levers and quest token triggers with a
+ * condition on/off: [first, second]. The first
  * counts; the second (the release) fires only after its partner went off. null for other objects.
  */
 export function pairOf(o: Source): readonly [TriggerEvent, TriggerEvent] | null {
   if (o.kind !== "trap") return null;
   if (o.trapType === "pressurePlate" || o.trapType === "areaTrigger") return ["enter", "leave"];
   if (o.trapType === "lever") return ["on", "off"];
+  if (o.trapType === "tokenTrigger") return hasTokenCondition(o) ? ["on", "off"] : null;
   return null;
 }
 

@@ -43,6 +43,8 @@ describe("inputKind", () => {
   it("plates, areas, levers, gates and destructible furniture are level inputs; the rest pulse", () => {
     for (const t of ["pressurePlate", "areaTrigger", "lever", "gateAnd", "gateOr", "gateNot"]) expect(inputKind(obj("x", t)), t).toBe("level");
     for (const t of ["wallButton", "tripwire", "treasureTamper", "glyph", "timer", "receiver", "alarm", "spikes"]) expect(inputKind(obj("x", t)), t).toBe("pulse");
+    expect(inputKind(obj("x", "tokenTrigger", { condition: "gems>=3" }))).toBe("level");
+    expect(inputKind(obj("x", "tokenTrigger", { key: "gems", condition: " " }))).toBe("pulse");
     expect(inputKind({ kind: "decoration", props: { destructible: true } })).toBe("level");
     expect(inputKind({ kind: "decoration", props: { type: "sign" } })).toBe("pulse");
   });

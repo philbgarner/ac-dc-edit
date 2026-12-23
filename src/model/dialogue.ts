@@ -10,7 +10,7 @@ import { conditionFromText, conditionHolds, conditionNodeProblems, MAX_LOADED_CO
 
 export type { DialogueConditionNode, DialogueCompareOp } from "./dialogueCondition";
 
-export const MAX_DIALOGUE_LINES = 32;
+export const MAX_DIALOGUE_LINES = 64;
 export const MAX_LINE_CHOICES = 4;
 export const MAX_CHOICE_LABEL = 80;
 export const MAX_PAGES_TEXT = 4000;
@@ -41,14 +41,19 @@ export interface DialogueLine {
   /** Position on the flow chart. */
   x: number;
   y: number;
+  /** On Start: a talk can open with this line. false = only a choice leads to it. */
+  opening: boolean;
+  /** Where its choices block sits on the chart; null = not placed yet, or no choices. */
+  choicesAt: { x: number; y: number } | null;
 }
 
 /** An NPC's whole conversation (props.dialogue), as the flow chart edits it. */
 export interface DialogueFlow {
-  /** In priority order: the first whose condition holds plays (the Start node's pins). */
+  /** Every line. The `opening` ones, in this order, are Start's pins: the first of those whose condition holds plays. */
   lines: DialogueLine[];
   nodes: DialogueConditionNode[];
   start: { x: number; y: number };
+  /** Kept for older editors; the chart no longer draws it. */
   end: { x: number; y: number };
 }
 
@@ -84,6 +89,9 @@ function normaliseChoice(c: Record<string, unknown>): DialogueChoice | null {
   return { label, token, goto };
 }
 
+const posOrNull = (v: unknown): { x: number; y: number } | null =>
+  isPlain(v) && isFiniteNum(v.x) && isFiniteNum(v.y) ? { x: Math.round(v.x), y: Math.round(v.y) } : null;
+
 /**
  * The shared line cleaning: caps, explicit ids winning (the rest get the smallest free lN), choices.
  * `when`, `x` and `y` are placeholders the callers fill in; `raws[i]` is line i's raw object.
@@ -115,6 +123,8 @@ function cleanLines(rawLines: readonly unknown[]): { lines: DialogueLine[]; raws
         choices,
         x: 0,
         y: 0,
+        opening: v.opening !== false,
+        choicesAt: choices.length > 0 ? posOrNull(v.choicesAt) : null,
       },
     });
   }
@@ -127,7 +137,21 @@ function cleanLines(rawLines: readonly unknown[]): { lines: DialogueLine[]; raws
 }
 
 const cleanPos = (v: unknown, fallback: { x: number; y: number }) =>
-  isPlain(v) && isFiniteNum(v.x) && isFiniteNum(v.y) ? { x: Math.round(v.x), y: Math.round(v.y) } : { ...fallback };
+  posOrNull(v) ?? { ...fallback };
+
+/**
+ * Charts from before `opening`, where every line sat on Start: take a line off Start when that can't change what
+ * plays. `raws` are the lines' raw objects; if any has an `opening` field the author's choice stands and nothing
+ * changes. The first line with no condition and no Once always plays when reached, so pickLine never gets past it:
+ * the lines after it can go, if a line staying on Start leads to them through choices (directly or not).
+ */
+function takeSafeLinesOffStart(lines: DialogueLine[], raws: readonly Record<string, unknown>[]): void {
+  if (raws.some((r) => r.opening !== undefined)) return;
+  const always = lines.findIndex((l) => l.when === null && !l.once);
+  if (always < 0) return;
+  const reached = reachedFrom(lines, lines.slice(0, always + 1));
+  lines.forEach((l, i) => { if (i > always && reached.has(l.id)) l.opening = false; });
+}
 
 /**
  * Clean an NPC's dialogue to a flow (anything malformed is dropped; never throws, never mutates `raw`).
@@ -153,6 +177,7 @@ export function normaliseDialogue(raw: unknown): DialogueFlow {
       nodes.push(...r.nodes);
       l.when = r.root;
     });
+    takeSafeLinesOffStart(lines, raws);
     return { ...emptyDialogueFlow(), lines, nodes };
   }
   if (!isPlain(raw)) return emptyDialogueFlow();
@@ -165,6 +190,7 @@ export function normaliseDialogue(raw: unknown): DialogueFlow {
     l.when = ids.has(when) ? when : null;
     Object.assign(l, isFiniteNum(r.x) && isFiniteNum(r.y) ? { x: Math.round(r.x), y: Math.round(r.y) } : autoLinePos(i));
   });
+  takeSafeLinesOffStart(lines, raws);
   return { lines, nodes, start: cleanPos(raw.start, FLOW_START_POS), end: cleanPos(raw.end, FLOW_END_POS) };
 }
 
@@ -177,28 +203,52 @@ export function lineById(lines: readonly DialogueLine[], id: string): DialogueLi
   return lines.find((l) => l.id === id);
 }
 
-/** The line a talk opens on: the first whose condition holds, skipping `once` lines already seen; null for none. */
+/** The ids of `from` and every line their choices lead to, directly or not. Loops are fine. */
+export function reachedFrom(lines: readonly DialogueLine[], from: readonly DialogueLine[]): Set<string> {
+  const reached = new Set<string>();
+  const stack = [...from];
+  for (let l = stack.pop(); l; l = stack.pop()) {
+    if (reached.has(l.id)) continue;
+    reached.add(l.id);
+    for (const c of l.choices) {
+      const next = c.goto === null ? undefined : lineById(lines, c.goto);
+      if (next) stack.push(next);
+    }
+  }
+  return reached;
+}
+
+/** The lines on Start, in priority order. */
+export function openingLines(flow: DialogueFlow): DialogueLine[] {
+  return flow.lines.filter((l) => l.opening);
+}
+
+/** The line a talk opens on: the first on Start whose condition holds, skipping `once` lines already seen; null for none. */
 export function pickLine(flow: DialogueFlow, seen: ReadonlySet<string>, getToken: (key: string) => TokenValue | undefined): DialogueLine | null {
-  return flow.lines.find((l) => !(l.once && seen.has(l.id)) && (l.when === null || conditionHolds(flow.nodes, l.when, getToken))) ?? null;
+  return flow.lines.find((l) => l.opening && !(l.once && seen.has(l.id)) && (l.when === null || conditionHolds(flow.nodes, l.when, getToken))) ?? null;
 }
 
 /** A blank line with a free id, at `at` (rounded) or the automatic position after the existing lines. */
-export function newDialogueLine(existing: readonly DialogueLine[], at?: { x: number; y: number }): DialogueLine {
+export function newDialogueLine(existing: readonly DialogueLine[], at?: { x: number; y: number }, opening = true): DialogueLine {
   const pos = at ? { x: Math.round(at.x), y: Math.round(at.y) } : autoLinePos(existing.length);
-  return { id: freeId(new Set(existing.map((l) => l.id))), when: null, pages: "", once: false, choices: [], ...pos };
+  return { id: freeId(new Set(existing.map((l) => l.id))), when: null, pages: "", once: false, choices: [], ...pos, opening, choicesAt: null };
 }
 
-/** Authoring problems with the flow item they belong to (`line:<id>` or `cond:<id>`): lines in order, then condition nodes. */
+/** Authoring problems with the flow item they belong to (`line:<id>`, `choices:<id>`, `start` or `cond:<id>`): lines in order, Start, then condition nodes. */
 export function dialogueProblemItems(flow: DialogueFlow): { itemId: string; message: string }[] {
   const out: { itemId: string; message: string }[] = [];
-  flow.lines.forEach((l, i) => {
-    const n = i + 1;
+  const openings = openingLines(flow);
+  const reached = reachedFrom(flow.lines, openings);
+  for (const l of flow.lines) {
     const itemId = `line:${l.id}`;
-    if (splitPages(l.pages).length === 0) out.push({ itemId, message: `Line ${n} has no text` });
+    if (splitPages(l.pages).length === 0) out.push({ itemId, message: `Line ${l.id} has no text` });
     l.choices.forEach((c, j) => {
-      if (c.goto !== null && !lineById(flow.lines, c.goto)) out.push({ itemId, message: `Line ${n}, choice ${j + 1} jumps to a missing line` });
+      if (c.goto !== null && !lineById(flow.lines, c.goto)) out.push({ itemId: `choices:${l.id}`, message: `Line ${l.id}, choice ${j + 1} leads to a missing line` });
     });
-  });
+    // With nothing on Start no line plays: one message below, not one per line.
+    if (openings.length > 0 && !reached.has(l.id)) out.push({ itemId, message: `Line ${l.id} never plays: it isn't on Start and nothing on Start leads to it` });
+  }
+  if (flow.lines.length > 0 && openings.length === 0) out.push({ itemId: "start", message: "No line is on Start: the NPC has nothing to say" });
   const usedIds = new Set(flow.lines.flatMap((l) => (l.when === null ? [] : [l.when])));
   for (const p of conditionNodeProblems(flow.nodes, usedIds)) out.push({ itemId: `cond:${p.nodeId}`, message: p.message });
   return out;

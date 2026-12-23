@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   autoLinePos, dialogueProblemItems, dialogueProblems, emptyDialogueFlow, FLOW_END_POS, FLOW_START_POS, MAX_DIALOGUE_LINES, MAX_LINE_CHOICES,
-  newDialogueLine, normaliseDialogue, pickLine, splitPages, type DialogueFlow, type DialogueLine,
+  newDialogueLine, normaliseDialogue, openingLines, pickLine, reachedFrom, splitPages, type DialogueFlow, type DialogueLine,
 } from "./dialogue";
-import type { DialogueConditionNode } from "./dialogueCondition";
+import { conditionHolds, type DialogueConditionNode } from "./dialogueCondition";
 import type { TokenValue } from "../runtime/tokens";
 
-const line = (over: Partial<DialogueLine> = {}): DialogueLine => ({ id: "l1", when: null, pages: "Hi", once: false, choices: [], x: 0, y: 0, ...over });
+const line = (over: Partial<DialogueLine> = {}): DialogueLine => ({ id: "l1", when: null, pages: "Hi", once: false, choices: [], x: 0, y: 0, opening: true, choicesAt: null, ...over });
 const flowOf = (lines: DialogueLine[], nodes: DialogueConditionNode[] = []): DialogueFlow => ({ ...emptyDialogueFlow(), lines, nodes });
 const tok = (t: Record<string, TokenValue>) => (k: string) => (Object.prototype.hasOwnProperty.call(t, k) ? t[k] : undefined);
 
@@ -14,18 +14,19 @@ describe("normaliseDialogue: the old array form", () => {
   it("skips non-object lines and choices; auto positions; default start and end", () => {
     const out = normaliseDialogue([1, "x", null, [], { pages: "Hi", choices: [2, null, { label: "Ok" }] }, { pages: "Two" }]);
     expect(out.lines).toEqual([
-      { id: "l1", when: null, pages: "Hi", once: false, choices: [{ label: "Ok", token: null, goto: null }], ...autoLinePos(0) },
-      { id: "l2", when: null, pages: "Two", once: false, choices: [], ...autoLinePos(1) },
+      { id: "l1", when: null, pages: "Hi", once: false, choices: [{ label: "Ok", token: null, goto: null }], ...autoLinePos(0), opening: true, choicesAt: null },
+      { id: "l2", when: null, pages: "Two", once: false, choices: [], ...autoLinePos(1), opening: true, choicesAt: null },
     ]);
     expect(out.nodes).toEqual([]);
     expect(out.start).toEqual(FLOW_START_POS);
     expect(out.end).toEqual(FLOW_END_POS);
   });
 
-  it("caps lines at 32 and choices at 4", () => {
-    const many = Array.from({ length: 40 }, () => ({ pages: "x", choices: Array.from({ length: 6 }, (_, i) => ({ label: `c${i}` })) }));
+  it("caps lines at 64 and choices at 4", () => {
+    const many = Array.from({ length: 70 }, () => ({ pages: "x", choices: Array.from({ length: 6 }, (_, i) => ({ label: `c${i}` })) }));
     const out = normaliseDialogue(many).lines;
-    expect(out).toHaveLength(MAX_DIALOGUE_LINES);
+    expect(MAX_DIALOGUE_LINES).toBe(64);
+    expect(out).toHaveLength(64);
     expect(out[0].choices).toHaveLength(MAX_LINE_CHOICES);
   });
 
@@ -171,7 +172,101 @@ describe("pickLine", () => {
   });
 });
 
+type Raw = Record<string, unknown>;
+const to = (...ids: string[]) => ids.map((goto) => ({ label: `To ${goto}`, goto }));
+const isMet: DialogueConditionNode[] = [{ id: "m", kind: "compare", key: "met", op: "set", value: null, x: 0, y: 0 }];
+const openIds = (lines: Raw[]) => openingLines(normaliseDialogue({ lines, nodes: isMet })).map((l) => l.id);
+const again = (f: DialogueFlow) => normaliseDialogue(JSON.parse(JSON.stringify(f)));
+
+describe("charts from before `opening`", () => {
+  it("a line that a choice leads to, after a line that always plays, leaves Start (both forms)", () => {
+    const lines = [{ id: "a", choices: to("b") }, { id: "b" }];
+    expect(openIds(lines)).toEqual(["a"]);
+    expect(openingLines(normaliseDialogue(lines)).map((l) => l.id)).toEqual(["a"]);
+  });
+  it("a line stays when nothing leads to it, or no earlier line always plays", () => {
+    expect(openIds([{ id: "a" }, { id: "b" }])).toEqual(["a", "b"]);
+    expect(openIds([{ id: "a", when: "m", choices: to("b") }, { id: "b" }])).toEqual(["a", "b"]);
+    expect(openIds([{ id: "a", once: true, choices: to("b") }, { id: "b" }])).toEqual(["a", "b"]);
+    expect(openIds([{ id: "a" }, { id: "b", choices: to("b") }])).toEqual(["a", "b"]);
+    expect(openIds([{ id: "b" }, { id: "a", choices: to("b") }])).toEqual(["b", "a"]);
+  });
+  it("follows chains and loops", () => {
+    expect(openIds([{ id: "a", choices: to("b") }, { id: "b", choices: to("c") }, { id: "c" }])).toEqual(["a"]);
+    expect(openIds([{ id: "a", choices: to("b") }, { id: "b", choices: to("a") }])).toEqual(["a"]);
+  });
+  it("a moved line keeps its condition and Once", () => {
+    const out = normaliseDialogue({ nodes: isMet, lines: [{ id: "a", choices: to("b") }, { id: "b", when: "m", once: true }] });
+    expect(out.lines[1]).toMatchObject({ opening: false, when: "m", once: true });
+  });
+  it("doesn't run when any line has the field, so the author's choice stands", () => {
+    for (const opening of [true, false]) {
+      expect(openIds([{ id: "a", choices: to("b", "c") }, { id: "b" }, { id: "c", opening }])).toEqual(opening ? ["a", "b", "c"] : ["a", "b"]);
+    }
+    const first = normaliseDialogue([{ id: "a", choices: to("b") }, { id: "b" }]);
+    expect(again(first)).toEqual(first);
+    const back: DialogueFlow = { ...first, lines: first.lines.map((l) => ({ ...l, opening: true })) };
+    expect(again(back)).toEqual(back);
+  });
+  it("ids like __proto__ and constructor are ordinary ids", () => {
+    expect(openIds([{ id: "__proto__", choices: to("constructor", "toString") }, { id: "constructor" }])).toEqual(["__proto__"]);
+  });
+  it("picks the same line as the old rule, whatever has played and whatever the tokens", () => {
+    const flows: Raw[][] = [];
+    // Every mix of plain, conditional and Once lines, over several wirings.
+    const kinds: Raw[] = [{}, { when: "m" }, { once: true }, { when: "m", once: true }];
+    const wirings: string[][][] = [
+      [[], [], []], [["b"], ["c"], []], [["b", "c"], [], []], [["a"], ["b"], ["c"]], [["b"], ["a"], ["b"]],
+      [["c"], [], ["a"]], [["gone", "b"], ["gone"], []], [[], ["a", "c"], ["b"]],
+    ];
+    for (const w of wirings) for (const a of kinds) for (const b of kinds) for (const c of kinds)
+      flows.push([a, b, c].map((k, i) => ({ id: "abc"[i], ...k, choices: to(...w[i]) })));
+    let moved = 0;
+    for (const lines of flows) {
+      const flow = normaliseDialogue({ lines, nodes: isMet });
+      moved += flow.lines.filter((l) => !l.opening).length;
+      for (let mask = 0; mask < 8; mask++) for (const tokens of [{}, { met: true }] as Record<string, TokenValue>[]) {
+        const seen = new Set(["a", "b", "c"].filter((_, i) => mask & (1 << i)));
+        const old = flow.lines.find((l) => !(l.once && seen.has(l.id)) && (l.when === null || conditionHolds(flow.nodes, l.when, tok(tokens))));
+        expect(pickLine(flow, seen, tok(tokens))?.id).toBe(old?.id);
+      }
+    }
+    expect(moved).toBeGreaterThan(0);
+  });
+});
+
+describe("Start and choices block fields", () => {
+  it("pickLine skips lines that aren't on Start", () => {
+    const flow = flowOf([line({ id: "a", opening: false }), line({ id: "b" })]);
+    expect(pickLine(flow, new Set(), tok({}))?.id).toBe("b");
+    expect(pickLine(flowOf([line({ opening: false })]), new Set(), tok({}))).toBeNull();
+  });
+  it("choicesAt is rounded; null when malformed or with no choices", () => {
+    const at = (choicesAt: unknown, choices: unknown = to("x")) => normaliseDialogue({ lines: [{ id: "a", choices, choicesAt }] }).lines[0].choicesAt;
+    expect(at({ x: 1.6, y: -2.2 })).toEqual({ x: 2, y: -2 });
+    for (const v of [undefined, null, "x", [1, 2], { x: 1 }, { x: NaN, y: 1 }]) expect(at(v)).toBeNull();
+    expect(at({ x: 1, y: 2 }, [])).toBeNull();
+  });
+  it("end survives a round trip", () => {
+    expect(again(normaliseDialogue({ lines: [], end: { x: 7, y: 8 } })).end).toEqual({ x: 7, y: 8 });
+  });
+  it("reachedFrom gives the starting lines and all they lead to", () => {
+    const lines = normaliseDialogue([{ id: "a", choices: to("b", "gone") }, { id: "b", choices: to("a") }, { id: "c" }]).lines;
+    expect([...reachedFrom(lines, [lines[0]])].sort()).toEqual(["a", "b"]);
+    expect(reachedFrom(lines, []).size).toBe(0);
+  });
+});
+
 describe("dialogueProblems", () => {
+  it("a line nothing on Start leads to; with nothing on Start, one message only", () => {
+    expect(dialogueProblemItems(flowOf([line({ id: "a" }), line({ id: "b", opening: false })]))).toEqual([
+      { itemId: "line:b", message: "Line b never plays: it isn't on Start and nothing on Start leads to it" },
+    ]);
+    expect(dialogueProblemItems(flowOf([line({ id: "a", opening: false }), line({ id: "b", opening: false })]))).toEqual([
+      { itemId: "start", message: "No line is on Start: the NPC has nothing to say" },
+    ]);
+    expect(dialogueProblemItems(emptyDialogueFlow())).toEqual([]);
+  });
   it("lines first (no text, a missing jump), then condition nodes, with their item ids", () => {
     const flow = flowOf([
       line({ id: "l1", when: "c" }),
@@ -182,8 +277,8 @@ describe("dialogueProblems", () => {
       { id: "g", kind: "or", inputs: [], x: 0, y: 0 },
     ]);
     expect(dialogueProblemItems(flow)).toEqual([
-      { itemId: "line:l3", message: "Line 2 has no text" },
-      { itemId: "line:l4", message: "Line 3, choice 2 jumps to a missing line" },
+      { itemId: "line:l3", message: "Line l3 has no text" },
+      { itemId: "choices:l4", message: "Line l4, choice 2 leads to a missing line" },
       { itemId: "cond:c", message: "Comparator c: no token key" },
       { itemId: "cond:g", message: "OR gate g has no inputs (it never holds)" },
       { itemId: "cond:g", message: "OR (g) is not connected to any line" },
@@ -194,8 +289,9 @@ describe("dialogueProblems", () => {
 
 describe("newDialogueLine", () => {
   it("picks a free id, at the next auto position or a rounded given one", () => {
-    expect(newDialogueLine([])).toEqual({ id: "l1", when: null, pages: "", once: false, choices: [], ...autoLinePos(0) });
+    expect(newDialogueLine([])).toEqual({ id: "l1", when: null, pages: "", once: false, choices: [], ...autoLinePos(0), opening: true, choicesAt: null });
     expect(newDialogueLine([line({ id: "l1" }), line({ id: "l3" })])).toMatchObject({ id: "l2", ...autoLinePos(2) });
     expect(newDialogueLine([], { x: 1.6, y: -3.4 })).toMatchObject({ x: 2, y: -3 });
+    expect(newDialogueLine([], undefined, false).opening).toBe(false);
   });
 });

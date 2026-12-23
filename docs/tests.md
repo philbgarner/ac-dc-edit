@@ -86,12 +86,21 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   (`src/runtime/checkpoint.test.ts`), the session turn, doors, checkpoints and restart
   (`src/runtime/gas.session.test.ts`) and the load migration (`src/model/serialize.test.ts`,
   `src/model/levelFile.test.ts`, `src/runtime/bundle.test.ts`)
-- NPC dialogue: the flow normaliser and its old-array conversion, line picking and problems
-  (`src/model/dialogue.test.ts`), comparators, gates, node clean-up, the condition text migration and its equivalence
-  with the old parser (`src/model/dialogueCondition.test.ts`), the flow chart edits (`src/model/dialogueEdit.test.ts`),
-  flow → React Flow nodes, edges and ids (`src/components/dialogueFlow/flowView.test.ts`), talks in a session with both
-  forms (`src/runtime/npcTalk.session.test.ts`), the load round trip (`src/model/serialize.test.ts`), and that nothing
-  the runtime entry imports reaches `@xyflow`, React or `src/components` (`src/runtime/noEditorDeps.test.ts`);
+- NPC dialogue: the flow normaliser and its old-array conversion, taking older charts' safe lines off Start and its
+  equivalence with the old rule, line picking and problems (`src/model/dialogue.test.ts`), comparators, gates, node
+  clean-up, the condition text migration and its equivalence with the old parser
+  (`src/model/dialogueCondition.test.ts`), the flow chart edits (`src/model/dialogueEdit.test.ts`), free spots, choices
+  block placement and Arrange (`src/model/dialogueLayout.test.ts`), what a dropped wire does
+  (`src/components/dialogueFlow/flowDrop.test.ts`) and which block is under it
+  (`src/components/dialogueFlow/dropPoint.test.ts`), flow → React Flow nodes, edges and ids
+  (`src/components/dialogueFlow/flowView.test.ts`), talks in a session with both forms
+  (`src/runtime/npcTalk.session.test.ts`), the load round trip (`src/model/serialize.test.ts`,
+  `src/model/levelFile.test.ts`), and that nothing the runtime entry imports reaches `@xyflow`, React or
+  `src/components` (`src/runtime/noEditorDeps.test.ts`);
+- quest token triggers: what one sees (`src/traps/tokenTrigger.test.ts`), its events, pair and gate input
+  (`src/traps/linkEvents.test.ts`, `src/traps/gates.test.ts`), `checkTokens`, snapshots and gates
+  (`src/traps/simulate.test.ts`), and turns, talks, arrivals, loops, restart and checkpoints in a session
+  (`src/runtime/tokenTrigger.session.test.ts`);
 - generated levels: option clamping, graph clean-up, pruning and the host view (`src/model/roomGraph.test.ts`), the BSP
   and cave conversion with real atomic-core, determinism, the Passage, heights, start and stairs
   (`src/engine/generateLevel.test.ts`), `addLevel` with a generated level and room deletes that prune the graph with

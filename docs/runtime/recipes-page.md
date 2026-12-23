@@ -46,7 +46,7 @@ when the action was ignored (paused, dead, loading, or the previous move still a
 <button data-act="turnRight">⟳</button>
 <button data-act="interact">Use</button>
 <script>
-  Roguelike.load("data/mygame.game.json", { container: document.getElementById("game"), keys: false })
+  Roguelike.load("data/mygame.game.zip", { container: document.getElementById("game"), keys: false })
     .then((game) => {
       for (const b of document.querySelectorAll("[data-act]"))
         b.addEventListener("click", () => game.act(b.dataset.act));

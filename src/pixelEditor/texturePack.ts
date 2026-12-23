@@ -11,6 +11,7 @@ import { decodeRawImage } from "../engine/rawImage";
 import { loadRecord, saveRecord, downloadBlob, downloadText } from "../model/persistence";
 import { createAtlasBundle, type AtlasBundle, type RotationNeed } from "../engine/placeholderAtlas";
 import type { HeightSource } from "../engine/normalAtlas";
+import type { PackFiles } from "../export/gameZip";
 import { PALETTE } from "../palette";
 
 const PACK_KEY = "texturePack";
@@ -186,19 +187,34 @@ export function bundleForPack(draft: AtlasDraft | null, needs: readonly Rotation
 }
 
 /**
- * Download the pack as a TexturePacker-style PNG + JSON pair (tile attributes ride along in each
- * frame), plus `<name>.height.png` in the same layout when any tile has a height.
+ * The pack as files called `<name>.png`, `<name>.json` and, when any tile has a height, `<name>.height.png`:
+ * a TexturePacker-style PNG + JSON pair (tile attributes ride along in each frame) and the heights in the
+ * same layout. Null when the pack has no tiles.
  */
-export async function exportPack(draft: AtlasDraft): Promise<void> {
+export async function packFiles(draft: AtlasDraft, name: string): Promise<PackFiles | null> {
+  if (!draft.tiles.length) return null;
   const { canvas, json, heightMap } = compositeAtlasDraft(draft);
-  downloadBlob(`${draft.name}.png`, await canvasToBlob(canvas));
-  if (heightMap) downloadBlob(`${draft.name}.height.png`, await canvasToBlob(heightMap));
-  const withRoles = {
-    ...json,
-    meta: { ...json.meta, RoguelikeRoles: draft.roles, ...(heightMap ? { RoguelikeHeight: `${draft.name}.height.png` } : {}) },
+  const png = async (c: HTMLCanvasElement) => new Uint8Array(await (await canvasToBlob(c)).arrayBuffer());
+  return {
+    image: await png(canvas),
+    json: {
+      ...json,
+      meta: { ...json.meta, image: `${name}.png`, RoguelikeRoles: draft.roles, ...(heightMap ? { RoguelikeHeight: `${name}.height.png` } : {}) },
+    },
+    height: heightMap ? await png(heightMap) : null,
   };
-  downloadText(`${draft.name}.json`, JSON.stringify(withRoles, null, 2));
 }
+
+/** Download the pack's files (see packFiles). */
+export async function exportPack(draft: AtlasDraft): Promise<void> {
+  const files = await packFiles(draft, draft.name);
+  if (!files) return;
+  downloadBlob(`${draft.name}.png`, pngBlob(files.image));
+  if (files.height) downloadBlob(`${draft.name}.height.png`, pngBlob(files.height));
+  downloadText(`${draft.name}.json`, JSON.stringify(files.json, null, 2));
+}
+
+const pngBlob = (bytes: Uint8Array) => new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/png" });
 
 /**
  * Split an atlas PNG + JSON (TexturePacker / our own export) into editable tiles. With `heightPng`

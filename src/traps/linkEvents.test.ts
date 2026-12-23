@@ -58,6 +58,27 @@ describe("countedEvent / mainEvent", () => {
   });
 });
 
+describe("quest token triggers", () => {
+  const blank = trap("t", "tokenTrigger");
+  const cond: PlacedObject = { ...blank, props: { condition: "gems>=3" } };
+  it("without a condition: no events, no pair, nothing counted (all links fire)", () => {
+    expect(objectEvents(blank, [])).toEqual([]);
+    expect(pairOf(blank)).toBeNull();
+    expect(countedEvent(blank, [link("t")])).toBeUndefined();
+    expect(objectEvents({ ...blank, props: { condition: "  " } }, [])).toEqual([]);
+  });
+  it("with a condition: on/off, like a lever", () => {
+    expect(objectEvents(cond, [])).toEqual(["on", "off"]);
+    expect(pairOf(cond)).toEqual(["on", "off"]);
+    expect(countedEvent(cond, [])).toBe("on");
+    expect(countedEvent(cond, [link("t", "off")])).toBe("off");
+  });
+  it("a leftover on link after clearing the condition shows as a legacy event", () => {
+    expect(legacyEvents(blank, [link("t", "on")])).toEqual(["on"]);
+    expect(countedEvent(blank, [link("t", "on")])).toBeUndefined();
+  });
+});
+
 describe("nextUnusedEvent", () => {
   const p = trap("p", "pressurePlate");
   it("goes any → enter → leave, then any when every event is used", () => {

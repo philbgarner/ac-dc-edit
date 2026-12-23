@@ -3,7 +3,7 @@
  *
  *   <script src="Roguelike-runtime.iife.js"></script>
  *   <script>
- *     Roguelike.load("game.json", { container: document.getElementById("game") })
+ *     Roguelike.load("mygame.game.zip", { container: document.getElementById("game") })
  *       .then((game) => game.on("broadcast", (e) => console.log(e.channel)));
  *   </script>
  *
@@ -13,10 +13,11 @@
  * and game-over screens are the host's, driven by the session's events (see
  * SessionEvents in ./session.ts) and controlled with pause()/resume() etc.
  */
-import type { AtlasSource, TextureAtlasJson } from "atomic-core";
+import type { AtlasSource } from "atomic-core";
 export type { DungeonHandle } from "atomic-core";
 import type { GraphicsSettings } from "../model/types";
 import type { GameExport } from "../export/exportGame";
+import { isZip, parseJsonBytes, readGameZip, type PackFiles, type PackJson } from "../export/gameZip";
 import type { ItemDef } from "../model/types";
 import { createAtlasBundle, rotatedNamesNeeded } from "../engine/placeholderAtlas";
 import { HeightLoadError, type HeightSource } from "../engine/normalAtlas";
@@ -103,7 +104,8 @@ export interface LoadOptions {
    */
   canvas?: HTMLCanvasElement;
   /**
-   * The editor's exported texture pack (the .png and .json from "Export pack").
+   * The editor's exported texture pack (the .png and .json from "Export pack"). Not needed with an export zip
+   * that has its textures in it; given anyway, it is used instead of them.
    * `height`: the pack's `<name>.height.png` (optional; without it every surface is flat).
    */
   texturePack?: { image: string; json: string; height?: string };
@@ -210,11 +212,51 @@ async function fetchJson(url: string): Promise<unknown> {
   return res.json();
 }
 
-async function packSource(pack: NonNullable<LoadOptions["texturePack"]>) {
-  const json = (await fetchJson(pack.json)) as TextureAtlasJson & { meta?: { RoguelikeRoles?: Partial<TileRoles> } };
-  const source: AtlasSource = { imageUrl: pack.image, atlasJson: json };
-  const heights: HeightSource | null = pack.height ? { imageUrl: pack.height, frames: json.frames } : null;
-  return { source, roles: json.meta?.RoguelikeRoles, heights };
+/** What load() plays: an export zip or game JSON, as a URL, a Blob or File, or bytes; or the parsed game JSON. */
+export type GameSource = string | Blob | ArrayBuffer | Uint8Array | GameExport;
+
+/** The game in `source` and, from a zip, its textures. Zip or JSON is told by the content, not the name. */
+async function readSource(source: GameSource): Promise<{ game: unknown; pack: PackFiles | null }> {
+  let bytes: Uint8Array;
+  if (typeof source === "string") {
+    const res = await fetch(source);
+    if (!res.ok) throw new Error(`Couldn't load ${source} (${res.status} ${res.statusText})`);
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } else if (source instanceof Blob) bytes = new Uint8Array(await source.arrayBuffer());
+  else if (source instanceof ArrayBuffer) bytes = new Uint8Array(source);
+  else if (source instanceof Uint8Array) bytes = source;
+  else return { game: source, pack: null };
+  if (isZip(bytes)) return readGameZip(bytes);
+  return { game: parseJsonBytes(bytes, typeof source === "string" ? source.slice(0, 200) : "The game export"), pack: null };
+}
+
+interface PackSource {
+  source: AtlasSource;
+  roles?: Partial<TileRoles>;
+  heights: HeightSource | null;
+  /** Frees the object URLs, once the atlas is built. */
+  release(): void;
+}
+
+const packSourceOf = (json: PackJson, image: string, height: string | undefined, release: () => void): PackSource => ({
+  source: { imageUrl: image, atlasJson: json },
+  roles: json.meta?.RoguelikeRoles,
+  heights: height ? { imageUrl: height, frames: json.frames } : null,
+  release,
+});
+
+async function packFromUrls(pack: NonNullable<LoadOptions["texturePack"]>): Promise<PackSource> {
+  return packSourceOf((await fetchJson(pack.json)) as PackJson, pack.image, pack.height, () => {});
+}
+
+function packFromZip(pack: PackFiles): PackSource {
+  const url = (png: Uint8Array) => URL.createObjectURL(new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" }));
+  const image = url(pack.image);
+  const height = pack.height ? url(pack.height) : undefined;
+  return packSourceOf(pack.json, image, height, () => {
+    URL.revokeObjectURL(image);
+    if (height) URL.revokeObjectURL(height);
+  });
 }
 
 /** `keys` must name only actions in ACTIONS (the combat menu's removed ones throw). */
@@ -239,8 +281,8 @@ function checkRemoved(options: LoadOptions): void {
   }
 }
 
-/** Load a game export (URL or already-parsed object) into a container and start playing. */
-export async function load(source: string | GameExport, options: LoadOptions): Promise<Game> {
+/** Load a game export (an "Export for game" zip, or its game JSON) into a container and start playing. */
+export async function load(source: GameSource, options: LoadOptions): Promise<Game> {
   const hostCanvas = options.canvas;
   if (hostCanvas !== undefined && !(hostCanvas instanceof HTMLCanvasElement))
     throw new Error("Roguelike.load: options.canvas must be a <canvas> element");
@@ -266,11 +308,12 @@ export async function load(source: string | GameExport, options: LoadOptions): P
   } catch (e) {
     throw new Error(`Roguelike.load: ${e instanceof Error ? e.message : String(e)}`);
   }
-  const bundle = parseGameExport(typeof source === "string" ? await fetchJson(source) : source);
+  const read = await readSource(source);
+  const bundle = parseGameExport(read.game);
   const levels = levelsFromExport(bundle);
   const start = startLocation(bundle, levels);
 
-  const pack = options.texturePack ? await packSource(options.texturePack) : null;
+  const pack = options.texturePack ? await packFromUrls(options.texturePack) : read.pack && packFromZip(read.pack);
   // The roles active at export win; the pack's own roles fill any gaps. Except the Top role: the
   // bundle's decides alone (absent = None, so a bundle exported with no tops never gains them).
   let atlas;
@@ -282,8 +325,10 @@ export async function load(source: string | GameExport, options: LoadOptions): P
       pack?.heights ?? null,
     );
   } catch (e) {
-    if (e instanceof HeightLoadError) throw new Error(`Roguelike.load: couldn't load texturePack.height ${options.texturePack?.height} (${e.message})`);
+    if (e instanceof HeightLoadError) throw new Error(`Roguelike.load: couldn't load ${options.texturePack ? `texturePack.height ${options.texturePack.height}` : "the zip's height PNG"} (${e.message})`);
     throw e;
+  } finally {
+    pack?.release();
   }
 
   const mode = options.scale ?? (hostCanvas ? "none" : "integer");

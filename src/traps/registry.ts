@@ -416,6 +416,15 @@ const TRAP_DEFS: TrapTypeDef[] = [
       { key: "delay", label: "Delay (turns)", type: "int", min: 0, max: 999, default: 0 },
       { key: "maxActivations", label: "Max activations (0 = ∞)", type: "int", min: 0, max: 999, default: 0 },
       ...rearm("always"), { key: "hidden", label: "Hidden", type: "bool", default: true }, enabled] },
+  // Quest token triggers (traps/tokenTrigger): the session checks them after token changes; stepping on one does nothing.
+  { id: "tokenTrigger", label: "Quest token trigger", category: "trigger", footprint: "cell", icon: "⚐", events: ["on", "off"],
+    description: "Goes off when a quest token changes. With a Condition it works like a plate: on when the condition becomes true, off when it stops.",
+    params: [
+      { key: "key", label: "Token", type: "text", default: "quest", help: "Token to watch for any change. Ignored when Condition is filled in" },
+      { key: "condition", label: "Condition", type: "text", default: "", help: "Blank = any change of the token. Else e.g. red_key, stage=2, gems>=3 (any one met), as on doors" },
+      { key: "delay", label: "Delay (turns)", type: "int", min: 0, max: 999, default: 0 },
+      { key: "maxActivations", label: "Max activations (0 = ∞)", type: "int", min: 0, max: 999, default: 0 },
+      ...rearm("always"), { key: "hidden", label: "Hidden", type: "bool", default: true }, enabled] },
   { id: "timer", label: "Timer", category: "both", footprint: "cell", icon: "⧗",
     description: "Waits Delay turns, then fires its links. With Repeat, it rests Cooldown turns and then counts its Delay again (one cycle = Cooldown + Delay). Starts enabled: running from level load (no link needed). Untick Starts enabled to make it wait until a link activates or enables it. Chain timers for sequences.",
     params: [

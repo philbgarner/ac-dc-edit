@@ -20,7 +20,7 @@ export function DialogueField({ store, objectId, value, onChange }: { store: Edi
   const problems = dialogueProblems(flow).length;
   return (
     <>
-      <Row label="Dialogue" title="What it says when talked to: the first line (in Start order) whose condition holds plays">
+      <Row label="Dialogue" title="What it says when talked to: the first line on Start whose condition holds plays">
         <span className={base.grow}>
           {flow.lines.length} lines, {flow.nodes.length} conditions
           {problems > 0 && <span className={base.warn} title={`${problems} problem${problems === 1 ? "" : "s"}: open the editor to see them`}> ⚠ {problems}</span>}

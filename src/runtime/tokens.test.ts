@@ -179,6 +179,13 @@ describe("usedTokenKeys", () => {
     const b = { objects: [o("questToken", { key: "gems" }), o("lever", { key: "no" })] } as unknown as Level;
     expect(usedTokenKeys([a, b])).toEqual(["gems", "red_key", "stage"]);
   });
+  it("includes token triggers: the condition's keys when there is one, else the watched token", () => {
+    const o = (id: string, props: Record<string, unknown>) => ({ id, kind: "trap", trapType: "tokenTrigger", x: 0, z: 0, props });
+    const l = { objects: [
+      o("a", { key: " red_key ", condition: " " }), o("b", { key: "ignored", condition: "gems>=3, stage=2, bad>=x" }), o("c", { key: " " }), o("d", {}),
+    ] } as unknown as Level;
+    expect(usedTokenKeys([l])).toEqual(["gems", "red_key", "stage"]);
+  });
   it("includes NPC dialogue condition and choice keys", () => {
     const n = { id: "n", kind: "npc", x: 0, z: 0, props: { dialogue: [
       { condition: "met_smith, gold>=10 | is_thief", pages: "Hi", choices: [{ label: "Go", token: { key: "quest", op: "set", value: 1 }, goto: null }] },

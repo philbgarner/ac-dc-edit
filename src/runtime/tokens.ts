@@ -190,7 +190,7 @@ export function startingTokens(levels: readonly Level[]): Record<string, TokenVa
   return {};
 }
 
-/** Every token key the project's setters, token doors and NPC dialogue refer to, sorted (for the editor's "Used in this project" list). */
+/** Every token key the project's setters, token triggers, token doors and NPC dialogue refer to, sorted (for the editor's "Used in this project" list). */
 export function usedTokenKeys(levels: readonly Level[]): string[] {
   const keys = new Set<string>();
   for (const l of levels) {
@@ -205,6 +205,12 @@ export function usedTokenKeys(levels: readonly Level[]): string[] {
       if (o.trapType === "questToken") {
         const k = typeof o.props.key === "string" ? o.props.key.trim() : "";
         if (k) keys.add(k);
+      } else if (o.trapType === "tokenTrigger") {
+        // As in traps/tokenTrigger (which imports this file): a condition replaces the watched token.
+        const c = typeof o.props.condition === "string" ? o.props.condition.trim() : "";
+        const k = typeof o.props.key === "string" ? o.props.key.trim() : "";
+        if (c) for (const r of parseTokenRequirements(c).requirements) keys.add(r.key);
+        else if (k) keys.add(k);
       } else if (o.trapType === "door") {
         for (const r of parseTokenRequirements(o.props.keyTokens).requirements) keys.add(r.key);
       }

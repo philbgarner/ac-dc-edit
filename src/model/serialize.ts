@@ -175,7 +175,7 @@ export function migrateObjects(objects: PlacedObject[]): PlacedObject[] {
   return objects.map((saved) => cleanNpcDialogue(cleanObjectDeathEffect(cleanObjectEffects(migrateObject(saved)))));
 }
 
-/** An NPC's `props.dialogue` cleaned to a `DialogueFlow` (the old line array, with text conditions, is converted to nodes; never throws). Other objects unchanged (same reference). */
+/** An NPC's `props.dialogue` cleaned to a `DialogueFlow` (the old line array, with text conditions, is converted to nodes; never throws). Charts from before `opening` also get their safe lines taken off Start here; see `takeSafeLinesOffStart`. Other objects unchanged (same reference). */
 export function cleanNpcDialogue(o: PlacedObject): PlacedObject {
   if (o.kind !== "npc" || !o.props || !Object.prototype.hasOwnProperty.call(o.props, "dialogue")) return o;
   return { ...o, props: { ...o.props, dialogue: normaliseDialogue(o.props.dialogue) } };

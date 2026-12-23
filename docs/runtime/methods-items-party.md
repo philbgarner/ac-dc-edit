@@ -173,4 +173,5 @@ The whole quest token dictionary, as a copy (`Record<string, string | number | b
 
 Set a quest token; `undefined` deletes it. Throws on a blank key or a value that isn't a string, finite number or
 boolean. Fires `tokenchange` and a `quest` `broadcast` on a real change. Works while paused (which also fires `inspect`
-with `reason: "patch"`).
+with `reason: "patch"`). Quest token triggers on the current level react just after the call returns (in a microtask, or
+when an open talk closes), firing a second `inspect` if paused.

@@ -2,18 +2,28 @@
 
 ## 11.3 `Roguelike.load(source, options)`
 
-`source` is a URL or an already-parsed export object. The returned promise resolves to a `Game` once the start level is
-playable, and rejects with an `Error` if the export is invalid, the pack can't be fetched, `maxHp`, `hp`, `stats`,
-`keys`, `inventory`, `paletteCheck` or `paletteTolerance` is invalid, a removed option (`party`, `combatSides`,
-`trapDamageShare`) is given or the start level can't be built. Play starts at the player start, or else at the first
-open cell of the start level. Each level's depth for item quality rolls (section 7.4) comes from the export's
-`Roguelike.depth`, else its 1-based position in `levels`. (Code that calls `createSession` directly passes
-`depthOf: (levelId) => depth`; it defaults to 1 for every level, must be a function, and a returned depth that isn't a
-whole number ≥ 1 rejects that level's load with a readable `Error`. It also passes `levelOrder`, the level ids in
-project order, for pits to find the level below (`load` passes the export's `levels` order); without it pits only hurt.
-Anything but an array of strings throws a readable `Error`. `load` also passes `ignoreIds`, the ids of objects dropped
-from the export on load (a removed trap type such as the old `releaseMonster`), so a checkpoint saved with their state
-still restores; anything but a `Set` of strings throws a readable `Error`.)
+`source` is the **Export for game** zip, or the game JSON on its own:
+
+- **Zip:** the game and its textures load together; `texturePack` isn't needed.
+- **JSON:** only the game. If it uses a texture pack, put the pack's files where the page can fetch them and pass
+  `texturePack`; without it those sprites are missing.
+
+Either can be a URL, a `Blob` or `File` (from a file picker), an `ArrayBuffer` or a `Uint8Array`; the content decides
+which it is, not the name. A parsed JSON object works too. A zip you made yourself also loads: the files may be renamed
+or inside a folder, as long as it holds one game JSON and at most one texture JSON (with its PNG beside it).
+
+The returned promise resolves to a `Game` once the start level is playable, and rejects with an `Error` if the export or
+zip is invalid, the pack can't be fetched, `maxHp`, `hp`, `stats`, `keys`, `inventory`, `paletteCheck` or
+`paletteTolerance` is invalid, a removed option (`party`, `combatSides`, `trapDamageShare`) is given or the start level
+can't be built. Play starts at the player start, or else at the first open cell of the start level. Each level's depth
+for item quality rolls (section 7.4) comes from the export's `Roguelike.depth`, else its 1-based position in `levels`.
+(Code that calls `createSession` directly passes `depthOf: (levelId) => depth`; it defaults to 1 for every level, must
+be a function, and a returned depth that isn't a whole number ≥ 1 rejects that level's load with a readable `Error`. It
+also passes `levelOrder`, the level ids in project order, for pits to find the level below (`load` passes the export's
+`levels` order); without it pits only hurt. Anything but an array of strings throws a readable `Error`. `load` also
+passes `ignoreIds`, the ids of objects dropped from the export on load (a removed trap type such as the old
+`releaseMonster`), so a checkpoint saved with their state still restores; anything but a `Set` of strings throws a
+readable `Error`.)
 
 ### `container`
 
@@ -33,10 +43,11 @@ its styles aren't touched, so size, layer and pixelate it in your CSS. The drawi
 
 *Default:* none
 
-`{ image, json, height? }` URLs of an exported pack. The export's `textureRoles` choose the wall, floor and ceiling
-defaults. `height` (optional) is the pack's `<name>.height.png` (section 9.5): its normals are built in the browser at
-load and bump-light every atlas surface; without it every surface is flat. A non-string `height` rejects `load`, and so
-does a failed fetch: `Roguelike.load: couldn't load texturePack.height <url> (…)`.
+`{ image, json, height? }` URLs of an exported pack, for a game loaded from JSON. With a zip that has textures, this
+pack is used instead of them. The export's `textureRoles` choose the wall, floor and ceiling defaults. `height`
+(optional) is the pack's `<name>.height.png` (section 9.5): its normals are built in the browser at load and bump-light
+every atlas surface; without it every surface is flat. A non-string `height` rejects `load`, and so does a failed fetch:
+`Roguelike.load: couldn't load texturePack.height <url> (…)`.
 
 ### `sfxBase`
 
@@ -141,8 +152,9 @@ The type of the party's melee damage. Anything not in `DAMAGE_TYPES` (matched ex
 *Default:* the player start's Starting tokens, else `{}`
 
 The starting quest token dictionary, e.g. `{ red_key: true, gems: 2 }` (values are strings, finite numbers or booleans).
-`restart()` returns to it. A blank key or bad value rejects `load`. To resume a saved game, pass `game.getTokens()` back
-in. See "Quest tokens" in section 11.4.
+`restart()` returns to it, and Quest token triggers compare with it on levels not yet visited (section 6.3). A blank key
+or bad value rejects `load`. To resume a saved game, pass `game.getTokens()` back in. See "Quest tokens" in section
+11.4.
 
 ### `hasItem`
 

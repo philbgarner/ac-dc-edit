@@ -39,10 +39,10 @@ interface DeathEffect {
 
 // props.dialogue (NPCs only; section 5, "NPCs"): the whole conversation, as the flow chart editor draws it.
 interface DialogueFlow {
-  lines: DialogueLine[];  // in priority order (the Start node's pins): the first whose condition holds plays; at most 32
+  lines: DialogueLine[];  // every line, at most 64; the `opening` ones, in this order, are Start's pins: the first of those whose condition holds plays
   nodes: DialogueConditionNode[]; // the NPC's one set of condition nodes, shared by its lines and gates; at most 64
-  start: { x: number; y: number }; // flow chart positions (whole numbers) of the Start and End talk nodes
-  end: { x: number; y: number };
+  start: { x: number; y: number }; // flow chart positions (whole numbers) of the Start node
+  end: { x: number; y: number };   // kept for older editors, not drawn
 }
 interface DialogueLine {
   id: string;             // stable, unique within the NPC ("l1", "l2"... the lowest unused number); choices jump by it
@@ -51,6 +51,8 @@ interface DialogueLine {
   once: boolean;          // skipped by line picking once it has played
   choices: DialogueChoice[]; // at most 4
   x: number; y: number;   // flow chart position (whole numbers)
+  opening: boolean;       // on Start: a talk can open with this line; false = only a choice leads to it. Missing in saved data = true
+  choicesAt: { x: number; y: number } | null; // where its choices block sits (whole numbers); null = not placed yet, or no choices
 }
 type DialogueConditionNode = DialogueCompareNode | DialogueGateNode;
 type DialogueCompareOp = "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "set" | "unset"; // = ≠ < ≤ > ≥ "is set" "is not set"

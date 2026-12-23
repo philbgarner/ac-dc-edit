@@ -8,17 +8,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyEdgeChanges, applyNodeChanges, Background, Controls, MiniMap, ReactFlow, ReactFlowProvider,
   useReactFlow, useUpdateNodeInternals,
-  type Connection, type Edge, type EdgeChange, type Node, type NodeChange,
+  type Connection, type Edge, type EdgeChange, type Node, type NodeChange, type OnConnectEnd,
 } from "@xyflow/react";
 import { useEditor, type EditorStore } from "../../model/store";
 import { dialogueProblemItems, MAX_DIALOGUE_LINES, normaliseDialogue, type DialogueFlow } from "../../model/dialogue";
 import { MAX_CONDITION_NODES, type DialogueConditionNode } from "../../model/dialogueCondition";
-import { addCondition, addLine, connect, moveItems, moveLine, removeLine, removeNode } from "../../model/dialogueEdit";
+import { addCondition, addLine, clearChoices, connect, moveItems, moveLine, removeLine, removeNode } from "../../model/dialogueEdit";
+import { arrange, placeChoices } from "../../model/dialogueLayout";
 import { usedTokenKeys } from "../../runtime/tokens";
 import { npcName } from "../../traps/registry";
 import Modal from "../controls/Modal";
-import { CompareNode, EndNode, GateNode, LineNode, StartNode } from "./DialogueFlowNodes";
+import { ChoicesNode, CompareNode, GateNode, LineNode, StartNode } from "./DialogueFlowNodes";
 import { DialogueSidePanel } from "./DialogueSidePanel";
+import { blockUnder, clientPoint } from "./dropPoint";
+import { dropWire, type DropTarget } from "./flowDrop";
 import { edgeToDisconnect, parseSource, parseTarget, toEdges, toNodes } from "./flowView";
 import { isTyping } from "../../runtime/isTyping";
 import base from "../../styles/base.module.css";
@@ -34,20 +37,25 @@ interface Props {
   onClose: () => void;
 }
 
-const nodeTypes = { start: StartNode, end: EndNode, line: LineNode, compare: CompareNode, gate: GateNode };
+const nodeTypes = { start: StartNode, line: LineNode, choices: ChoicesNode, compare: CompareNode, gate: GateNode };
 /** The store's flag that turns the editor's global shortcuts off (a plain field, like SpritePicker sets). */
 const setModalOpen = (store: EditorStore, open: boolean) => { store.modalOpen = open; };
 
 function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClose">) {
-  const flow = useMemo(() => normaliseDialogue(value), [value]);
+  // Choices blocks an older chart never placed get a spot here; it is stored with the first real edit.
+  const flow = useMemo(() => placeChoices(normaliseDialogue(value)), [value]);
   const [selected, setSelected] = useState<string | null>(null);
+  /** Why the last dropped wire was refused. */
+  const [notice, setNotice] = useState<string | null>(null);
   const rf = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
   const canvasRef = useRef<HTMLDivElement>(null);
 
-  // Refused edits and no-op ones (a click that "drags" nowhere, deleting a wire already on End) add no undo step.
+  // Refused edits and no-op ones (a click that "drags" nowhere) add no undo step.
   const commit = useCallback((next: DialogueFlow | null) => {
-    if (next && JSON.stringify(next) !== JSON.stringify(flow)) onChange(next);
+    setNotice(null);
+    const placed = next && placeChoices(next);
+    if (placed && JSON.stringify(placed) !== JSON.stringify(flow)) onChange(placed);
   }, [flow, onChange]);
   const onMoveLine = useCallback((lineId: string, d: -1 | 1) => commit(moveLine(flow, lineId, d)), [flow, commit]);
 
@@ -79,11 +87,33 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
     return from && to ? connect(flow, from, to) : null;
   };
 
+  // A drop that made no connection: on a block's body it connects there, on empty chart it creates the next block.
+  const onConnectEnd: OnConnectEnd = (e, state) => {
+    if (state.isValid === true || !state.fromHandle || !state.fromNode) return; // onConnect did it
+    const from = parseSource(state.fromNode.id, state.fromHandle.id ?? null);
+    const p = clientPoint(e);
+    if (!from || !p || !canvasRef.current) return;
+    const under = blockUnder(document, canvasRef.current, p.x, p.y);
+    let target: DropTarget;
+    if (under.at !== "empty") target = under;
+    // The wire snapped to a pin that refuses it.
+    else if (state.toNode) target = { at: "block", id: state.toNode.id };
+    else target = { at: "empty", ...rf.screenToFlowPosition(p) };
+    const pin = rf.flowToScreenPosition(state.from);
+    const r = dropWire(flow, from, target, Math.hypot(p.x - pin.x, p.y - pin.y));
+    if (r.kind === "refuse") setNotice(r.message);
+    else if (r.kind === "edit") {
+      commit(r.flow);
+      if (r.select !== null) setSelected(r.select);
+    }
+  };
+
   const onDelete = ({ nodes: gone, edges: cut }: { nodes: Node[]; edges: Edge[] }) => {
     let next = flow;
     let changed = false;
     for (const n of gone) {
       if (n.id.startsWith("line:")) { next = removeLine(next, n.id.slice(5)); changed = true; }
+      else if (n.id.startsWith("choices:")) { next = clearChoices(next, n.id.slice(8)); changed = true; }
       else if (n.id.startsWith("cond:")) { next = removeNode(next, n.id.slice(5)); changed = true; }
     }
     for (const e of cut) {
@@ -91,8 +121,8 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
       if (r) { next = r; changed = true; }
     }
     if (gone.some((n) => n.id === selected)) setSelected(null);
-    // React Flow already dropped the cut edges from local state. When the data doesn't change (a choice wire
-    // that already goes to End talk), no re-seed follows, so put the seeded edges back.
+    // React Flow already dropped the cut edges from local state. When the data doesn't change,
+    // no re-seed follows, so put the seeded edges back.
     if (changed && JSON.stringify(next) !== JSON.stringify(flow)) commit(next);
     else setEdges(seededEdges);
   };
@@ -109,18 +139,25 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
     setSelected(idOf(next));
   };
   const addCond = (kind: DialogueConditionNode["kind"]) => add(addCondition(flow, kind, centre()), (f) => `cond:${f.nodes[f.nodes.length - 1].id}`);
+  const onArrange = () => {
+    commit(arrange(flow));
+    requestAnimationFrame(() => { void rf.fitView({ duration: 200 }); });
+  };
   const fullNodes = flow.nodes.length >= MAX_CONDITION_NODES;
 
   return (
     <div className={styles.flowBody}>
       <div className={styles.flowToolbar}>
-        <button disabled={flow.lines.length >= MAX_DIALOGUE_LINES} onClick={() => add(addLine(flow, centre()), (f) => `line:${f.lines[f.lines.length - 1].id}`)}>Add line</button>
+        <button disabled={flow.lines.length >= MAX_DIALOGUE_LINES} onClick={() => add(addLine(flow, centre()), (f) => `line:${f.lines[f.lines.length - 1].id}`)} title="A line a talk can open with. Drag from a choice for the lines that follow">Add opening line</button>
         <button disabled={fullNodes} onClick={() => addCond("compare")} title="A quest token test">Add comparator</button>
         <button disabled={fullNodes} onClick={() => addCond("and")} title="Holds when every input holds">AND</button>
         <button disabled={fullNodes} onClick={() => addCond("or")} title="Holds when any input holds">OR</button>
         <button disabled={fullNodes} onClick={() => addCond("not")} title="Holds when no input holds (NOR with several)">NOT</button>
+        <button disabled={flow.lines.length === 0} onClick={onArrange} title="Lay the conversation out from left to right">Arrange</button>
         <button onClick={() => rf.fitView({ duration: 200 })}>Fit view</button>
-        <span className={base.muted}>{flow.lines.length} lines, {flow.nodes.length} conditions · Delete removes the selected node or wire · Ctrl+Z undoes</span>
+        {notice !== null
+          ? <span role="status" className={styles.flowNotice}>{notice}</span>
+          : <span className={base.muted}>{flow.lines.length} lines, {flow.nodes.length} conditions · Delete removes the selected node or wire · Ctrl+Z undoes</span>}
       </div>
       <div className={styles.flowMain}>
         <div className={styles.flowCanvas} ref={canvasRef}>
@@ -132,10 +169,12 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
             onEdgesChange={onEdgesChange}
             onNodeDragStop={(_e, _node, dragged) => commit(moveItems(flow, dragged.map((n) => ({ id: n.id, x: n.position.x, y: n.position.y }))))}
             isValidConnection={(c) => wire(c) !== null}
+            onConnectStart={() => setNotice(null)}
             onConnect={(c) => commit(wire(c))}
+            onConnectEnd={onConnectEnd}
             onDelete={onDelete}
             onNodeClick={(_e, n) => setSelected(n.id)}
-            onPaneClick={() => setSelected(null)}
+            onPaneClick={() => { setSelected(null); setNotice(null); }}
             deleteKeyCode={["Delete", "Backspace"]}
             edgesReconnectable={false}
             colorMode="dark"

@@ -69,6 +69,18 @@ asleep" (or "(saved)"); mist: nothing. Pending work and the gates then settle as
 links). Pure: the session supplies `gasAt` from its gas world and calls it once a turn after its gas step (section 7.1).
 It also becomes the gas reading monsters avoid for spawns and releases outside `step`.
 
+**Quest token triggers.** `sim.checkTokens(turn, getToken, fired, player?, surroundings?)` sets off every `tokenTrigger`
+(section 6.3) whose token or condition reads differently from `TrapState.tokenSeen`: the token's value as JSON (`""` for
+a missing one), or `"1"` / `"0"` for a condition met or not. `tokenSeen` is updated even when the trigger can't fire.
+`getToken` is `(key) => value | undefined`. `fired` (a `Set<string>` the call adds to) bounds a chain: start with an
+empty one, settle the returned events (apply their `token` changes), and call again with the same set until it returns
+`[]` or adds nothing to the set; a trigger that would repeat an event only emits a `message` ("token loop, stopped").
+Pending work and the gates settle as after `fire`. Before the level's first step it first starts the timers (they count
+from that step, the next turn) and the gates. `surroundings` is `{ walkable, destroyerAt }`, as in `step`, for what it
+sets off then; when nothing differs it returns `[]` and changes nothing. The simulator option `startToken: (key) =>
+value | undefined` gives the starting tokens, which a trigger without a condition compares with on a level never visited
+(default: none set). `TrapState.held` is also true for a trigger whose `on` went off, until its `off`.
+
 **Detection.** `sim.look({ turn, player, facing })` is the automatic spotting roll for hidden traps. Call it after every
 cell entry (a move, or arriving on the level) and after every turn in place, never after a wait, an interact or a
 rebuild. Illusory walls are never hidden traps (`isHiddenTrap` is false for them even with a hand-edited `hidden`): only
