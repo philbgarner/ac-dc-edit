@@ -801,6 +801,19 @@ describe("empty bottles (project version 14)", () => {
   });
 });
 
+describe("item gear", () => {
+  it("survives save and load; an item without it gets no gear key", () => {
+    const p = createProject();
+    p.items = [
+      { id: "a", name: "a", sprite: "", kind: "treasure", valueTier: 1, slots: 1, gear: { slot: "worn", resist: "fire", acBonus: 2 } },
+      { id: "b", name: "b", sprite: "", kind: "treasure", valueTier: 1, slots: 1 },
+    ];
+    const out = deserializeProject(JSON.parse(JSON.stringify(serializeProject(p)))).items;
+    expect(out[0]!.gear).toEqual({ slot: "worn", resist: "fire", acBonus: 2 });
+    expect(out[1]).not.toHaveProperty("gear");
+  });
+});
+
 describe("throwable potions (project version 14)", () => {
   const atlas = new Map(atlasCatalogue(ITEM_FRAME_NAMES).map((d) => [d.id, d]));
   const loadAs = (version: number, items: ItemDef[]) => {

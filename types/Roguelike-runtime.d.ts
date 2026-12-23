@@ -34,6 +34,39 @@ export interface SpriteEffect {
   params: Record<string, number | string | boolean>
 }
 
+export type DamageType =
+  | 'slashing' | 'piercing' | 'bludgeoning' | 'fire' | 'cold' | 'acid' | 'lightning' | 'poison' | 'magic' | 'drowning'
+
+/**
+ * What an item does for the party as gear. "weapon" (wielded) and "worn" work while equipped, one of each at a
+ * time; "carried" works from the pack. Ignored on consumables.
+ */
+export interface ItemGear {
+  slot: 'weapon' | 'worn' | 'carried'
+  /** Weapons only: the type of the party's melee damage while wielded. Absent = the party's own. */
+  damageType?: DamageType
+  /** Damage of this type to the party is halved. */
+  resist?: DamageType
+  /** Added to the party's to-hit roll (-9..9, never 0). */
+  attackBonus?: number
+  /** Added to the party's melee damage (-9..9, never 0). */
+  damageBonus?: number
+  /** How much better the party's AC is (-9..9, never 0); positive lowers the descending AC. */
+  acBonus?: number
+}
+
+/** What all the gear in use adds up to (Game.getGear). */
+export interface GearTotals {
+  /** The type of the party's melee damage now. */
+  damageType: DamageType
+  /** The damage types halved for the party, each once. */
+  resists: DamageType[]
+  attackBonus: number
+  damageBonus: number
+  /** Positive = better (taken off the descending AC). */
+  acBonus: number
+}
+
 /** A catalogue item (Project.items). Loot containers reference these by id and roll each into an ItemFound. */
 export interface ItemDef {
   id: string
@@ -52,6 +85,8 @@ export interface ItemDef {
   use?: ItemUse
   /** What throwing it at the faced monster does; absent = it can't be thrown. */
   thrown?: ItemThrown
+  /** What it does as gear; absent = nothing. */
+  gear?: ItemGear
   /** Rolls a quality when an instance spawns; deeper levels roll better ones. */
   variableQuality?: boolean
   /** Absent = automatic "a"/"an"; "" = no article; anything else is used as written. */
@@ -110,6 +145,8 @@ export interface InventoryEntry extends ItemFound {
   side: Side
   /** Math.floor(slot / 2): the row within its side, top first. */
   row: number
+  /** True while it is wielded or worn; absent otherwise. */
+  equipped?: true
 }
 
 /** The runtime's `inventory` load option. */
@@ -129,9 +166,12 @@ export interface MagicFound {
   z: number
 }
 
-/** What a Detect magic item revealed; absent on other items. */
+/**
+ * useItem()'s result. `found`: what a Detect magic item revealed; absent on other items. `equipped`: weapons
+ * and worn items only, true = now in use, false = taken off.
+ */
 export type UseResult =
-  | { ok: true; text: string; found?: MagicFound[] }
+  | { ok: true; text: string; found?: MagicFound[]; equipped?: boolean }
   | { ok: false; reason: 'missing' | 'notUsable' | 'unhurt' | 'busy' }
 
 export type ThrowResult =
@@ -141,7 +181,7 @@ export type ThrowResult =
 /** dropItem()'s result. "key": keys can't be dropped. "busy": paused, busy, dead or loading. */
 export type DropResult = 'ok' | 'missing' | 'key' | 'busy'
 
-export type InventoryReason = 'pickup' | 'use' | 'drop' | 'throw' | 'restart' | 'checkpoint'
+export type InventoryReason = 'pickup' | 'use' | 'drop' | 'throw' | 'restart' | 'checkpoint' | 'equip'
 
 /** A player action for `Game.act`. */
 export type Action =
@@ -207,7 +247,10 @@ export interface Game {
   freeSlots(): number
   /** Would the pack take this item (a floor item's uid on the current level, or an ItemFound)? */
   canFit(item: string | ItemFound): boolean
-  /** Use a pack item (consumable with Heal or Detect magic); passes a turn. */
+  /**
+   * Use a pack item (consumable with Heal or Detect magic), or wield, put on or take off gear (a weapon or worn
+   * item); passes a turn.
+   */
   useItem(uid: string): Promise<UseResult>
   /** Throw a pack potion (an item with Thrown set) at the monster in the faced cell; passes a turn. */
   throwItem(uid: string): Promise<ThrowResult>
@@ -220,6 +263,10 @@ export interface Game {
   setStat(stat: string, value: number): void
   /** The party's stats (a copy): { hp, maxHp, ...stats }. */
   getStats(): Record<string, number>
+  /** The type of the party's melee damage now: the wielded weapon's, else the party's own. */
+  getDamageType(): DamageType
+  /** What the party's gear does now (a copy). getStats() stays without it. */
+  getGear(): GearTotals
 }
 
 export interface GameEvents {
@@ -228,6 +275,20 @@ export interface GameEvents {
   levelchange: { name: string }
   log: { kind: string; text: string }
   blocked: BlockedEvent
+  damage: {
+    levelId: string
+    turn: number
+    amount: number
+    damageType: DamageType
+    lethal: boolean
+    lost: number
+    hp: number
+    maxHp: number
+    sourceId?: string
+    text: string
+    /** How much the party's gear resistance took off `amount` (already applied); absent when nothing. */
+    resisted?: number
+  }
   itemclick: { levelId: string; turn: number; uid: string; item: ItemFound; x: number; z: number; sourceId?: string; reachable: boolean }
   floor: { levelId: string; turn: number; added: FloorItem[]; removed: string[] }
   inventory: {

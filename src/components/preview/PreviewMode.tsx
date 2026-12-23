@@ -11,6 +11,7 @@ import { startingTokens } from "../../runtime/tokens";
 import { partyDefOf } from "../../runtime/party";
 import { effectiveMode, levelDepth } from "../../model/ops";
 import { effectiveFluids } from "../../model/fluids";
+import { equipSlotOf } from "../../model/gear";
 import { SIGN_CHANNEL, startingPartyStats } from "../../traps/registry";
 import { playSfx } from "../../audio/sfx";
 import DebugPane from "./DebugPane";
@@ -338,7 +339,8 @@ export default function PreviewMode({ store, atlas }: { store: EditorStore; atla
   const clickPack = (e: InventoryEntry) => {
     const def = e.defId ? store.project.items.find((d) => d.id === e.defId) : undefined;
     const drinkable = !!def?.use && (def.use.heal !== undefined || def.use.detectMagic === true);
-    if (def?.thrown && !drinkable) {
+    // Gear is equipped, even one that can also be thrown (it goes first in useItem, as in the host's click).
+    if (def?.thrown && !drinkable && !equipSlotOf(e.kind, def.gear)) {
       void sessionRef.current?.throwItem(e.uid).then((r) => { if (!r.ok) infoLine(`${e.name}: ${THROW_REFUSALS[r.reason]}`); });
       return;
     }
@@ -453,10 +455,10 @@ export default function PreviewMode({ store, atlas }: { store: EditorStore; atla
                       const e = pack.find((k) => k.side === side && k.row === row);
                       return e ? (
                         <div
-                          key={row} className={styles.hudPackItem} title={`${e.name} (slot ${e.slot}): click to use, right-click to drop`}
+                          key={row} className={styles.hudPackItem} title={`${e.name} (slot ${e.slot}): click to use or equip, right-click to drop`}
                           onClick={() => clickPack(e)}
                           onContextMenu={(ev) => { ev.preventDefault(); rightClickPack(e); }}
-                        >{e.kind === "coins" ? `${e.amount ?? e.value} gp` : e.name}</div>
+                        >{e.equipped ? "(E) " : ""}{e.kind === "coins" ? `${e.amount ?? e.value} gp` : e.name}</div>
                       ) : <div key={row} className={styles.hudPackEmpty}>·</div>;
                     })}
                   </div>
@@ -524,7 +526,7 @@ export default function PreviewMode({ store, atlas }: { store: EditorStore; atla
       </div>
       <div className={styles.previewHelp}>
         {pause.paused ? "⏸ Paused (keys step) · " : combat ? "⚔ Combat (turn-based) · " : ""}
-        {mode === "auto" ? `Auto (${store.project.gameplay.tickMs} ms ticks exploring) · ` : mode === "realtime" ? `Realtime (${store.project.gameplay.tickMs} ms ticks) · ` : "Turn-based · "}W/S move · A/D strafe · Q/E turn · F/Space interact · walk into or click a monster beside you to attack it · click a door or object within {store.project.gameplay.clickRange ?? 3} cells to use it · hover a sign to see its text, click to read it · click an item to pick it up (no turn) · click a reachable trap to disarm it · with "Click damages furniture" on, clicks hit destructible furniture · pack: click to use, right-click to drop · . wait · R restart · L checkpoint · H {showHidden ? "hide" : "show"} hidden traps · P pause · N step · ` debugger · {PREVIEW_W}×{PREVIEW_H} ×{scale}
+        {mode === "auto" ? `Auto (${store.project.gameplay.tickMs} ms ticks exploring) · ` : mode === "realtime" ? `Realtime (${store.project.gameplay.tickMs} ms ticks) · ` : "Turn-based · "}W/S move · A/D strafe · Q/E turn · F/Space interact · walk into or click a monster beside you to attack it · click a door or object within {store.project.gameplay.clickRange ?? 3} cells to use it · hover a sign to see its text, click to read it · click an item to pick it up (no turn) · click a reachable trap to disarm it · with "Click damages furniture" on, clicks hit destructible furniture · pack: click to use or equip, right-click to drop · . wait · R restart · L checkpoint · H {showHidden ? "hide" : "show"} hidden traps · P pause · N step · ` debugger · {PREVIEW_W}×{PREVIEW_H} ×{scale}
       </div>
     </div>
   );

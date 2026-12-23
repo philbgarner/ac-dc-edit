@@ -239,6 +239,52 @@ describe("diffInventory", () => {
   });
 });
 
+describe("equipped entries", () => {
+  it("setEquipped turns it on and off; null for an unknown uid", () => {
+    const inv = createInventory();
+    inv.add(thing("a"));
+    expect(inv.setEquipped("a", true)).toMatchObject({ uid: "a", equipped: true });
+    expect(inv.setEquipped("a", false)).not.toHaveProperty("equipped");
+    expect(inv.setEquipped("nope", true)).toBeNull();
+  });
+
+  it("remove, replace and clear forget it, and add ignores stray pack fields", () => {
+    const inv = createInventory();
+    const again = () => inv.add({ ...thing("a"), equipped: true, slot: 9 } as never).added[0]!;
+    expect(again()).toMatchObject({ slot: 0 });
+    expect(again()).not.toHaveProperty("equipped");
+    inv.clear();
+    again();
+    inv.setEquipped("a", true);
+    inv.remove("a");
+    expect(again()).not.toHaveProperty("equipped");
+    inv.setEquipped("a", true);
+    expect(inv.replace("a", thing("a"))).not.toHaveProperty("equipped");
+    inv.setEquipped("a", true);
+    inv.clear();
+    expect(again()).not.toHaveProperty("equipped");
+  });
+
+  it("snapshot and restore keep it, a bad value changes nothing, and the diff reports it", () => {
+    const inv = createInventory();
+    inv.add(thing("a"));
+    const before = inv.entries();
+    inv.setEquipped("a", true);
+    expect(diffInventory(before, inv.entries()).changed.map((e) => e.uid)).toEqual(["a"]);
+    const snap = JSON.parse(JSON.stringify(inv.snapshot()));
+    const other = createInventory();
+    other.restore(snap);
+    expect(other.get("a")!.equipped).toBe(true);
+    const bad = structuredClone(snap);
+    bad.entries[0].equipped = "yes";
+    expect(() => other.restore(bad)).toThrow(/equipped must be true or absent/);
+    expect(other.get("a")!.equipped).toBe(true);
+    delete snap.entries[0].equipped;
+    other.restore(snap);
+    expect(other.get("a")).not.toHaveProperty("equipped");
+  });
+});
+
 describe("pack look in snapshot / restore", () => {
   const rope = { uid: "u1", defId: "rope", name: "a rope", sprite: "", kind: "junk", valueTier: 0, value: 1, slots: 1 } as ItemFound;
   it("round trips an item's look, cleans a hand-edited one, and old entries restore with none", () => {

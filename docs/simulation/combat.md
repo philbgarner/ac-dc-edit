@@ -3,7 +3,8 @@
 ## 7.5b Attacks, dormant monsters and engagement
 
 - **Monster attacks.** A hostile monster next to the party (orthogonally) attacks it: d20 ≥ THAC0 − the party's `ac`,
-  where THAC0 = max(10, 20 − hit dice), so a 1 HD monster needs 19 − ac. A natural 20 always hits and a natural 1 always
+  where THAC0 = max(10, 20 − hit dice), so a 1 HD monster needs 19 − ac. That `ac` is the party's less its gear's
+  `acBonus` (section 7.4). A natural 20 always hits and a natural 1 always
   misses. A hit emits `damage` (no character: the party is one HP pool) and `combat`, rolling the monster's `damage`
   dice (at least 1; default `1d4`) of its `damageType` (default `slashing`), with the text "The goblin hits you for 3
   (14 vs 10)". A miss emits `combat` ("The goblin attacks you — misses (…)"). A party at 0 HP (`Combatant.down`) isn't
@@ -24,7 +25,8 @@
   on that cell (nothing for an empty cell, a dormant or dead monster, or a downed party), resolved before the monsters
   act, so a monster it kills never hits back. The roll is d20 + `attackBonus` ≥ 19 − the monster's `armourClass`
   (natural 20 always hits, natural 1 always misses); a hit deals the party's `damage` dice, at least 1, of the party's
-  damage type (`Combatant.damageType`, default `slashing`). A thrown poison's impact and ticks (section 7.4) are
+  damage type (`Combatant.damageType`, default `slashing`). The party's gear (section 7.4) adds its `attackBonus` and
+  `damageBonus` here, and a wielded weapon sets the type. A thrown poison's impact and ticks (section 7.4) are
   `poison`. The d20 is rolled first, then the damage on a hit only. Any attack makes the monster hostile, breaks a
   charm, alerts it and (unless it is static) engages it. A hit emits `monster` ("You hit the goblin for 9 (20 vs 12)
   (41/50 HP)", or "… — it dies!") with a `hit` particle burst; a miss emits `combat` with `hit: false` ("You miss the

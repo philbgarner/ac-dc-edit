@@ -175,6 +175,9 @@ HP, and leaves the empty bottle in the pack slot); other effects can be the page
 inventory.onEquip("gauntlets", () => game.setStat("attackBonus", game.getStats().attackBonus + 2));
 ```
 
+An item with **Gear** set in the catalogue does this without host code: `useItem` equips it and the runtime adds its
+bonuses.
+
 **Throwing potions.** Items with Thrown set (the atlas `bottle of poison` and `philter of love`) are thrown, not drunk:
 route a click on one in your inventory UI to `throwItem`, and show the refusal. The throw goes at whatever monster the
 party faces; listen for `potionthrown` for a splash effect or sound (the runtime already draws the particles, tosses the

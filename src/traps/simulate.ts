@@ -29,6 +29,7 @@ import { illusionBlocks, illusionLook, type IllusionLook } from "./illusion";
 import { magicTargets, seeThroughText } from "./detectMagic";
 import { ANY_FLUID } from "../model/fluids";
 import { DEFAULT_MELEE_DAMAGE_TYPE, damageTypeOf, type DamageType, type Hit } from "../model/damage";
+import { resistHit } from "../model/gear";
 import { decode, encode } from "../runtime/snapshotCodec";
 import { countedEvent, isTriggerEvent, legacyEvents, linkListens, linkListensTo, objectEvents, pairOf } from "./linkEvents";
 import { hasTokenCondition, initialTokenSeen, isTokenTrigger, readTokenTrigger } from "./tokenTrigger";
@@ -131,6 +132,8 @@ export interface SimEvent {
   amount?: number;
   /** Set on every "damage", "monster" and "furniture" event. */
   damageType?: DamageType;
+  /** On a "damage" event: how much the party's resistance took off `amount`; absent when nothing. */
+  resisted?: number;
   /** Set when a failed save means instant death (OSE "save or die"). */
   lethal?: boolean;
   /**
@@ -1090,6 +1093,11 @@ export interface SimulatorOptions {
    * Default: none set.
    */
   startToken?: (key: string) => TokenValue | undefined;
+  /**
+   * The damage types halved for the party now (its gear), asked at every hit on it. Default: none. Must
+   * not throw or use rng.
+   */
+  partyResists?: () => readonly DamageType[];
 }
 
 /** A decoration's starting (and max) HP: its `hp` prop rounded and clamped to 1..999, default 1. */
@@ -1509,9 +1517,10 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
   }
 
   /** Every hit on the party the simulator deals. The session takes the HP off (its "damage" handling). */
-  function dealToParty(hit: Hit, describe: (amount: number) => Omit<SimEvent, "turn" | "kind" | "amount" | "damageType">): void {
-    const amount = hit.amount; // resistance would go here
-    emit({ kind: "damage", ...describe(amount), amount, damageType: hit.type });
+  function dealToParty(hit: Hit, describe: (amount: number) => Omit<SimEvent, "turn" | "kind" | "amount" | "damageType" | "resisted">): void {
+    const { amount, resisted } = resistHit(hit, opts.partyResists?.() ?? []);
+    const info = describe(amount);
+    emit({ kind: "damage", ...info, ...(resisted ? { text: `${info.text} (resisted)`, resisted } : {}), amount, damageType: hit.type });
   }
 
   /** Every HP loss a monster takes in play (not patchMonster). `lethal` = a failed save-or-die. Sets hp and dead; the caller handles the death. */

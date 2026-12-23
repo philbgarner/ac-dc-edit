@@ -30,6 +30,9 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   "thrown potions"), `throwItem` refusals, event order, a throw in a fight, the encounter ending, swapping, the dropped
   bottle and checkpoints (`src/runtime/throw.session.test.ts`), the hover fields (`src/runtime/hover.test.ts`) and the
   `poison`/`charm` particle presets (`src/runtime/trapFx.test.ts`);
+- gear: normalising and the totals, slots and resistance maths (`src/model/gear.test.ts`), keeping it through save and
+  level files, the pack's `equipped` state (`src/runtime/inventory.test.ts`), the simulator's resisted hits and, in a
+  session, equipping, combat, fluid resistance, dropping and checkpoints (`src/runtime/gear.session.test.ts`);
 - quest tokens: the store, op maths, value and requirement parsing and starting tokens (`src/runtime/tokens.test.ts`),
   door `keyTokens` (`keys.test.ts`) and the setter's simulator events.
 - the palette check: tolerance clamping, option resolution and validation (`true` = `"level"`, `checkPaletteFor`), the

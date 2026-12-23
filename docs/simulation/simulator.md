@@ -79,7 +79,9 @@ Pending work and the gates settle as after `fire`. Before the level's first step
 from that step, the next turn) and the gates. `surroundings` is `{ walkable, destroyerAt }`, as in `step`, for what it
 sets off then; when nothing differs it returns `[]` and changes nothing. The simulator option `startToken: (key) =>
 value | undefined` gives the starting tokens, which a trigger without a condition compares with on a level never visited
-(default: none set). `TrapState.held` is also true for a trigger whose `on` went off, until its `off`.
+(default: none set). The option `partyResists: () =>
+DamageType[]` names the damage types halved for the party (its gear, section 7.4), asked at every hit on it (default:
+none). `TrapState.held` is also true for a trigger whose `on` went off, until its `off`.
 
 **Detection.** `sim.look({ turn, player, facing })` is the automatic spotting roll for hidden traps. Call it after every
 cell entry (a move, or arriving on the level) and after every turn in place, never after a wait, an interact or a

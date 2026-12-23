@@ -7,6 +7,7 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 import type { EditorStore } from "../../model/store";
 import type { Facing } from "../../model/types";
 import { FLUID_LEVELS_PER_STEP } from "../../model/fluids";
+import { equipSlotOf, gearText } from "../../model/gear";
 import { COMBAT_STAT_DEFAULTS, PLAY_MODES, type PlayMode, type Session, type SessionSnapshot } from "../../runtime/session";
 import { Checkbox } from "../controls/Checkbox";
 import { Row } from "../controls/Panel";
@@ -184,6 +185,9 @@ export default function DebugPane(props: DebugPaneProps) {
                   <Row label="Fluid" title="The fluid on the party's cell (7 levels per floor step; level 7 drowns)">
                     <span className={base.muted}>{fluidLine(session, snap.x, snap.z)}</span>
                   </Row>
+                  <Row label="Gear" title="The party's gear, on top of the stats below">
+                    <span className={base.muted}>{gearText(session.getGear())}</span>
+                  </Row>
                   {(Object.keys(COMBAT_STAT_DEFAULTS) as (keyof typeof COMBAT_STAT_DEFAULTS)[]).map((k) => (
                     <Row key={k} label={k} title={own(k) ? undefined : `Default ${COMBAT_STAT_DEFAULTS[k]}`}>
                       <IntInput value={own(k) ? stats[k]! : COMBAT_STAT_DEFAULTS[k]} onChange={(v) => tryDo(() => session.setStat(k, v))} />
@@ -218,13 +222,13 @@ export default function DebugPane(props: DebugPaneProps) {
             {snap.inventory.map((e) => (
               <div key={e.uid} className={base.row} title={e.uid}>
                 <span className={base.muted}>{e.slot} {e.side === "left" ? "L" : "R"}</span>
-                <span className={base.grow}>{e.kind === "coins" ? `${e.amount ?? e.value} gp` : e.name}</span>
+                <span className={base.grow}>{e.equipped ? "(E) " : ""}{e.kind === "coins" ? `${e.amount ?? e.value} gp` : e.name}</span>
                 <span className={base.muted}>{e.kind}</span>
                 <button
                   disabled={paused || busy}
-                  title="Use it (passes a turn; not while paused)"
+                  title="Use it, or equip and take off gear (passes a turn; not while paused)"
                   onClick={() => tryDo(() => session.useItem(e.uid).then((r) => { if (!r.ok) setErr(`${e.name}: ${r.reason}`); }))}
-                >Use</button>
+                >{e.equipped ? "Take off" : equipSlotOf(e.kind, store.project.items.find((d) => d.id === e.defId)?.gear) ? "Equip" : "Use"}</button>
                 <button
                   disabled={paused || busy || !(e.defId && store.project.items.find((d) => d.id === e.defId)?.thrown)}
                   title="Throw it at the faced monster (items with Thrown set; passes a turn; not while paused)"

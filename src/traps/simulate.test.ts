@@ -953,6 +953,29 @@ describe("engagement and initiative order", () => {
   });
 });
 
+describe("party resistance (gear)", () => {
+  const run = (props: Record<string, unknown>, kind = "flameWall", resists: boolean = true) => {
+    const t = trap("t", kind, 5, 5, props);
+    const sim = createSimulator(levelWith([t], []), makeRng(1), [], resists ? { partyResists: () => ["fire"] } : {});
+    return sim.fire("t", 1, { x: 5, z: 5 }).find((e) => e.kind === "damage")!;
+  };
+
+  it("halves a resisted type and says so; other types are untouched", () => {
+    const e = run({ damage: "8", saveVs: "none" });
+    expect(e).toMatchObject({ amount: 4, resisted: 4, damageType: "fire" });
+    expect(e.text).toMatch(/\(resisted\)$/);
+    const other = run({ damage: "8", damageType: "piercing", saveVs: "none" });
+    expect(other.amount).toBe(8);
+    expect(other).not.toHaveProperty("resisted");
+  });
+
+  it("halves a save-for-half again; a failed save-or-die is still lethal", () => {
+    expect(run({ damage: "8", saveVs: "death", saveTarget: 1, onSave: "half" }, "flameWall", false).amount).toBe(4);
+    expect(run({ damage: "8", saveVs: "death", saveTarget: 1, onSave: "half" }).amount).toBe(2);
+    expect(run({ lethal: true, saveVs: "death", saveTarget: 21 })).toMatchObject({ amount: 0, lethal: true });
+  });
+});
+
 describe("gas clouds", () => {
   const monster = (id: string, x: number, z: number, props: Record<string, unknown> = {}): PlacedObject =>
     ({ id, kind: "monster", x, z, props: { type: "goblin", hitDice: "20", armourClass: 7, damage: "1", sightRange: 10, leash: 0, behaviour: "chase", ...props } });

@@ -81,7 +81,8 @@ treasure sprite.
   logged after the use text ("You sense no magic nearby." when there are none) and `magicdetected` fires with
   `source: "item"`; it is used up even when nothing is found. If the item has `use.empty` and that id is in the
   catalogue, an item of that kind (an empty bottle) takes the potion's pack slot, with a new uid (`<potion uid>_empty`);
-  otherwise the slot is just freed. An item with both heals the party if it is hurt and detects. Nothing else is usable,
+  otherwise the slot is just freed. An item with both heals the party if it is hurt and detects. Apart from weapons and
+  worn items (see **Gear**), nothing else is usable,
   and a Heal item without Detect magic is refused ("unhurt") without a turn when the party is at full HP. Dropping puts
   the item in front of the player as `dropItems` does; a coin slot drops all its gp, or `amount` gp (it empties at 0).
   Keys can't be dropped (so a locked door can't soft-lock the game). In combat either one is the whole turn's action:
@@ -99,9 +100,18 @@ treasure sprite.
   Refusals pass no turn and log nothing: `"missing"`, `"notThrowable"` (not a consumable with `thrown`), `"noTarget"`
   (no monster faced), `"alreadyCharmed"` (a charm at a charmed monster) and `"busy"` (paused, mid-action, dead or
   loading). The throw passes a turn; in combat it is the whole turn, as for `useItem`.
+- **Gear.** A catalogue item with `gear` (section 3b; not a consumable) does something for the party. A **weapon** or
+  **worn** item works while equipped: `useItem(uid)` puts it in use (taking off the one in its slot) or takes it off,
+  logging "You wield / put away / put on / take off the \<baseName>.", firing `inventory` with reason `"equip"` and
+  passing a turn. One weapon and one worn item can be in use. A **carried** item works just by being in the pack, and
+  copies of one catalogue item count once (different ones add up; a type is resisted once however many resist it). A
+  wielded weapon sets the party's melee damage type (none = the party's own); the party keeps its damage dice. Bonuses
+  are added when a blow is rolled, so the party's stats stay the base values. Dropping equipped gear takes it off, a
+  floor item is never equipped, and `restart()` empties the pack. Gear lasts across levels and is saved in checkpoints.
 - **Keys.** Locked doors' `keyItemIds` are matched against the pack (unless the host passes `hasItem`). Using a key on a
   door doesn't consume it.
 - **Lifetime.** The pack persists across levels and empties on `restart()`.
 
 The editor preview shows the pack as two columns of text (left = even slots, right = odd) over the view: click a line to
-use it, right-click to drop it. The debugger has an **Inventory** section with Use and Drop buttons.
+use it, right-click to drop it. The debugger has an **Inventory** section with Use and Drop buttons. Equipped entries
+are marked `(E)` in both.

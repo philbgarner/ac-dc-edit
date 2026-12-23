@@ -17,6 +17,7 @@ function drawSlots(items) {
   for (const e of items) {
     const cell = slotCell(e.side, e.row);                 // your slot positions
     atlas.drawSprite(ctx, e.sprite, cell.x, cell.y);      // coin slots' sprite follows their amount
+    cell.classList.toggle("equipped", !!e.equipped);       // wielded or worn gear; a click takes it off
     cell.onclick = () => game.useItem(e.uid).then((r) => { if (!r.ok) say(r.reason); });
     cell.oncontextmenu = (ev) => { ev.preventDefault(); game.dropItem(e.uid).then((r) => { if (r !== "ok") say(r); }); };
   }

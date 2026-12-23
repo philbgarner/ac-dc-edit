@@ -4,7 +4,7 @@
 
 ### `damage`
 
-*Payload:* `amount, damageType, lethal, lost, hp, maxHp, sourceId?, text`
+*Payload:* `amount, damageType, lethal, lost, hp, maxHp, sourceId?, text, resisted?`
 
 A trap, a monster's blow or anything else hurt the party: `amount` came off its one HP pool (all of it if `lethal`, a
 failed save-or-die). `lost` is the HP actually lost (less than `amount` when the party had less left), `hp` / `maxHp`
@@ -12,7 +12,8 @@ the pool after the hit. A monster's blow sets `sourceId` to the monster. `damage
 `DAMAGE_TYPES` (a trap's Damage type, a monster's melee type). Fluid damage (section 7.1 step 6) has `damageType`
 `"drowning"` (after a `drowning` event) or the fluid type's damage type for contact damage (`"acid"` for acid), and
 `sourceId` the Water source's id or `"fluid"`. Fires after that hit's `stat`/`hp` events and before `death`. (The old
-`hits`, `character` and `flinch` fields are gone.)
+`hits`, `character` and `flinch` fields are gone.) `amount` is after the party's gear resistance (section 7.3);
+`resisted` is how much it took off, absent when nothing.
 
 ### `hp`
 

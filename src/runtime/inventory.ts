@@ -25,6 +25,14 @@ export interface InventoryEntry extends ItemFound {
   side: Side;
   /** Math.floor(slot / 2): the row within its side, top first. */
   row: number;
+  /** True while it is wielded or worn; absent otherwise. */
+  equipped?: true;
+}
+
+/** A pack entry as a plain item: without the fields that say where it sits in the pack. */
+export function bareItem(entry: ItemFound & Partial<InventoryEntry>): ItemFound {
+  const { slot: _slot, side: _side, row: _row, equipped: _equipped, ...item } = entry;
+  return item;
 }
 
 /** The `inventory` load option. */
@@ -35,9 +43,12 @@ export interface InventoryOptions {
   coinSlotMax?: number;
 }
 
-/** useItem()'s result. `found`: what a Detect magic item revealed (only on those items; see detectMagic()). */
+/**
+ * useItem()'s result. `found`: what a Detect magic item revealed (only on those items; see detectMagic()).
+ * `equipped`: set for weapons and worn items only: true = now in use, false = taken off.
+ */
 export type UseResult =
-  | { ok: true; text: string; found?: MagicFound[] }
+  | { ok: true; text: string; found?: MagicFound[]; equipped?: boolean }
   | { ok: false; reason: "missing" | "notUsable" | "unhurt" | "busy" };
 
 /**
@@ -97,6 +108,11 @@ export interface Inventory {
   takeCoins(uid: string, amount?: number): { pile: ItemFound; entry: InventoryEntry | null } | null;
   /** Does any entry have this catalogue id? (Locked doors' keys.) */
   holds(defId: string): boolean;
+  /**
+   * Mark the entry `uid` as wielded or worn, or not; returns the new entry, null (and no change) for an
+   * unknown uid. It knows nothing of gear slots: the session keeps one item in each.
+   */
+  setEquipped(uid: string, on: boolean): InventoryEntry | null;
   /** Empty the pack and restart the coin uid counter. */
   clear(): void;
   /** The pack's contents (entries with their slots) and coin uid counter, as plain JSON data (a checkpoint). */
@@ -141,6 +157,7 @@ export function validatePackSnapshot(v: unknown, size: number): asserts v is Pac
     for (const k of ["name", "sprite", "kind"] as const) if (typeof it[k] !== "string") throw new Error(`Roguelike: ${what} ${k} must be text`);
     for (const k of ["valueTier", "value", "slots"] as const) if (typeof it[k] !== "number" || !Number.isFinite(it[k])) throw new Error(`Roguelike: ${what} ${k} must be a finite number`);
     if (it.amount !== undefined && (typeof it.amount !== "number" || !Number.isFinite(it.amount))) throw new Error(`Roguelike: ${what} amount must be a finite number`);
+    if (it.equipped !== undefined && it.equipped !== true) throw new Error(`Roguelike: ${what} equipped must be true or absent`);
     for (const k of OPTIONAL_TEXT) if (it[k] !== undefined && typeof it[k] !== "string") throw new Error(`Roguelike: ${what} ${k} must be text`);
   }
 }
@@ -177,9 +194,12 @@ export function createInventory(opts?: InventoryOptions): Inventory {
   const { slotsPerSide, coinSlotMax } = inventoryOptions(opts);
   const size = slotsPerSide * 2;
   const slots = new Map<number, ItemFound>();
+  const equipped = new Set<string>();
   let coinSeq = 0;
 
-  const entryOf = (slot: number, item: ItemFound): InventoryEntry => ({ ...item, slot, side: sideOf(slot), row: rowOf(slot) });
+  const entryOf = (slot: number, item: ItemFound): InventoryEntry => ({
+    ...item, slot, side: sideOf(slot), row: rowOf(slot), ...(equipped.has(item.uid) ? { equipped: true as const } : {}),
+  });
   const free = (): number[] => {
     const out: number[] = [];
     for (let s = 0; s < size; s++) if (!slots.has(s)) out.push(s);
@@ -238,7 +258,7 @@ export function createInventory(opts?: InventoryOptions): Inventory {
       if (isCoins(item)) return addCoins(gpOf(item));
       const s = lowestFree();
       if (s === undefined) return { added: [], changed: [], leftover: 0 };
-      const it = { ...item };
+      const it = bareItem(item);
       slots.set(s, it);
       return { added: [entryOf(s, it)], changed: [], leftover: 0 };
     },
@@ -247,16 +267,18 @@ export function createInventory(opts?: InventoryOptions): Inventory {
       if (s === undefined) return null;
       const e = entryOf(s, slots.get(s)!);
       slots.delete(s);
+      equipped.delete(uid);
       return e;
     },
     replace(uid, item) {
       const s = findSlot(uid);
       if (s === undefined) return null;
+      equipped.delete(uid);
       if (isCoins(item) || slotsNeeded(item) > 1) {
         slots.delete(s);
         return this.add(item).added[0] ?? null;
       }
-      const it = { ...item };
+      const it = bareItem(item);
       slots.set(s, it);
       return entryOf(s, it);
     },
@@ -276,7 +298,15 @@ export function createInventory(opts?: InventoryOptions): Inventory {
       return { pile, entry: entryOf(s, next) };
     },
     holds: (defId) => [...slots.values()].some((it) => it.defId === defId),
+    setEquipped(uid, on) {
+      const s = findSlot(uid);
+      if (s === undefined) return null;
+      if (on) equipped.add(uid);
+      else equipped.delete(uid);
+      return entryOf(s, slots.get(s)!);
+    },
     clear() {
+      equipped.clear();
       slots.clear();
       coinSeq = 0;
     },
@@ -287,9 +317,10 @@ export function createInventory(opts?: InventoryOptions): Inventory {
     restore(snap) {
       validatePackSnapshot(snap, size);
       slots.clear();
+      equipped.clear();
       for (const e of snap.entries) {
-        const { slot, side: _side, row: _row, ...item } = e;
-        slots.set(slot, withCleanLook({ ...item }));
+        slots.set(e.slot, withCleanLook(bareItem(e)));
+        if (e.equipped) equipped.add(e.uid);
       }
       coinSeq = snap.coinSeq;
     },
@@ -351,7 +382,7 @@ export function diffInventory(before: readonly InventoryEntry[], after: readonly
   const was = new Map(before.map((e) => [e.uid, e]));
   const now = new Set(after.map((e) => e.uid));
   const same = (a: InventoryEntry, b: InventoryEntry) =>
-    a.slot === b.slot && a.amount === b.amount && a.value === b.value && a.name === b.name && a.sprite === b.sprite && a.valueTier === b.valueTier && a.quality === b.quality;
+    a.slot === b.slot && a.amount === b.amount && a.value === b.value && a.name === b.name && a.sprite === b.sprite && a.valueTier === b.valueTier && a.quality === b.quality && a.equipped === b.equipped;
   return {
     added: after.filter((e) => !was.has(e.uid)),
     removed: before.filter((e) => !now.has(e.uid)),

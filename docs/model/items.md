@@ -14,6 +14,7 @@ interface ItemDef {                        // Project.items (project v3; older f
   notes?: string;
   use?: ItemUse;                           // what using it does (consumables); absent = can't be used
   thrown?: ItemThrown;                     // what throwing it at the faced monster does (consumables); absent = can't be thrown
+  gear?: ItemGear;                         // what it does as gear (section 7.4); absent = nothing; ignored on consumables
   variableQuality?: boolean;               // rolls a quality when an instance spawns (section 7.4); absent = never
   article?: string;                        // absent = automatic "a"/"an"; "" = none; else used as written ("some")
 }
@@ -29,6 +30,15 @@ interface ItemThrown {                     // throwItem(uid) at the faced monste
   effect: "poison" | "charm";              // poison: 1d4, then poisoned 3 of its turns; charm: follows the party for good, never attacks
   text?: string;                           // the log line when thrown (trimmed, max 200 chars); blank = "You throw the <name>."
 }                                          // the item's use.empty is what lands on the floor afterwards
+
+interface ItemGear {                       // weapons and worn items work while equipped; carried ones from the pack
+  slot: "weapon" | "worn" | "carried";     // one weapon and one worn item can be in use at a time
+  damageType?: DamageType;                 // weapons only: the party's melee type while wielded; absent = its own
+  resist?: DamageType;                     // damage of this type to the party is halved
+  attackBonus?: number;                    // added to the party's to-hit roll (-9..9, never 0)
+  damageBonus?: number;                    // added to the party's melee damage (-9..9, never 0)
+  acBonus?: number;                        // positive = better: lowers the party's descending AC (-9..9, never 0)
+}
 ```
 
 **Value tiers** (gp used when `value` is absent; the roll jitters it by ±25% with the simulator's rng; tier 0 rolls 0 or
@@ -39,7 +49,8 @@ only when non-empty (an unknown id is kept, and drinking it just removes the pot
 dropped (a `use` holding only `empty` is kept); `thrown` kept only when it's an object whose `effect` is `"poison"` or
 `"charm"` (anything else drops the whole `thrown`), with `thrown.text` trimmed to 200 chars and dropped when blank;
 `variableQuality` kept only when `true`; `article` kept only when it's a string, trimmed and capped at 20 chars, `""`
-kept).
+kept). `gear` is kept only when it is an object with a known `slot`: unknown damage types and zero or non-number bonuses
+are dropped, bonuses are rounded and clamped to -9..9, and `damageType` is kept on weapons only.
 
 **The atlas catalogue.** New projects start with one catalogue item per item-sheet frame (`atlasCatalogue` in
 `src/model/quality.ts`, built from `src/assets/items.json`; 164 items). The five coin frames (`gold coin`,
@@ -63,9 +74,12 @@ Under **Name** are **Article** (Automatic / None / Custom, with a text box for C
 box) rows, and an example line ("a ceramic vase · a masterful ☼ceramic vase☼", the second only for variable items).
 A **consumable** item also shows **Heal** (HP points shared out; 0 = no healing), **Becomes** (the empty bottle
 `use.empty`), **Detect magic** and **Use text** rows, which write `use`, then **Thrown** (None / Poison / Charm, writing
-`thrown`; None removes it) and, when it is set, **Throw text** (`thrown.text`). Under **Sprite** are **Tint** (swatch
-picker with None and custom), **Tint strength** (shown with a tint) and the **Effects** stack editor (the same as the
-Inspector's): the look is copied onto each item instance when it is made, so after editing it restart the level to see
-it in play. Tint and effects are not drawn on the list thumbnail, and do not follow level palette edits. The usage line
-counts loot containers' `itemIds` and placed Item objects. The sprite picker lists the item sheet's frames
-(`items/<gp> <name>`, see 9.1) but not their light-band copies.
+`thrown`; None removes it) and, when it is set, **Throw text** (`thrown.text`). An item that isn't consumable shows
+**Gear** (None / Weapon / Worn / Carried) and, when set, **Damage type** (weapons only; "(the party's own)" writes
+none), **Resists** (any damage type, drowning included), **To hit**, **Damage bonus** and **AC bonus** rows, which write
+`gear`; the list line then shows the slot. Under **Sprite** are **Tint** (swatch picker with None and custom), **Tint
+strength** (shown with a tint) and the **Effects** stack editor (the same as the Inspector's): the look is copied onto
+each item instance when it is made, so after editing it restart the level to see it in play. Tint and effects are not
+drawn on the list thumbnail, and do not follow level palette edits. The usage line counts loot containers' `itemIds` and
+placed Item objects. The sprite picker lists the item sheet's frames (`items/<gp> <name>`, see 9.1) but not their
+light-band copies.

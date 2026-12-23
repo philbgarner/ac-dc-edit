@@ -61,7 +61,8 @@ pack is **not** included.
 
 `ItemDef.tint`, `ItemDef.tintStrength` and `ItemDef.effects` (written only when set, cleaned by `normaliseItem` on load;
 no version bump; the exported catalogue carries them), `ItemDef.variableQuality`, `ItemDef.article`, `ItemDef.use` and
-`Level.depth` (section 3) are optional and absent in older files. A `depth` that isn't an integer 1–99 is dropped on
+`Level.depth` (section 3) are optional and absent in older files. So is `ItemDef.gear` (section 3b): no version bump; an
+older editor that opens and saves a project drops it. A `depth` that isn't an integer 1–99 is dropped on
 load. New projects start with the atlas catalogue; the old premade starter set is gone. **Version 5 migration:** in a
 project saved before version 5, the item-atlas catalogue replaces every item that isn't an atlas item (the old starter
 set and hand-made items alike; `migrateToAtlasItems` in `src/model/quality.ts`). Atlas items already in the catalogue

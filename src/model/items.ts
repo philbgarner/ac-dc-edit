@@ -6,6 +6,7 @@ import type { ItemDef, ItemKind, ItemThrown, ItemUse } from "./types";
 import type { Rng } from "../traps/dice";
 import { newId } from "./ops";
 import { cleanTint } from "./tint";
+import { normaliseGear } from "./gear";
 import { normaliseEffects, type SpriteEffect } from "./spriteEffects";
 
 export const ITEM_KINDS: readonly ItemKind[] = ["treasure", "consumable", "key", "junk"];
@@ -145,6 +146,8 @@ export function normaliseItem(raw: Partial<ItemDef> | null | undefined): ItemDef
   if (use) item.use = use;
   const thrown = normaliseThrown(r.thrown);
   if (thrown) item.thrown = thrown;
+  const gear = normaliseGear(r.gear);
+  if (gear) item.gear = gear;
   if (r.variableQuality === true) item.variableQuality = true;
   if (typeof r.article === "string") item.article = r.article.trim().slice(0, MAX_ARTICLE);
   Object.assign(item, cleanItemLook(r));

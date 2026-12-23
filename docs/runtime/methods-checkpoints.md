@@ -62,7 +62,7 @@ interface CheckpointState {
   turn: number;
   rng: number | null;                                // the session rng's state (null when the host passed its own rng)
   party: { hp: number; maxHp: number; stats: Record<string, number> }; // the party's HP pool and stats (PartySnapshot)
-  pack: { entries: InventoryEntry[]; coinSeq: number };
+  pack: { entries: InventoryEntry[]; coinSeq: number }; // entries keep `equipped`
   tokens: Record<string, string | number | boolean>;
   inside: string[];                                  // checkpoints in range then, so a restore doesn't fire again
   levels: Record<string, {                           // every visited level

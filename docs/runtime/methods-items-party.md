@@ -15,16 +15,16 @@ the party up from a rest first.
 
 Put `ItemFound`s down on the floor in front of the player (the half of their cell they face), tossed down with a short
 arc. Returns the `FloorItem[]` where they landed. Any pack entry with the same uid leaves the pack (an
-`InventoryEntry`'s `slot`/`side`/`row` are dropped from the floor copy). For a coin slot only the item's `amount` gp
-leave it, as a new pile; the slot keeps the rest. Throws for an empty list, a non-item, or while no level is loaded.
-Fires `floor` and, if the pack changed, `inventory`. No turn passes; works while paused. For the player dropping
+`InventoryEntry`'s `slot`/`side`/`row`/`equipped` are dropped from the floor copy). For a coin slot only the item's
+`amount` gp leave it, as a new pile; the slot keeps the rest. Throws for an empty list, a non-item, or while no level is
+loaded. Fires `floor` and, if the pack changed, `inventory`. No turn passes; works while paused. For the player dropping
 something, prefer `dropItem`. Gets the party up from a rest first.
 
 ### `inventory()`
 
 The pack: `InventoryEntry[]` (copies), sorted by slot. An `InventoryEntry` is an `ItemFound` plus `slot` (0..size−1),
 `side` (`"left"` for even slots, `"right"` for odd) and `row` (`Math.floor(slot / 2)`). Coin slots have `kind: "coins"`
-and `amount` = gp.
+and `amount` = gp. A weapon or worn item in use has `equipped: true` (section 7.4).
 
 ### `freeSlots()`
 
@@ -47,6 +47,10 @@ firing `magicdetected` with `source: "item"` and `itemUid`; then a turn passes),
 item without Detect magic, and the party at full HP) or `"busy"` (paused, mid-action, dead or loading); refusals pass no
 turn and log nothing. In a fight it takes the whole turn: the party doesn't attack, and monsters act. Throws for a uid
 that isn't a non-empty string. Gets the party up from a rest first (once past its refusals).
+
+On a weapon or worn item (catalogue `gear`, section 7.4) it equips it, taking off the one in its slot, or takes it off
+if it is in use: it logs the line, fires `inventory` (`reason: "equip"`, both entries in `changed` on a swap), passes a
+turn and returns `{ ok: true, text, equipped }` (`equipped`: true = now in use). A carried item is `"notUsable"`.
 
 ### `throwItem(uid)`
 
@@ -119,11 +123,11 @@ broadcast). Throws a readable `Error` on an `objectId` that isn't a non-empty st
 
 Hurt destructible furniture (section 7.3) the way your game decides: a weapon swing, a spell, a click. `id` is a
 decoration's id or a falling block's piece (`<blockId>~seal<n>`). `type` is the hit's `DamageType` (default the party's
-melee type), reported on `furniturehit` and `furnituredestroyed`; a value not in `DAMAGE_TYPES` throws. Subtracts
-`Math.round(amount)` HP with no roll or save (do any rolling yourself) and **no reach check** (check reach yourself if
-you want melee only; `hoverAt`'s `reachable` and `x`/`z` help). At 0 HP the piece is destroyed the normal way: its
-destroyed sprite (or it disappears), drops tossed out, links fired, then `floor` and `furnituredestroyed` (no
-`sourceId`).
+melee type now: a wielded weapon's, else its own), reported on `furniturehit` and `furnituredestroyed`; a value not in
+`DAMAGE_TYPES` throws. Subtracts `Math.round(amount)` HP with no roll or save (do any rolling yourself) and **no reach
+check** (check reach yourself if you want melee only; `hoverAt`'s `reachable` and `x`/`z` help). At 0 HP the piece is
+destroyed the normal way: its destroyed sprite (or it disappears), drops tossed out, links fired, then `floor` and
+`furnituredestroyed` (no `sourceId`).
 
 Every call that lands emits `furniturehit` and passes a turn like `interact` (monsters act afterwards; in a fight it
 takes the whole turn, as `useItem` and `disarm` do). Returns a promise of `ApplyDamageResult`:
@@ -159,7 +163,14 @@ The party's stats, a copy: `{ hp, maxHp, ...stats }` (section 11.4).
 
 ### `getDamageType()`
 
-The type of the party's melee damage, a `DamageType` (section 11.4).
+The type of the party's melee damage now, a `DamageType`: the wielded weapon's, else the party's own (section 11.4). It
+can change during play.
+
+### `getGear()`
+
+What the party's gear does now (a copy), as `GearTotals`: `{ damageType, resists, attackBonus, damageBonus, acBonus }`
+(section 7.4). `resists` lists each halved type once, and a positive `acBonus` is better. `getStats()` stays without
+these.
 
 ### `getToken(key)`
 

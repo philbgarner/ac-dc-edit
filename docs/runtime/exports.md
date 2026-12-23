@@ -41,7 +41,8 @@ TypeScript users also get the types `BlockedEvent`, `BlockedBy`, `Game`, `LoadOp
 a `HoverObject`, the union of `HoverSign`, `HoverDoor`, `HoverLever`, `HoverButton`, `HoverTripwire`, `HoverTrap`,
 `HoverMonster`, `HoverNpc` (`what: "npc"`, `canTalk`: talking now would play a line), `HoverStairs`, `HoverLoot` and
 `HoverDecoration`, which share `HoverObjectBase`), `ItemDef`, `ItemKind`, `ItemUse`, `ItemThrown`
-(`{ effect: "poison" | "charm"; text? }`), `QualityId`, `QualityDef`, `ItemNameParts`, the pack's `InventoryEntry`,
+(`{ effect: "poison" | "charm"; text? }`), `ItemGear` (`ItemDef.gear`, section 3b), `GearTotals` (what `getGear`
+returns), `QualityId`, `QualityDef`, `ItemNameParts`, the pack's `InventoryEntry`,
 `InventoryOptions`, `Side`, `UseResult`, `ThrowResult` (what `throwItem` resolves) and `DropResult`, `DamageType` (one
 of `DAMAGE_TYPES`), `DoorOp`, `CombatRoll`, `MonsterState`, `PlayMode`, `InitiativeOptions`, `InitiativeEntity`,
 `InitiativeEntry`, `EncounterEvent` (the `encounter` event payload), `RestEvent` (the `rest` event payload) with

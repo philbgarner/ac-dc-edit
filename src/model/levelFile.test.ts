@@ -275,6 +275,17 @@ describe("items", () => {
     expect(exportLevelFile(src, "a").items.map((i) => i.id)).toEqual(["a", "b", "c"]);
   });
 
+  it("gear survives level export and import", () => {
+    const src = proj();
+    const gear = { slot: "weapon", damageType: "cold", damageBonus: 1 } as const;
+    src.items = [item("sword", { gear })];
+    src.levels[0].objects = [loot("l", ["sword"])];
+    const file = through(src, "a");
+    const dst = createProject();
+    const out = applyLevelImport(dst, file, planLevelImport(dst, file));
+    expect(out.project.items.find((i) => i.id === "sword")?.gear).toEqual(gear);
+  });
+
   it("exports the empty bottle a referenced potion becomes", () => {
     const src = proj();
     src.items = [item("potion", { use: { heal: 1, empty: "vial" } }), item("vial"), item("unused", { use: { empty: "other" } }), item("other")];

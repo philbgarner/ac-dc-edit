@@ -102,6 +102,12 @@ describe("normaliseThrown", () => {
     expect(normaliseThrown({ effect: "poison", text: "x".repeat(300) })!.text).toHaveLength(200);
   });
 
+  it("normaliseItem keeps valid gear and drops bad gear", () => {
+    expect(normaliseItem({ id: "g", gear: { slot: "weapon", damageType: "fire", attackBonus: 2 } }).gear).toEqual({ slot: "weapon", damageType: "fire", attackBonus: 2 });
+    expect(normaliseItem({ id: "g", gear: { slot: "nope" } as never })).not.toHaveProperty("gear");
+    expect(normaliseItem({ id: "g" })).not.toHaveProperty("gear");
+  });
+
   it("normaliseItem keeps thrown, drops a bad one, and keeps a use holding only empty", () => {
     expect(normaliseItem({ id: "p", kind: "consumable", thrown: { effect: "charm" }, use: { empty: "item_e" } })).toMatchObject({ thrown: { effect: "charm" }, use: { empty: "item_e" } });
     expect(normaliseItem({ id: "p", thrown: { effect: "nope" } as never })).not.toHaveProperty("thrown");

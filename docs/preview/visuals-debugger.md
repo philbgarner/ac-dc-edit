@@ -92,7 +92,8 @@
   - **Session:** level, turn, mode, combat, the initiative order (click a monster to select it), and the player's
     x/z/facing (editing them teleports).
   - **Party:** the one HP pool (HP and maxHp), the melee stats (`ac`, `attackBonus`, `damageDice`, `damageDie`,
-    `damageBonus`; "default" when unset), any other stats, an "add stat" box and Full heal. Each edit goes through
+    `damageBonus`; "default" when unset), any other stats, an "add stat" box and Full heal. A **Gear** row shows the
+    melee type, resisted types and bonuses of the party's gear. Each edit goes through
     `setHp` / `setStat`.
   - **Entities:** every monster, trap, loot container and floor item on the level with state chips (HP, engaged,
     poisoned, charmed, dead, armed, spent, open, locked), filterable. **Faced** selects what's in the cell you face. A
@@ -112,13 +113,13 @@
     raw `sim` event. Clicking a line from an object selects it. **Tokens:** the quest token dictionary, one row per
     token with an editable value (parsed like a setter's Value) and a delete button, plus an add row; edits go through
     `setToken` and so log a `quest` broadcast. **Inventory:** the pack, one row per entry (slot, side, name or gp, kind)
-    with **Use**, **Throw** (enabled when the catalogue item has Thrown set: `throwItem` at the faced monster)
-    and **Drop** (each passes a turn, so they're off while paused; refusals show as an error line), and free / total
-    slots in the title. The HUD also shows the pack in two columns (click a line to use it, or to throw it at the faced
-    monster when the item has Thrown and nothing to drink (no Heal or Detect magic), refusals such as "no target" or
-    "already charmed" going to the info line; right-click to drop it), and clicking a reachable floor item picks it up
-    without passing a turn. **Channels:** the level's broadcast/receiver and monster channels, each with Send, plus a
-    free-text channel.
+    with **Use** (**Equip** / **Take off** for weapons and worn items, whose names get `(E)` while in use), **Throw**
+    (enabled when the catalogue item has Thrown set: `throwItem` at the faced monster) and **Drop** (each passes a turn,
+    so they're off while paused; refusals show as an error line), and free / total slots in the title. The HUD also
+    shows the pack in two columns (click a line to use it, or to throw it at the faced monster when the item has Thrown
+    and nothing to drink (no Heal or Detect magic), refusals such as "no target" or "already charmed" going to the info
+    line; right-click to drop it), and clicking a reachable floor item picks it up without passing a turn. **Channels:**
+    the level's broadcast/receiver and monster channels, each with Send, plus a free-text channel.
 - **Screenshake.** `PreviewMode.tsx` jitters the stage's own CSS transform for a few frames on every `damage` session
   event (a miss doesn't fire one), sized by the hardest single strike: 1–9 damage scales from a light tap to a firm
   jolt, and 10+ in one strike (or a lethal hit) gives a strong shake (`shakeFor` in `src/components/preview/shake.ts`).

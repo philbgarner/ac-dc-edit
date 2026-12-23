@@ -17,7 +17,9 @@
 - **Save or die.** If `lethal` is set and the save fails, the effect emits `damage` with `lethal: true` and `amount: 0`.
 - **Damage.** Damage events carry `amount` and `damageType`: a trap's is its saved **Damage type**, else its type's
   default (section 6.2), also named in the log line; a failed save-or-die has it too. The runtime takes the whole amount
-  off the party's one HP pool (section 11.4).
+  off the party's one HP pool (section 11.4). The order is: saving throw, then the party's gear resistance (a resisted
+  type is halved, rounded down, at least 1; the log line ends in " (resisted)" and the event carries `resisted`), then
+  the HP pool. A save-or-die ignores resistance. Monsters don't resist types.
 - **Per-type rolls.** Darts roll `count` then `damage` per dart. Pits roll `damage` once per `depth`. Axe blades and
   serrated discs attack (d20 + `attackBonus` ≥ 11) before rolling damage.
 - **Blade trap destroyer.** When a blade trap (`axeBlade`, `serratedDisc`) is about to activate and a decoration with

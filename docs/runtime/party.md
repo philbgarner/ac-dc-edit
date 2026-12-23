@@ -39,7 +39,11 @@ is `1d1+2`. So `setStat("damageDie", 8)` gives a 1d8 sword in play.
 
 **Damage type.** The type of the party's melee damage isn't a stat (stats are numbers): it is the player start's, or
 `load()`'s `damageType`, else `"slashing"`. There is no setter. It is part of the party's definition, so `restart()`
-keeps it and checkpoints don't save it (a restored game uses the running game's). `getDamageType()` reads it.
+keeps it and checkpoints don't save it (a restored game uses the running game's). A wielded weapon with its own type
+overrides it (section 7.4). `getDamageType()` reads it.
+
+**Gear.** Weapons, worn and carried items (section 7.4) add to these stats when a blow is rolled. `getStats()` and the
+stats themselves stay the base values; `getGear()` reports what gear adds.
 
 **Rules.**
 

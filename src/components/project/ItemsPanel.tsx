@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { EditorStore } from "../../model/store";
-import type { ItemDef, ItemKind } from "../../model/types";
+import type { ItemDef, ItemGear, ItemKind } from "../../model/types";
+import { DAMAGE_TYPES, PICKABLE_DAMAGE_TYPES, type DamageType } from "../../model/damage";
+import { MAX_GEAR_BONUS } from "../../model/gear";
 import type { AtlasBundle } from "../../engine/placeholderAtlas";
 import { ITEM_KINDS, MAX_ARTICLE, MAX_HEAL, MAX_SLOTS, TIER_LABELS, TIER_VALUES, type ValueTier } from "../../model/items";
 import { autoArticle, itemDisplayName } from "../../model/quality";
@@ -25,6 +27,7 @@ export default function ItemsPanel({ store, atlas }: { store: EditorStore; atlas
   const sel = items.find((i) => i.id === selId) ?? null;
   const missingAtlas = store.missingAtlasItems().length;
   const set = (patch: Partial<ItemDef>) => sel && store.updateItem(sel.id, patch);
+  const setGear = (patch: Partial<ItemGear>) => sel?.gear && set({ gear: { ...sel.gear, ...patch } });
   const used = sel ? store.itemUsage(sel.id) : 0;
 
   return (
@@ -49,7 +52,7 @@ export default function ItemsPanel({ store, atlas }: { store: EditorStore; atlas
           <div key={i.id} className={`${base.listItem} ${i.id === selId ? base.listItemActive : ""}`} onClick={() => setSelId(i.id)}>
             <SpriteThumb atlas={atlas} name={i.sprite} size={24} />
             <span className={base.grow}>{i.name}</span>
-            <span className={base.muted}>{i.variableQuality ? "{v} · " : ""}{i.kind} · T{i.valueTier} · {i.slots}sl</span>
+            <span className={base.muted}>{i.variableQuality ? "{v} · " : ""}{i.kind}{i.gear && i.kind !== "consumable" ? ` · ${i.gear.slot}` : ""} · T{i.valueTier} · {i.slots}sl</span>
           </div>
         ))}
       </div>
@@ -130,6 +133,46 @@ export default function ItemsPanel({ store, atlas }: { store: EditorStore; atlas
                 <Row label="Throw text" title="The log line when it's thrown (blank = &quot;You throw the <name>.&quot;)">
                   <TextInput value={sel.thrown.text ?? ""} placeholder={`You throw the ${sel.name}.`} onChange={(v) => sel.thrown && set({ thrown: { ...sel.thrown, text: v } })} />
                 </Row>
+              )}
+            </>
+          )}
+          {sel.kind !== "consumable" && (
+            <>
+              <Row label="Gear" title="Weapon and Worn work while equipped (one of each; using the item equips it). Carried works from the pack">
+                <Select<"" | ItemGear["slot"]>
+                  className={base.grow}
+                  value={sel.gear?.slot ?? ""}
+                  options={[{ value: "", label: "None" }, { value: "weapon", label: "Weapon" }, { value: "worn", label: "Worn" }, { value: "carried", label: "Carried" }]}
+                  onChange={(slot) => set({ gear: slot ? { ...sel.gear, slot } : undefined })}
+                />
+              </Row>
+              {sel.gear && (
+                <>
+                  {sel.gear.slot === "weapon" && (
+                    <Row label="Damage type" title="The type of the party's melee damage while wielded">
+                      <Select<string>
+                        className={base.grow}
+                        value={sel.gear.damageType ?? ""}
+                        options={[
+                          { value: "", label: "(the party's own)" },
+                          ...[...new Set<string>([...PICKABLE_DAMAGE_TYPES, ...(sel.gear.damageType ? [sel.gear.damageType] : [])])].map((d) => ({ value: d, label: d })),
+                        ]}
+                        onChange={(d) => setGear({ damageType: d ? (d as DamageType) : undefined })}
+                      />
+                    </Row>
+                  )}
+                  <Row label="Resists" title="Damage of this type to the party is halved, rounded down, at least 1. Doesn't stack">
+                    <Select<string>
+                      className={base.grow}
+                      value={sel.gear.resist ?? ""}
+                      options={[{ value: "", label: "None" }, ...DAMAGE_TYPES.map((d) => ({ value: d as string, label: d }))]}
+                      onChange={(d) => setGear({ resist: d ? (d as DamageType) : undefined })}
+                    />
+                  </Row>
+                  <NumberRow label="To hit" unit="" title="Added to the party's to-hit roll" value={sel.gear.attackBonus ?? 0} min={-MAX_GEAR_BONUS} max={MAX_GEAR_BONUS} onChange={(v) => setGear({ attackBonus: v })} />
+                  <NumberRow label="Damage bonus" unit="" title="Added to the party's melee damage" value={sel.gear.damageBonus ?? 0} min={-MAX_GEAR_BONUS} max={MAX_GEAR_BONUS} onChange={(v) => setGear({ damageBonus: v })} />
+                  <NumberRow label="AC bonus" unit="" title="Positive is better: it lowers the party's AC" value={sel.gear.acBonus ?? 0} min={-MAX_GEAR_BONUS} max={MAX_GEAR_BONUS} onChange={(v) => setGear({ acBonus: v })} />
+                </>
               )}
             </>
           )}

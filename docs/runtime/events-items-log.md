@@ -41,9 +41,10 @@ from a pickup). A coin pile only partly picked up is in both: its uid in `remove
 The pack changed. `items` is the whole pack (`InventoryEntry[]`, sorted by slot): redraw your slots from it.
 `added`/`removed` are the entries that came or went, `changed` those whose slot or contents changed (a coin slot's
 `amount`, `name`, `value`, `valueTier` and `sprite`, or an item's `quality`). `reason` is `"pickup"`, `"use"`, `"drop"`,
-`"throw"` (`throwItem()` took the potion out; its empty bottle goes to the floor, not the pack), `"restart"` or
-`"checkpoint"`; a restart always sends one (with an empty pack) after its `levelchange`, even if the pack was already
-empty, and `restoreCheckpoint()` always sends one (with the saved pack) after its `levelchange`.
+`"throw"` (`throwItem()` took the potion out; its empty bottle goes to the floor, not the pack), `"restart"`,
+`"checkpoint"` or `"equip"` (`useItem()` equipped or took off gear; a swap lists both entries in `changed`); a restart
+always sends one (with an empty pack) after its `levelchange`, even if the pack was already empty, and
+`restoreCheckpoint()` always sends one (with the saved pack) after its `levelchange`.
 
 ### `potionthrown`
 
@@ -113,36 +114,36 @@ A level failed to build.
 plate, tripwire, wall button, lever, area trigger or treasure tamper: which of its events went off; a logic gate's
 `trigger` event carries `on` or `off` when its result changes; a plate's release reads "\<name> (released)"; not set for
 timers, receivers or glyphs), `amount`, `damageType` (a `DamageType`, set on every `damage`, `monster` and `furniture`
-event), `lethal`, `destination` (`{ levelId, x, z }`), `channel`, `message`, `sound`, `token` (`{ key, op, value }`, on
-the `token` event a Quest token setter emits; the runtime applies it to the dictionary), `facing`, `door` (`{ id, op }`,
-where `op` is `open`, `close`, `toggle`, `lock` or `unlock`), `illusion` (`{ id, active, look }`: an illusory wall's
-look changed; `look` is the `IllusionLook` it shows now, `"wall"`, `"barrier"` or `"open"`, and `active` is true while
-it still stands, i.e. `look !== "open"`), `seal` (`{ id, active, push?, piece, cleared? }`, on the `state` event of a
-falling block that drops a furniture piece in its cell: `id` is the block, `piece` the new piece's id
-(`<blockId>~seal<n>`), `active: true`; `push` is the cell the party is moved to first, when it stood there; the runtime
-shows the piece. `cleared`: the pieces this fall made the simulator forget (debris on the block's cell, and the block's
-own pieces that were destroyed with no debris), present only when there are some; the runtime takes them off the level.
-A piece is only removed by destruction (a `furniture` event), by `cleared` or by a debugger patch, so `active: false`
-isn't emitted), `broken` (`{ id }`, on the `state` event of a blade trap broken by a trap destroyer), `detected`
-(`{ id, trapType, x, z, how }`, `how` `"passive"`, `"trigger"` or `"magic"`: the party saw a hidden trap. A `state`
-event from `Simulator.look` or `Simulator.detectMagic`, or the first event a hidden trap's effect emits when it goes
-off), `bladeSwing` (`{ id, spinTurns? }`, on the event of the turn a blade trap goes off; the runtime starts its swing
-animation from it; `spinTurns` is only set for the serrated disc, the turns it spins for. The axe's hit or miss arrives
-on a later event without it), `fx` (the particle effect the runtime draws), `fxStop`, `monster` and `loot` (the same as
-the matching events), `combat` (the roll), `move` (`{ id, from, to }`), `engage` (`{ id, engaged }`), `fall` (`{}`, on a
-pit's `damage` event to the party: the party fell in, and the runtime drops it to the same cell on the next level if the
-cell there is open) and `furniture` (`{ id, amount, hp, maxHp, destroyed, dropped }`, on the `furniture` event damage to
+event), `resisted` (on a `damage` event: how much the party's resistance took off `amount`), `lethal`, `destination` (`{
+levelId, x, z }`), `channel`, `message`, `sound`, `token` (`{ key, op, value }`, on the `token` event a Quest token
+setter emits; the runtime applies it to the dictionary), `facing`, `door` (`{ id, op }`, where `op` is `open`, `close`,
+`toggle`, `lock` or `unlock`), `illusion` (`{ id, active, look }`: an illusory wall's look changed; `look` is the
+`IllusionLook` it shows now, `"wall"`, `"barrier"` or `"open"`, and `active` is true while it still stands, i.e. `look
+!== "open"`), `seal` (`{ id, active, push?, piece, cleared? }`, on the `state` event of a falling block that drops a
+furniture piece in its cell: `id` is the block, `piece` the new piece's id (`<blockId>~seal<n>`), `active: true`; `push`
+is the cell the party is moved to first, when it stood there; the runtime shows the piece. `cleared`: the pieces this
+fall made the simulator forget (debris on the block's cell, and the block's own pieces that were destroyed with no
+debris), present only when there are some; the runtime takes them off the level. A piece is only removed by destruction
+(a `furniture` event), by `cleared` or by a debugger patch, so `active: false` isn't emitted), `broken` (`{ id }`, on
+the `state` event of a blade trap broken by a trap destroyer), `detected` (`{ id, trapType, x, z, how }`, `how`
+`"passive"`, `"trigger"` or `"magic"`: the party saw a hidden trap. A `state` event from `Simulator.look` or
+`Simulator.detectMagic`, or the first event a hidden trap's effect emits when it goes off), `bladeSwing` (`{ id,
+spinTurns? }`, on the event of the turn a blade trap goes off; the runtime starts its swing animation from it;
+`spinTurns` is only set for the serrated disc, the turns it spins for. The axe's hit or miss arrives on a later event
+without it), `fx` (the particle effect the runtime draws), `fxStop`, `monster` and `loot` (the same as the matching
+events), `combat` (the roll), `move` (`{ id, from, to }`), `engage` (`{ id, engaged }`), `fall` (`{}`, on a pit's
+`damage` event to the party: the party fell in, and the runtime drops it to the same cell on the next level if the cell
+there is open) and `furniture` (`{ id, amount, hp, maxHp, destroyed, dropped }`, on the `furniture` event damage to
 destructible furniture emits: `sourceId` is the trap, the smashing monster, or absent for `applyDamage`; the runtime
 turns a destruction into `furnituredestroyed`) and `released` (`{ id, x, z, from }`, on the `state` event a link emits
 when it releases a dormant monster, `sourceId` = the link's source: the cell it stands on now and `from` `"absent"` or
 `"inert"`; the runtime draws it and turns this into `monsterreleased`), `charm` (`{ id }`, on the `effect` event of a
 thrown philter of love that charmed monster `id`) and `poison` (`{ id, turns }`: on the `effect` event when a thrown
-poison takes hold, `turns` 3, and on each poison tick's `monster` event, `turns` the turns left) and `gas`
-(`{ x, z, size, fadeTurns, variant }`, on a gas trap's release `effect` event: its cell, Cloud size, Fades over and gas
-type; the runtime puffs it into the level's gas world). The `fx` presets include `gasPuff:<variant>` and
-`gasCloud:<variant>` (section 7, `TrapFx`), `hit`, `poison` (green drops: a poison impact or tick) and `charm` (small
-pink rising sparks). The runtime already acts on all of these. `sim` is for logging and for host reactions to specific
-traps.
+poison takes hold, `turns` 3, and on each poison tick's `monster` event, `turns` the turns left) and `gas` (`{ x, z,
+size, fadeTurns, variant }`, on a gas trap's release `effect` event: its cell, Cloud size, Fades over and gas type; the
+runtime puffs it into the level's gas world). The `fx` presets include `gasPuff:<variant>` and `gasCloud:<variant>`
+(section 7, `TrapFx`), `hit`, `poison` (green drops: a poison impact or tick) and `charm` (small pink rising sparks).
+The runtime already acts on all of these. `sim` is for logging and for host reactions to specific traps.
 
 Simulator state and pushed-furniture positions are kept per level for the whole session, as in the preview. Slain
 monsters stay gone, living monsters stay where they were when the player left (monsters on other levels don't act), and

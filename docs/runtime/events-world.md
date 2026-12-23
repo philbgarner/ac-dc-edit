@@ -134,7 +134,8 @@ A Voice trap (or the simulator) has something to say.
 
 The party ended a turn on a full cell (drawn `level` 7 or more; `depth` in floor steps) of fluid `type` that drowns.
 `amount` is the rolled drowning damage; the matching `damage` event (`damageType: "drowning"`) follows. `sourceId` is
-the Water source that set the dice, or `"fluid"` for host water. Fires every turn the party stays there.
+the Water source that set the dice, or `"fluid"` for host water. `amount` here is before resistance (the `damage`
+event's is after it). Fires every turn the party stays there.
 
 ### `fluidchange`
 

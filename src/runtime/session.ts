@@ -109,7 +109,8 @@ import { roomGraphView, type RoomGraph } from "../model/roomGraph";
 import { COMBAT_STAT_DEFAULTS, createParty, type HpChange, type PartyDef, type StatChange } from "./party";
 import { matchingKey, tokenUnlocks } from "./keys";
 import { describeHover, type HoverObject } from "./hover";
-import { createInventory, diffInventory, gpOf, itemThrowEffect, itemThrownOf, itemUseEffect, itemUseOf, type DropResult, type InventoryEntry, type InventoryOptions, type ThrowResult, type UseResult } from "./inventory";
+import { createInventory, diffInventory, gpOf, itemThrowEffect, itemThrownOf, itemUseEffect, itemUseOf, bareItem, type DropResult, type InventoryEntry, type InventoryOptions, type ThrowResult, type UseResult } from "./inventory";
+import { equipSlotOf, gearTotals, resistHit, staleEquipped, type GearTotals } from "../model/gear";
 import { isTyping } from "./isTyping";
 import { createStateRng } from "./rng";
 import { TOSS_MS } from "./toss";
@@ -423,6 +424,8 @@ export interface SessionEvents {
    */
   damage: At & {
     amount: number; damageType: DamageType; lethal: boolean; lost: number; hp: number; maxHp: number; sourceId?: string; text: string;
+    /** How much the party's gear resistance took off `amount` (already applied); absent when nothing. */
+    resisted?: number;
   };
   /**
    * The party ended a turn on a full cell (fluid at drawn level 7 or more: one floor step deep) of a
@@ -506,10 +509,11 @@ export interface SessionEvents {
    * `reason` "restart" always fires after restart() (with an empty pack), even if it was empty, and
    * "checkpoint" always fires after restoreCheckpoint() (with the saved pack). "throw": throwItem()
    * took the potion out of the pack (its empty bottle lands on the floor, not in the pack).
+   * "equip": useItem() wielded, put on or took off gear (a swap lists both entries in `changed`).
    */
   inventory: At & {
     items: InventoryEntry[]; added: InventoryEntry[]; removed: InventoryEntry[]; changed: InventoryEntry[];
-    reason: "pickup" | "use" | "drop" | "throw" | "restart" | "checkpoint";
+    reason: "pickup" | "use" | "drop" | "throw" | "restart" | "checkpoint" | "equip";
   };
   /**
    * throwItem() threw a potion at the monster `target` on cell `x`/`z`. `item` is the thrown pack
@@ -914,8 +918,10 @@ export interface Session {
   setStat(stat: string, value: number): void;
   /** The party's stats (a copy): `{ hp, maxHp, ...stats }`. */
   getStats(): Record<string, number>;
-  /** The type of the party's melee damage (the player start's, or load()'s damageType). */
+  /** The type of the party's melee damage now: the wielded weapon's, else the player start's or load()'s damageType. */
   getDamageType(): DamageType;
+  /** What the party's gear does now: melee type, resisted types and bonuses (a copy). getStats() stays without them. */
+  getGear(): GearTotals;
   /** One quest token's value, or undefined when it isn't set. */
   getToken(key: string): TokenValue | undefined;
   /** The whole quest token dictionary (a copy). */
@@ -1340,7 +1346,9 @@ export function createSession(opts: SessionOptions): Session {
     },
   );
   /** Part of the party's definition, not its state: restart() keeps it and checkpoints don't save it. */
-  const partyDamageType = opts.party?.damageType ?? DEFAULT_MELEE_DAMAGE_TYPE;
+  const basePartyDamageType = opts.party?.damageType ?? DEFAULT_MELEE_DAMAGE_TYPE;
+  /** What the party's gear does now (read live: the pack changes). */
+  const gearNow = (): GearTotals => gearTotals(pack.entries(), itemById, basePartyDamageType);
   /**
    * Show the party sprite's look for the party's HP now (every level build, and after HP changes).
    * `partyLookBefore` only moves on a look that isn't dead, so a dead sprite left blank keeps the look
@@ -1632,10 +1640,11 @@ export function createSession(opts: SessionOptions): Session {
     const s = (k: keyof typeof d) => (Object.prototype.hasOwnProperty.call(p.stats, k) && Number.isFinite(p.stats[k]) ? p.stats[k]! : d[k]);
     const count = Math.max(1, Math.round(s("damageDice")));
     const die = Math.max(1, Math.round(s("damageDie")));
-    const bonus = Math.round(s("damageBonus"));
+    const gear = gearNow();
+    const bonus = Math.round(s("damageBonus")) + gear.damageBonus;
     return {
-      damageType: partyDamageType,
-      ac: s("ac"), attackBonus: s("attackBonus"), down: p.down,
+      damageType: gear.damageType,
+      ac: s("ac") - gear.acBonus, attackBonus: s("attackBonus") + gear.attackBonus, down: p.down,
       damage: `${count}d${die}${bonus ? (bonus > 0 ? `+${bonus}` : `-${-bonus}`) : ""}`,
     };
   }
@@ -2184,8 +2193,8 @@ export function createSession(opts: SessionOptions): Session {
 
   /** Fluid's hit on the party, through apply()'s damage handling. */
   function hurtPartyByFluid(cur: Current, hit: Hit, sourceId: string, text: string) {
-    const amount = hit.amount; // resistance would go here
-    settle(cur, [{ kind: "damage", turn, amount, damageType: hit.type, sourceId, text }], null);
+    const { amount, resisted } = resistHit(hit, gearNow().resists);
+    settle(cur, [{ kind: "damage", turn, amount, damageType: hit.type, sourceId, text: resisted ? `${text} (resisted)` : text, ...(resisted ? { resisted } : {}) }], null);
   }
 
   // ── Gas clouds (gas traps) ───────────────────────────────────────────────────
@@ -2665,7 +2674,7 @@ export function createSession(opts: SessionOptions): Session {
     syncMode();
 
     let sim = sims.get(base.id);
-    if (!sim) sims.set(base.id, (sim = createSimulator(base, rng, opts.items ?? [], { depth, furnitureAt: (id) => moved.get(base.id)?.get(id), onCheck: onCheckFor(base.id), holdsCellOnDeath: holdsCellFor(base), startToken: startTokens.get })));
+    if (!sim) sims.set(base.id, (sim = createSimulator(base, rng, opts.items ?? [], { depth, furnitureAt: (id) => moved.get(base.id)?.get(id), onCheck: onCheckFor(base.id), holdsCellOnDeath: holdsCellFor(base), startToken: startTokens.get, partyResists: () => gearNow().resists })));
     // Ambush copies (rest points) are monsters of the level from here on (the host's level is never mutated).
     const level: Level = { ...base, objects: [...base.objects, ...sim.spawned()] };
     let pos = moved.get(level.id);
@@ -3160,7 +3169,7 @@ export function createSession(opts: SessionOptions): Session {
     if (typeIn !== undefined && !isDamageType(typeIn))
       throw new Error(`Roguelike: applyDamage(id, amount, type) needs a damage type (${DAMAGE_TYPES.join(", ")}; got "${String(typeIn)}")`);
     const n = Math.round(amountIn);
-    const type = typeIn ?? partyDamageType;
+    const type = typeIn ?? gearNow().damageType;
     const cur = current;
     if (!cur) return { ok: false, reason: "busy" };
     const o = pieceOf(cur, idIn);
@@ -3197,6 +3206,8 @@ export function createSession(opts: SessionOptions): Session {
     if (!e) return { ok: false, reason: "missing" };
     const cur = current;
     if (!cur || !canTask()) return { ok: false, reason: "busy" };
+    const slot = equipSlotOf(e.kind, e.defId === null ? undefined : itemById.get(e.defId)?.gear);
+    if (slot) return toggleGear(cur, e, slot);
     const effect = itemUseEffect(e, itemUseOf(e, itemById), party.state());
     if (!effect.ok) return effect;
     interruptRest("input");
@@ -3214,6 +3225,27 @@ export function createSession(opts: SessionOptions): Session {
       const found = effect.detectMagic ? runDetectMagic(cur, DETECT_MAGIC_RADIUS, uid).found : undefined;
       if (!dead && current === cur && !destroyed) await passTurn(cur);
       return { ok: true, text: effect.text, ...(found ? { found } : {}) };
+    }, () => true);
+  }
+
+  /** Put a weapon or worn item in use (taking off the one in its slot), or take it off. Passes a turn. */
+  function toggleGear(cur: Current, e: InventoryEntry, slot: "weapon" | "worn"): Promise<UseResult> {
+    interruptRest("input");
+    return runTask(cur, async (): Promise<UseResult> => {
+      const before = pack.entries();
+      const on = !e.equipped;
+      if (on) {
+        for (const k of before) {
+          if (k.equipped && k.defId !== null && equipSlotOf(k.kind, itemById.get(k.defId)?.gear) === slot) pack.setEquipped(k.uid, false);
+        }
+      }
+      pack.setEquipped(e.uid, on);
+      const verb = slot === "weapon" ? (on ? "wield" : "put away") : on ? "put on" : "take off";
+      const text = `You ${verb} the ${e.baseName ?? e.name}.`;
+      log("info", text);
+      emitInventory("equip", before);
+      if (!dead && current === cur && !destroyed) await passTurn(cur);
+      return { ok: true, text, equipped: on };
     }, () => true);
   }
 
@@ -3284,7 +3316,7 @@ export function createSession(opts: SessionOptions): Session {
     return runTask(cur, async (): Promise<ThrowResult> => {
       const before = pack.entries();
       pack.remove(uid);
-      const { slot: _slot, side: _side, row: _row, ...item } = e;
+      const item = bareItem(e);
       log("info", effect.text);
       emitInventory("throw", before);
       const evs = cur.sim.throwAt(target, effect.effect, turn, p);
@@ -3336,8 +3368,7 @@ export function createSession(opts: SessionOptions): Session {
       if (e.kind === "coins") pile = pack.takeCoins(uid, amount)!.pile;
       else {
         pack.remove(uid);
-        const { slot: _slot, side: _side, row: _row, ...item } = e;
-        pile = item;
+        pile = bareItem(e);
       }
       const p = playerCell(cur);
       const placed = cur.sim.dropItems([pile], p, facingStep(cur));
@@ -3571,6 +3602,7 @@ export function createSession(opts: SessionOptions): Session {
         events.emit("damage", {
           ...at, amount: ev.amount ?? 0, damageType: ev.damageType ?? "magic", lethal: !!ev.lethal,
           lost, hp: hit.hp, maxHp: hit.maxHp, sourceId: ev.sourceId, text: ev.text,
+          ...(ev.resisted ? { resisted: ev.resisted } : {}),
         });
         // The party sprite blinks when it actually lost HP (not if a "damage" handler moved the game on).
         if (current === cur && lost > 0) cur.live.flashParty();
@@ -4319,7 +4351,7 @@ export function createSession(opts: SessionOptions): Session {
     const { state } = parsed;
     const nextSims = new Map<string, Simulator>();
     for (const [levelId, l] of parsed.levels) {
-      nextSims.set(levelId, createSimulator(l.level, rng, opts.items ?? [], { depth: depthFor(levelId), from: l.sim, furnitureAt: (id) => moved.get(levelId)?.get(id), ignoreIds, onCheck: onCheckFor(levelId), holdsCellOnDeath: holdsCellFor(l.level), startToken: startTokens.get }));
+      nextSims.set(levelId, createSimulator(l.level, rng, opts.items ?? [], { depth: depthFor(levelId), from: l.sim, furnitureAt: (id) => moved.get(levelId)?.get(id), ignoreIds, onCheck: onCheckFor(levelId), holdsCellOnDeath: holdsCellFor(l.level), startToken: startTokens.get, partyResists: () => gearNow().resists }));
     }
 
     const packBefore = pack.entries();
@@ -4356,6 +4388,7 @@ export function createSession(opts: SessionOptions): Session {
       seenMonstersByLevel.set(levelId, l.seen);
     }
     pack.restore(state.pack);
+    for (const uid of staleEquipped(pack.entries(), itemById)) pack.setEquipped(uid, false);
     party.restore(state.party);
     const tokensBefore = new Map(Object.entries(tokens.all()));
     tokens.restore(state.tokens);
@@ -4539,9 +4572,8 @@ export function createSession(opts: SessionOptions): Session {
         const held = pack.entries().find((e) => e.uid === i.uid);
         if (held?.kind === "coins") return pack.takeCoins(i.uid, gpOf(i))!.pile;
         pack.remove(i.uid);
-        const { slot: _slot, side: _side, row: _row, ...item } = i as Partial<InventoryEntry> & ItemFound;
         // The host's look fields are cleaned like setTint / setEffects (bad values dropped).
-        return withCleanLook(item as ItemFound);
+        return withCleanLook(bareItem(i as Partial<InventoryEntry> & ItemFound));
       });
       const placed = cur.sim.dropItems(dropped, p, facingStep(cur));
       // Tossed down from just in front of the camera.
@@ -4586,7 +4618,8 @@ export function createSession(opts: SessionOptions): Session {
       checkDeath();
     },
     getStats,
-    getDamageType: () => partyDamageType,
+    getDamageType: () => gearNow().damageType,
+    getGear: gearNow,
     getToken: (key) => tokens.get(key),
     getTokens: () => tokens.all(),
     setToken(key, value) {

@@ -1,3 +1,4 @@
+import type { DamageType } from "./damage";
 import type { RotationChoice } from "./cellRotation";
 import type { FluidLook, FluidTypeDef } from "./fluids";
 import type { SpriteEffect } from "./spriteEffects";
@@ -345,6 +346,24 @@ export interface ItemThrown {
 }
 
 /**
+ * What an item does for the party as gear. `slot`: "weapon" (wielded) and "worn" work while equipped, one of
+ * each at a time; "carried" works from the pack. Ignored on consumables.
+ */
+export interface ItemGear {
+  slot: "weapon" | "worn" | "carried";
+  /** Weapons only: the type of the party's melee damage while wielded. Absent = the party's own. */
+  damageType?: DamageType;
+  /** Damage of this type to the party is halved. */
+  resist?: DamageType;
+  /** Added to the party's to-hit roll (-9..9, never 0). */
+  attackBonus?: number;
+  /** Added to the party's melee damage (-9..9, never 0). */
+  damageBonus?: number;
+  /** How much better the party's AC is (-9..9, never 0); positive lowers the descending AC. */
+  acBonus?: number;
+}
+
+/**
  * A catalogue item (Project.items). Loot containers reference these by id via
  * their `itemIds` param (string[]); the simulator rolls each into an ItemFound.
  */
@@ -365,6 +384,8 @@ export interface ItemDef {
   use?: ItemUse;
   /** What throwing it at the faced monster does; absent = it can't be thrown. `use.empty` is what lands on the floor afterwards. */
   thrown?: ItemThrown;
+  /** What it does as gear; absent = nothing. */
+  gear?: ItemGear;
   /** Rolls a quality (src/model/quality.ts) when an instance spawns; deeper levels roll better ones. */
   variableQuality?: boolean;
   /** Absent = automatic "a"/"an"; "" = no article; anything else is used as written ("some", "a pair of"). */

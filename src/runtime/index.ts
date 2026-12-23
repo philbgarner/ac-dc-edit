@@ -73,7 +73,7 @@ export type { SimEvent, SimEventKind, LootFound, ItemFound, FloorItem, DoorOp, C
 export type { FluidLevelAt } from "../traps/simulate";
 export type { FurnitureState, FurnitureStatePatch, LootState, LootStatePatch, TrapState, TrapStatePatch } from "../traps/simulate";
 export type { IllusionLook } from "../traps/illusion";
-export type { ItemDef, ItemKind, ItemThrown, ItemUse, LinkEvent, TriggerEvent } from "../model/types";
+export type { ItemDef, ItemGear, ItemKind, ItemThrown, ItemUse, LinkEvent, TriggerEvent } from "../model/types";
 export type { SpriteEffect, SpriteEffectInput, SpriteEffectType } from "../model/spriteEffects";
 export type { DeathEffect, DeathEffectInput, DeathEffectType } from "../model/deathEffects";
 export type { DropResult, InventoryEntry, InventoryOptions, Side, ThrowResult, UseResult } from "./inventory";
@@ -81,6 +81,7 @@ export { rowOf, sideOf } from "./inventory";
 export { coinSprite } from "../model/items";
 export { itemDisplayName, QUALITIES, qualityWeights } from "../model/quality";
 export type { ItemNameParts, QualityDef, QualityId } from "../model/quality";
+export type { GearTotals } from "../model/gear";
 export type { HpChange, PartyState, StatChange } from "./party";
 export { parseGameExport } from "./bundle";
 export type { RoomGraph, RoomGraphRoom } from "../model/roomGraph";

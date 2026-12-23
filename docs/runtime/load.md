@@ -145,7 +145,8 @@ Party stats, merged over the export's (`ac`, `attackBonus` and the damage dice a
 
 *Default:* the export's `playerStart.damageType`, else `"slashing"`
 
-The type of the party's melee damage. Anything not in `DAMAGE_TYPES` (matched exactly) rejects `load`.
+The party's own melee damage type, used when no wielded weapon sets one (section 7.4). Anything not in `DAMAGE_TYPES`
+(matched exactly) rejects `load`.
 
 ### `tokens`
 
