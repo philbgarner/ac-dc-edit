@@ -6,7 +6,8 @@ IndexedDB database `Roguelike-dc-edit`, object store `projects`:
 
 | Key | Content | Written |
 | --- | --- | --- |
-| `autosave` | Serialised project JSON string | 800 ms after the last change |
+| `autosave` | Serialised project JSON string, without the skies | 800 ms after the last change |
+| `autosaveSkies` | The project's skies with their images (an empty list = none) | With `autosave`, only when the skies changed |
 | `texturePack` | Pack name, palette (ignored on load: the swatches are the active level's palette), roles, and tiles as PNG blobs with attributes (plus an optional height PNG blob and `bump` per tile, section 9.5) | 400 ms after the last change, and on Apply |
 
 The autosave is restored on load. Persistence is per browser profile. Use project files and pack exports to move work
@@ -68,15 +69,25 @@ in a real (headless) browser:
    fails unless `pourNone` and `pourA` differ in over 300 pixels inside the `POURPX` box (the stream's upper part, above
    the water on the floor: "no stream from the ceiling source") and `pourA` and `pourB` in over 20 there ("the stream
    doesn't animate"), or when a snap is missing. Look at `shot_25_pourA.png`: a foam stream from the ceiling to the
-   water. The run fails on any shader compile or link failure, no effect shader compiled, the `numberFade` shader never
-   compiled, `showFloatingText` returning false for a live monster or true for an unknown target, or fewer than seven
-   `monsterremoved` events, or the voxel water shader (`uVoxelShade`) never compiled. Look at the screenshots: each must
-   show its effect mid-play. The palette check is off (`#…check` turns it on; it paints off-palette pixels magenta).
-   SwiftShader is slow: allow a minute or two.
+   water. The bump game also checks corner shading: from two cells off the box's north-west corner it snaps
+   `shot_27_cornerOff`, calls `setCornerShading(1)` and snaps `shot_28_cornerOn`; `cdp.mjs` fails unless the wall
+   darkens at the corner and its middle stays the same, pixel for pixel. The run fails on any shader compile or link
+   failure, no effect shader compiled, the `numberFade` shader never compiled, `showFloatingText` returning false for a
+   live monster or true for an unknown target, or fewer than seven `monsterremoved` events, or the voxel water shader
+   (`uVoxelShade`) never compiled. The sky check loads a level whose north-west corner is open to the sky up to the
+   map's edge, with six images the page makes, each one colour with a darker right half. It looks north, east, south,
+   west, up and down (`shot_29_sky_north` … `shot_34_sky_down`), and `cdp.mjs` fails unless each direction shows its own
+   image, unmirrored and the right way up. The light check loads a dark level of two rooms with a closed door between
+   them, a torch and a monster in the west one. It snaps each room with the torch lit and out (`shot_35_light_west_lit`
+   … `shot_38_light_east_out`), then the east room with the door open (`shot_39_light_east_open`). `cdp.mjs` fails
+   unless putting the torch out darkens its room, the monster included, and lightens nothing, the east room stays the
+   same pixel for pixel, and the open door lets light in. Look at the screenshots: each must show its effect mid-play.
+   The palette check is off (`#…check` turns it on; it paints off-palette pixels magenta). SwiftShader is slow: allow a
+   minute or two.
 
 ## 13c Engine dependency
 
-atomic-core is installed from GitHub (`github:philbgarner/atomic-core#v1.0.31`, which has
+atomic-core is installed from GitHub (`github:philbgarner/atomic-core#v1.0.32`, which has
 `VoxelFluidSurfaceHandle.setPours` (Water source streams), and has the billboard effects API (`registerBillboardEffect`,
 `ObjectPlacement.effects` / `tint` / `tintStrength`, the `effectClock` renderer option) used for sprite effects and
 tint, a 256-colour palette check, `renderer.getCameraPosition()` (the camera's tweened base position and yaw) used to

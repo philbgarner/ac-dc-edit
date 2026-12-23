@@ -8,6 +8,19 @@ The sprite effect stack drawn now on a billboard of the current level, as `Sprit
 runtime, else the authored `props.effects` (`[]` when it has none). `null` for an unknown target. See "Sprite effects"
 below for `target`.
 
+### `setLight(id, on)`
+
+Light a piece of furniture that gives light (section 5, `decoration`), or put it out; returns `true` when it is now as
+asked, also when it was already. `id` is an object id on the current level. It passes no turn and works while paused.
+A change fires `light` with `by: "host"`; no change fires nothing. The state lasts across revisits, is saved in
+checkpoints and is reset by `restart()`. Wrong argument types throw a readable `Error`; an unknown id, furniture that
+doesn't give light, a destroyed piece or no level loaded returns `false` and logs a `console.warn`.
+
+### `getLights()`
+
+The current level's lights, lit or not, without destroyed ones, as copies:
+`{ id, name, x, z, on, colour, brightness, radius }[]`. `x`/`z` is where the piece stands now. `[]` with no level.
+
 ### `setTint(objectId, colour, strength?)`
 
 Tint a billboard or a wall, floor or ceiling decal (section 5, "Tint"); returns `true` when applied. `objectId` is the

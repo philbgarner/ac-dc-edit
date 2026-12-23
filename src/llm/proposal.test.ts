@@ -88,6 +88,31 @@ describe("applyProposalToLevel", () => {
     expect(r.skipped).toEqual(["a (Room 1): broken link"]);
   });
 
+  it("skips a portcullis whose plate a later row walls in", () => {
+    const level = twoRoomLevel();
+    const crate = (id: string, x: number, z: number) => obj(id, x, z, { kind: "decoration", props: { blocksMovement: true } });
+    level.objects.push(obj("start", 3, 3, { kind: "playerStart", props: {} }), crate("old", 2, 1));
+    const door = obj("door", 4, 3, { kind: "trap", trapType: "door", props: { startsLocked: true } });
+    const plate = obj("plate", 1, 1, { kind: "trap", trapType: "pressurePlate", props: {} });
+    const gate = row("gate", [door, plate], { links: [{ id: "l", from: "plate", to: "door", action: "open", event: "enter" }] });
+    expect(applyProposalToLevel(level, proposal(level, [gate]))).toMatchObject({ applied: 1, skipped: [] });
+    expect(applyProposalToLevel(level, proposal(level, [gate, row("crate", [crate("new", 1, 2)])])))
+      .toMatchObject({ applied: 1, skipped: ["gate (Room 1): its plate or lever can't be reached"] });
+  });
+
+  it("skips a portcullis whose plate is now behind its door", () => {
+    const level = twoRoomLevel();
+    const door = obj("door", 4, 3, { kind: "trap", trapType: "door", props: { startsLocked: true } });
+    const plate = obj("plate", 2, 3, { kind: "trap", trapType: "pressurePlate", props: {} });
+    const p = proposal(level, [row("row", [door, plate], { links: [{ id: "l", from: "plate", to: "door", action: "open", event: "enter" }] })]);
+    expect(applyProposalToLevel(level, p)).toMatchObject({ applied: 1, skipped: [] });
+    level.objects.push(obj("start", 6, 3, { kind: "playerStart", props: {} }));
+    expect(applyProposalToLevel(level, p)).toMatchObject({ applied: 0, links: [], skipped: ["row (Room 1): its plate or lever can't be reached"] });
+    level.objects = [];
+    level.graph = undefined;
+    expect(applyProposalToLevel(level, p).skipped).toEqual(["row (Room 1): the level has no player start, start room or stairs"]);
+  });
+
   it("changes room text only on an unnamed, undescribed room, and the type only from none", () => {
     const level = twoRoomLevel();
     level.rooms[2] = { ...level.rooms[2], name: "Armoury" };

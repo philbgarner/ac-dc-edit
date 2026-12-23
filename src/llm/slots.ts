@@ -61,8 +61,21 @@ function gaps(level: Level, accept: (own: number, sides: [number, number]) => bo
 const doorwayCells = (level: Level, roomId: number): CellRef[] => gaps(level, (own, sides) => own !== roomId && sides.includes(roomId));
 
 /** Every doorway cell of every room on the level, as `z * width + x`. */
-const allDoorwayIndices = (level: Level): Set<number> =>
+export const allDoorwayIndices = (level: Level): Set<number> =>
   new Set(gaps(level, (own, sides) => sides.some((r) => r !== own)).map((c) => c.z * level.width + c.x));
+
+/** The wall-mount slots on these cells, in the order given (none on a doorway cell). */
+export function wallSlotsAt(level: Level, cells: readonly CellRef[]): WallSlot[] {
+  const doorways = allDoorwayIndices(level);
+  const wall: WallSlot[] = [];
+  for (const c of cells) {
+    if (doorways.has(c.z * level.width + c.x)) continue;
+    for (let d = 0; d < 4; d++) {
+      if (isSolid(level, c.x + FACING_STEP[d].x, c.z + FACING_STEP[d].z)) wall.push({ x: c.x, z: c.z, facing: ((d + 2) % 4) as Facing });
+    }
+  }
+  return wall;
+}
 
 export function roomSlots(level: Level, roomId: number): RoomSlots {
   const { width, height } = level;
@@ -80,14 +93,7 @@ export function roomSlots(level: Level, roomId: number): RoomSlots {
   const solidDir = (c: CellRef, d: number) => isSolid(level, c.x + FACING_STEP[d].x, c.z + FACING_STEP[d].z);
   const corner = floor.filter((c) => [0, 1, 2, 3].some((d) => solidDir(c, d) && solidDir(c, (d + 1) % 4)));
 
-  const doorways = allDoorwayIndices(level);
-  const wall: WallSlot[] = [];
-  for (const c of floor) {
-    if (doorways.has(c.z * width + c.x)) continue;
-    for (let d = 0; d < 4; d++) if (solidDir(c, d)) wall.push({ x: c.x, z: c.z, facing: ((d + 2) % 4) as Facing });
-  }
-
-  return { roomId, floor, center, corner, wall, doorway: doorwayCells(level, roomId) };
+  return { roomId, floor, center, corner, wall: wallSlotsAt(level, floor), doorway: doorwayCells(level, roomId) };
 }
 
 /** `z * width + x` of every object's cell, its area cells and its `to` cell. */

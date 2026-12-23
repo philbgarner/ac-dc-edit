@@ -4,14 +4,19 @@
 
 ```ts
 interface Project {
-  version: number;            // PROJECT_VERSION (currently 14)
+  version: number;            // PROJECT_VERSION (currently 15)
   meta: { title: string; author: string; description: string };
   levels: Level[];
   brushes: Brush[];           // the saved brush palette
   startLevelId: string;       // level holding the player start (fallback: first level)
   gameplay: GameplaySettings; // play settings, see below
   fluids?: FluidTypeDef[];    // the Water source's fluid types (built-ins edited, plus custom ones); absent = the built-ins. See "Fluids" below
+  skies?: SkyDef[];           // skyboxes the levels can show, at most 16; absent = none. Replaced as a whole on every change (the autosave compares by reference)
 }
+
+// A sky (src/model/sky.ts). faces: px east, nx west, py up, ny down, pz south, nz north; each a square PNG data
+// URL of at most 256 pixels. A missing face shows the level's background colour.
+interface SkyDef { id: string; name: string; faces: Partial<Record<"px" | "nx" | "py" | "ny" | "pz" | "nz", string>> }
 
 interface GameplaySettings {
   mode?: "auto" | "realtime" | "turnBased"; realtime: boolean; tickMs: number; clickRange?: number; // section 4.6, 8
@@ -78,16 +83,19 @@ interface Level {
   defaultTextures?: { wallTile?: string; floorTile?: string; ceilTile?: string; topTile?: string | null }; // this level's default surface textures (atlas sprite names); unset = the texture pack's role; topTile null = None (no tops)
   defaultTextures?: { wallTile?: string; floorTile?: string; ceilTile?: string; topTile?: string | null }; // this level's default surface textures (atlas sprite names); unset = the texture pack's role; topTile null = None (no tops)
   background?: string;     // first-person background colour: a hex colour, normally one of the level's palette colours; unset = #000000
+  ambientLight?: number;   // brightness of the first-person view without lights, 0..1 in steps of 0.01; unset = 1, fully lit. Cleaned on load
   palette?: string[];      // the level's colour palette: 1-255 lowercase #rrggbb, unique, in order; absent = VGA 16 (PALETTE)
   fluidLooks?: Record<string, Partial<FluidLook>>; // this level's overrides of fluid looks by fluid id (look fields only; an overriding bands list or foam block replaces the type's whole one, foam: null = no foam on this level); absent = the project's looks
   graph?: LevelGraph;      // the generator's room graph, for levels made with "+ Level → Generate" (section 4.6); absent on hand-made levels; cleaned on load
+  skyId?: string;          // the sky shown over open sky cells, an id in Project.skies; absent or unknown = the background colour
+  skyWalls?: number;       // extra wall rows (1–4) above the ceiling line around open sky cells; absent = none
 }
 
 interface CellLayers {
   solid: Uint8Array;      // 1 = rock, 0 = open
   roomId: Uint8Array;     // 0 = null room, 1–255
   floorH: Int8Array;      // signed steps
-  ceilH: Int8Array;       // signed steps (+ lowers the ceiling)
+  ceilH: Int8Array;       // signed steps (+ lowers the ceiling); -128 (SKY_CEIL) = open to the sky, no ceiling
   floorTile: Uint8Array;  // 1-based index into Project.tiles (a texture stack); 0 = level default
   wallTile: Uint8Array;   // as floorTile; wall textures live on solid cells
   ceilTile: Uint8Array;   // as floorTile

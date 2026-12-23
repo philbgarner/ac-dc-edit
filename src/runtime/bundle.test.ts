@@ -26,8 +26,8 @@ describe("game export → runtime levels", () => {
     const bundle = parseGameExport(viaJson(await exportGame(p)));
     expect(bundle.version).toBe(GAME_EXPORT_VERSION);
     expect(bundle.tiles).toEqual(p.tiles);
-    // An absent drawTops is filled in as on, and an absent bumpAmount as 1.
-    expect(bundle.graphics).toEqual({ ...p.graphics, drawTops: true, bumpAmount: 1 });
+    // An absent drawTops is filled in as on, and an absent bumpAmount as 1, and an absent cornerShading as 0.
+    expect(bundle.graphics).toEqual({ ...p.graphics, drawTops: true, bumpAmount: 1, cornerShading: 0 });
     expect(bundle.gameplay).toEqual(p.gameplay);
     expect(bundle.textureRoles.wallTile).toBeTruthy();
     const levels = levelsFromExport(bundle);
@@ -93,10 +93,10 @@ describe("game export → runtime levels", () => {
       p.graphics.drawTops = false;
       return p;
     };
-    it("a version 10 export carries the top layers, drawTops and no Top role when there is none", async () => {
+    it("an export carries the top layers, drawTops and no Top role when there is none", async () => {
       const p = topped();
       const bundle = parseGameExport(viaJson(await exportGame(p)));
-      expect(bundle.version).toBe(10);
+      expect(bundle.version).toBe(GAME_EXPORT_VERSION);
       expect(bundle.graphics.drawTops).toBe(false);
       expect(bundle.textureRoles).not.toHaveProperty("topTile");
       const got = levelsFromExport(bundle).get(p.levels[0].id)!;
@@ -564,5 +564,45 @@ describe("generated room graph (Roguelike.graph)", () => {
     const raw = viaJson(await exportGame(project()));
     (raw.levels[0].Roguelike as { graph?: unknown }).graph = { generator: "bsp", seed: 1, rooms: [{ id: 999 }] };
     expect([...levelsFromExport(parseGameExport(raw)).values()][0]).not.toHaveProperty("graph");
+  });
+});
+
+describe("ambient light in a game export", () => {
+  it("round-trips, is cleaned, and an export without it has none", async () => {
+    const p = project();
+    p.levels[0].ambientLight = 0.2;
+    const raw = viaJson(await exportGame(p));
+    const read = (v: unknown) => {
+      (raw.levels[0].Roguelike as { ambientLight?: unknown }).ambientLight = v;
+      return levelsFromExport(parseGameExport(viaJson(raw))).get(p.levels[0].id)!;
+    };
+    expect(read(0.2).ambientLight).toBe(0.2);
+    expect(read(-4).ambientLight).toBe(0);
+    for (const v of [undefined, 1, "0.2"]) expect(read(v)).not.toHaveProperty("ambientLight");
+  });
+});
+
+describe("skies in a game export", () => {
+  it("round-trips the levels' sky and sky cells, drops paths in face names and an unknown sky", async () => {
+    const p = project();
+    const l = p.levels[0];
+    p.skies = [{ id: "dusk", name: "Dusk", faces: { px: "data:image/png;base64,AA==" } }];
+    l.skyId = "dusk";
+    l.skyWalls = 3;
+    l.cells.ceilH[cellIndex(l, 3, 3)] = -128;
+    const raw = viaJson(await exportGame(p));
+    const bundle = parseGameExport(raw);
+    expect(bundle.skies).toEqual([{ id: "dusk", name: "Dusk", faces: { px: "sky1_east.png" } }]);
+    const got = levelsFromExport(bundle).get(l.id)!;
+    expect([got.skyId, got.skyWalls, got.cells.ceilH[cellIndex(l, 3, 3)]]).toEqual(["dusk", 3, -128]);
+    const odd = parseGameExport({ ...raw, skies: [{ id: "x", faces: { px: "../a.png", nx: "http://h/a.png", ny: "ok.png", zz: "b.png" } }, "no", { name: "no id" }] });
+    expect(odd.skies).toEqual([{ id: "x", name: "Sky", faces: { ny: "ok.png" } }]);
+    expect(levelsFromExport(odd).get(l.id)).not.toHaveProperty("skyId");
+  });
+  it("an older export has none", async () => {
+    const raw = { ...viaJson(await exportGame(project())), version: 10 };
+    const bundle = parseGameExport(raw);
+    expect(bundle).not.toHaveProperty("skies");
+    for (const k of ["skyId", "skyWalls"]) expect([...levelsFromExport(bundle).values()][0]).not.toHaveProperty(k);
   });
 });

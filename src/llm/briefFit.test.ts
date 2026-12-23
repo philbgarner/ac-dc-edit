@@ -201,6 +201,13 @@ describe("briefProposal", () => {
     expect(avoided.rows.map((r) => r.objects[0].props.itemIds)).toEqual([["i2"], ["i2"]]);
   });
 
+  it("puts a portcullis plate on the party's side of a dead-end room", () => {
+    const p = briefProposal(chainLevel(), project(), brief({ hazards: [{ room: "d", recipe: "plate-opens-portcullis", strength: 2 }] }), identityMap(), opts);
+    const objects = p.rows.flatMap((r) => r.objects);
+    const where = (type: string) => objects.filter((o) => o.trapType === type).map((o) => `${o.x},${o.z}`);
+    expect([where("door"), where("pressurePlate")]).toEqual([["12,3"], ["10,3"]]);
+  });
+
   it("keeps additions off the player start and warns when a recipe can't fit", () => {
     const p = briefProposal(chainLevel(), project(), brief({ hazards: [{ room: "a", recipe: "tile-spike-trap", strength: 2 }] }), identityMap(), opts);
     expect(p.rows[0].objects[0]).not.toMatchObject({ x: 2, z: 3 });

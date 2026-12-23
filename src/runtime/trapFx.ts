@@ -1,37 +1,35 @@
 /**
  * Trap particle effects: turns the simulator's `fx` events (see TrapFx in
  * src/traps/simulate.ts) into atomic-core particle emitters. Colours are
- * ramps designed on ROGUELIKE_32 (brightest first) and snapped to the level's palette
- * (rampsFor), so the particles stay inside the level palette.
+ * ramps of fixed hex colours (brightest first), matched to the level's palette by
+ * hue (rampsFor), so the particles stay inside the level palette.
  * Shared by the editor preview and the standalone runtime (via session.ts).
  */
 import type { DungeonRenderer, EmitterHandle, ParticleEmitterSpec, ParticlePoint, ParticleVec } from "atomic-core";
-import { nearestIn, ROGUELIKE_32 } from "../palette";
+import { NEUTRAL_CHROMA, nearestHue, nearestIn, oklchOf } from "../palette";
 import { FACING_STEP, type TrapFx } from "../traps/simulate";
 import type { CellRef, Facing } from "../model/types";
 
-const ramp = (...i: number[]) => i.map((k) => ROGUELIKE_32[k]);
-
-/** Colour ramps by name, as designed (every entry a ROGUELIKE_32 colour). Exported for tests. */
+/** Colour ramps by name, as designed. Exported for tests. */
 export const FX_RAMPS = {
-  poison: ramp(17, 16, 15, 13),
-  sleep: ramp(2, 3),
-  mist: ramp(30, 8, 11),
-  acid: ramp(20, 17, 19, 13),
-  flame: ramp(20, 26, 29, 23),
-  spray: ramp(19, 23),
-  frost: ramp(30, 8, 12, 9),
-  lightning: ramp(30, 20, 8, 7),
-  arrow: ramp(25, 24, 27),
-  dust: ramp(25, 24, 11, 13),
-  rubble: ramp(4, 13),
-  flash: ramp(30, 20, 8, 11),
-  paralysis: ramp(12, 7, 3),
-  fear: ramp(0, 29, 23),
-  teleport: ramp(8, 7, 3),
-  metal: ramp(11, 4),
-  blood: ramp(0, 29, 23),
-  charm: ramp(30, 2, 3),
+  poison: ["#81dd36", "#4fac1c", "#217b53", "#4e4f4f"],
+  sleep: ["#cb60a7", "#5b2a70"],
+  mist: ["#ffffff", "#bcd0fb", "#8398a4"],
+  acid: ["#faee20", "#81dd36", "#767f31", "#4e4f4f"],
+  flame: ["#faee20", "#d55614", "#971d1d", "#3f3c38"],
+  spray: ["#767f31", "#3f3c38"],
+  frost: ["#ffffff", "#bcd0fb", "#44bfdc", "#4883ff"],
+  lightning: ["#ffffff", "#faee20", "#bcd0fb", "#4153d8"],
+  arrow: ["#e9b282", "#ce894b", "#763c24"],
+  dust: ["#e9b282", "#ce894b", "#8398a4", "#4e4f4f"],
+  rubble: ["#6a646d", "#4e4f4f"],
+  flash: ["#ffffff", "#faee20", "#bcd0fb", "#8398a4"],
+  paralysis: ["#44bfdc", "#4153d8", "#5b2a70"],
+  fear: ["#ce3d48", "#971d1d", "#3f3c38"],
+  teleport: ["#bcd0fb", "#4153d8", "#5b2a70"],
+  metal: ["#8398a4", "#6a646d"],
+  blood: ["#ce3d48", "#971d1d", "#3f3c38"],
+  charm: ["#ffffff", "#cb60a7", "#5b2a70"],
 } as const;
 
 type RampName = keyof typeof FX_RAMPS;
@@ -41,15 +39,29 @@ export type FxRamps = { readonly [K in RampName]: readonly string[] };
 
 const rampCache = new WeakMap<readonly string[], FxRamps>();
 
+/** Ramp colours with less chroma than this are pale or grey: matched by plain colour distance, not hue. */
+const PALE_CHROMA = 0.08;
+/** A palette colour whose hue is further off than this (degrees) is another colour: green gas shouldn't turn red. */
+const MAX_HUE_GAP = 40;
+
 /**
- * FX_RAMPS with every entry snapped to its nearest colour in `palette` (nearestIn). Cached by
- * palette identity, so pass the same array to reuse it.
+ * FX_RAMPS with every entry matched to a colour of `palette`: nearestHue; nearestIn for pale and grey
+ * entries, and where the palette has no colour of a similar hue. Cached by palette identity, so pass the
+ * same array to reuse it.
  */
 export function rampsFor(palette: readonly string[]): FxRamps {
   const hit = rampCache.get(palette);
   if (hit) return hit;
+  const match = (c: string) => {
+    const want = oklchOf(c);
+    if (want.C < PALE_CHROMA) return nearestIn(palette, c);
+    const near = nearestHue(palette, c);
+    const got = oklchOf(near);
+    const gap = Math.abs(got.H - want.H);
+    return got.C >= NEUTRAL_CHROMA && Math.min(gap, 360 - gap) <= MAX_HUE_GAP ? near : nearestIn(palette, c);
+  };
   const out = Object.fromEntries(
-    Object.entries(FX_RAMPS).map(([name, r]) => [name, r.map((c) => nearestIn(palette, c))]),
+    Object.entries(FX_RAMPS).map(([name, r]) => [name, r.map(match)]),
   ) as unknown as FxRamps;
   rampCache.set(palette, out);
   return out;
@@ -217,13 +229,13 @@ export interface TrapFxPlayer {
   tick(turn: number): void;
   /** Stop every lingering effect. */
   clear(): void;
-  /** Snap later effects' colours to this palette (lingering emitters keep theirs). */
+  /** Match later effects' colours to this palette (lingering emitters keep theirs). */
   setPalette(palette: readonly string[]): void;
 }
 
-/** Plays trap effects on a level's renderer, in colours snapped to `palette` (rampsFor). */
-export function createTrapFx(renderer: Pick<DungeonRenderer, "addEmitter">, palette: readonly string[] = ROGUELIKE_32): TrapFxPlayer {
-  let ramps = rampsFor(palette);
+/** Plays trap effects on a level's renderer, in colours matched to `palette` (rampsFor). */
+export function createTrapFx(renderer: Pick<DungeonRenderer, "addEmitter">, palette?: readonly string[]): TrapFxPlayer {
+  let ramps: FxRamps = palette ? rampsFor(palette) : FX_RAMPS;
   const lingering = new Map<string, { handles: EmitterHandle[]; until: number }>();
   const stop = (id: string) => {
     lingering.get(id)?.handles.forEach((h) => h.stop());

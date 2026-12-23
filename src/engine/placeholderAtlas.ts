@@ -1,5 +1,5 @@
 /**
- * Runtime-generated Roguelike-palette placeholder atlas, used until real art exists.
+ * Runtime-generated placeholder atlas in the fixed PAL colours, used until real art exists.
  * Draws wall/floor/ceiling tiles plus one billboard sprite per object kind
  * and trap type, packs them into a canvas and hands it to atomic-core's
  * loadMultiAtlas as a data URL.
@@ -7,7 +7,7 @@
 import { loadMultiAtlas, packedAtlasResolver } from "atomic-core";
 import type { AtlasSource, PackedAtlas, TextureAtlasJson } from "atomic-core";
 import type { TileRoles } from "../pixelEditor/types";
-import { ROGUELIKE_32, PAL } from "../palette";
+import { PAL } from "../palette";
 import { AXE_EXTENDED_SPRITE, AXE_MID_SPRITE, BLADE_TYPES, TRAP_TYPES, displayOf, getTrapType, isBladeTrap, isShrine, spriteRotationOf } from "../traps/registry";
 import type { ItemDef, Level, PlacedObject } from "../model/types";
 import { coinSprite, placedItemGold } from "../model/items";
@@ -203,7 +203,7 @@ const drawFloor: Draw = (ctx) => {
   ctx.fillRect(3, 8, 1, 8);
 };
 
-const drawCeil: Draw = (ctx) => speckle(ctx, PAL.ceiling, ROGUELIKE_32[1], ROGUELIKE_32[3], 3);
+const drawCeil: Draw = (ctx) => speckle(ctx, PAL.ceiling, PAL.ceiling, PAL.ceilingFleck, 3);
 
 /** A round "token" sprite with a glyph, readable from any angle. */
 function token(fill: string, glyph: string, fg: string = PAL.black): Draw {
@@ -400,16 +400,16 @@ function buildSprites(): [string, Draw][] {
     ["SB_PLAYER_START", token(PAL.playerStart, "@")],
     ["SB_STAIRS_DOWN", token(PAL.stairs, "▼")],
     ["SB_STAIRS_UP", token(PAL.stairs, "▲")],
-    ["SB_MONSTER", token(PAL.monster, "M", ROGUELIKE_32[30])],
-    ["SB_NPC", token(PAL.npc, "N", ROGUELIKE_32[30])],
+    ["SB_MONSTER", token(PAL.monster, "M", PAL.glyph)],
+    ["SB_NPC", token(PAL.npc, "N", PAL.glyph)],
     ["SB_DECOR", crate(PAL.decoration, "◘")],
     ["SB_LOOT", crate(PAL.loot, "$")],
-    ["SB_LOOT_OPEN", crate(ROGUELIKE_32[19], "·")],
+    ["SB_LOOT_OPEN", crate(PAL.lootOpen, "·")],
     ["SB_ITEM_coins", item(PAL.loot, "$")],
     ["SB_ITEM_treasure", item(PAL.loot, "*")],
-    ["SB_ITEM_consumable", item(ROGUELIKE_32[29], "!", ROGUELIKE_32[30])],
+    ["SB_ITEM_consumable", item(PAL.consumable, "!", PAL.glyph)],
     ["SB_ITEM_key", item(PAL.decoration, "k")],
-    ["SB_ITEM_junk", item(ROGUELIKE_32[4], "x")],
+    ["SB_ITEM_junk", item(PAL.junk, "x")],
     ["SB_TRAP_unknown", token(PAL.decoration, "?")],
     [BLANK_SPRITE, () => {}],
   ];
@@ -417,8 +417,8 @@ function buildSprites(): [string, Draw][] {
     list.push([spriteForTrap(t.id), token(isGate({ kind: "trap", trapType: t.id }) ? PAL.gate : t.category === "effect" ? PAL.trap : PAL.trigger, t.icon)]);
   for (const id of BLADE_TYPES) {
     const icon = getTrapType(id)!.icon;
-    if (!slidesOut(id)) list.push([bladeFrameSprite(id, 1), token(ROGUELIKE_32[29], icon)]);
-    list.push([bladeFrameSprite(id, 2), token(ROGUELIKE_32[30], icon)]);
+    if (!slidesOut(id)) list.push([bladeFrameSprite(id, 1), token(PAL.bladeMid, icon)]);
+    list.push([bladeFrameSprite(id, 2), token(PAL.bladeFull, icon)]);
   }
   list.push(["SB_TRAP_lever_on", token(PAL.trigger, "⊤")]);
   list.push(["SB_TRAP_wallButton_pressed", token(PAL.trigger, "◦")]);

@@ -49,6 +49,15 @@ pack is used instead of them. The export's `textureRoles` choose the wall, floor
 every atlas surface; without it every surface is flat. A non-string `height` rejects `load`, and so does a failed fetch:
 `Roguelike.load: couldn't load texturePack.height <url> (…)`.
 
+### `skyBase`
+
+*Default:* `""` (the page's own folder)
+
+The folder or URL the sky images are read from, for a game loaded from JSON: the export's `skies` name them, e.g.
+`sky1_north.png` (section 10.2). It goes in front of the name as it is, so end a folder with `/`. A zip has the images
+in it and doesn't use this. A non-string rejects `load`, and so does an image that can't be read:
+`Roguelike.load: couldn't load sky image <file> (…)`.
+
 ### `sfxBase`
 
 *Default:* `"sfx/"`
@@ -200,7 +209,10 @@ Override some of them, e.g. `{ cameraOffsetY: 0.3, drawTops: false }`. `drawTops
 draws the cell tops in play; they only show with a raised camera. A non-boolean `drawTops` rejects `load`.
 `setTopsVisible` overrides it later. `bumpAmount` (default the export's, else `1`) scales the texture pack's height maps
 (0 = off, 2 = double); values outside 0..2 are clamped, and a value that isn't a finite number rejects `load`
-(`graphics.bumpAmount must be a number from 0 to 2 (got …)`). `setBumpAmount` overrides it later.
+(`graphics.bumpAmount must be a number from 0 to 2 (got …)`). `setBumpAmount` overrides it later. `cornerShading`
+(default the export's, else `0`) darkens the inner corners of rooms (0 = off, 1 = black in the corner); values outside
+0..1 are clamped, and a value that isn't a finite number rejects `load` (`graphics.cornerShading must be a number from 0
+to 1 (got …)`). `setCornerShading` overrides it later.
 
 ### `paletteTolerance`
 

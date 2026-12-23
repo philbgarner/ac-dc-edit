@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import atlas from "../assets/tileAtlas.json";
 import type { Level, PlacedObject } from "../model/types";
 import { isGate } from "./gates";
+import { PICKABLE_DAMAGE_TYPES } from "../model/damage";
 import { CP437_CHARS } from "../engine/asciiGlyphs";
 import { enumOptions, paramRowKeys, dormantOf, REMOVED_TRAP_TYPES, swayEnabled, checkpointName, checkpointRange, isCheckpoint, AXE_EXTENDED_SPRITE, AXE_MID_SPRITE, BLADE_TYPES, DEFAULT_DROPPED_FURNITURE, DEFAULT_PARTY_AC, DEFAULT_PARTY_ATTACK_BONUS, DEFAULT_PARTY_DAMAGE, DEFAULT_PLAYER_HP, partyStatsOf, DROPPED_FURNITURE_PARAMS, OBJECT_PARAMS, PLATE_WHO, TRIGGER_WHO, startingHp, defaultProps, displayOf, getTrapType, isBladeTrap, isDestructible, paramsFor, isSign, MAGICAL_DEFAULT_TYPES, QUEST_CHANNEL, questTokenOf, SIGN_CHANNEL, signReadOn, slideAnchorOf, slideDirectionOf, spriteQuarterTurnsOf, spriteRotationOf, TRAP_TYPES, TINT_HELP, WARD_SPRITE, WARD_TINT, paramEdit, trapDamageType, variantDamageType } from "./registry";
 
@@ -325,6 +326,11 @@ describe("monster combat params", () => {
     expect(p).not.toHaveProperty("resists");
   });
 
+  it("damageResists is a damage type list after AC, defaulting to none", () => {
+    expect(OBJECT_PARAMS.monster.find((q) => q.key === "damageResists")).toMatchObject({ type: "damageTypes", default: [], options: PICKABLE_DAMAGE_TYPES });
+    expect(defaultProps(OBJECT_PARAMS.monster)).toMatchObject({ damageResists: [] });
+  });
+
   it("smashesFurniture is a bool after damage and its type, defaulting to false", () => {
     const keys = OBJECT_PARAMS.monster.map((q) => q.key);
     expect(keys.indexOf("smashesFurniture")).toBe(keys.indexOf("damageType") + 1);
@@ -427,11 +433,12 @@ describe("falling block dropped furniture", () => {
     expect(Object.isFrozen(DEFAULT_DROPPED_FURNITURE)).toBe(true);
   });
 
-  it("DROPPED_FURNITURE_PARAMS: Name, then a decoration's fields with no sign-only fields and no sign type", () => {
+  it("DROPPED_FURNITURE_PARAMS: Name, then a decoration's fields with no sign-only or light fields and no sign type", () => {
     const keys = DROPPED_FURNITURE_PARAMS.map((q) => q.key);
     expect(keys[0]).toBe("name");
-    for (const k of ["readOn", "repeat", "maxReads"]) expect(keys).not.toContain(k);
-    const deco = OBJECT_PARAMS.decoration.map((q) => q.key).filter((k) => !["readOn", "repeat", "maxReads"].includes(k));
+    const left = ["readOn", "repeat", "maxReads", "light", "lightColour", "lightBrightness", "lightRadius", "lightStartsOn"];
+    for (const k of left) expect(keys).not.toContain(k);
+    const deco = OBJECT_PARAMS.decoration.map((q) => q.key).filter((k) => !left.includes(k));
     expect(keys.slice(1)).toEqual(deco);
     const type = DROPPED_FURNITURE_PARAMS.find((q) => q.key === "type")!;
     expect(type.options).not.toContain("sign");

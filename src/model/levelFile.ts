@@ -10,10 +10,12 @@ import { LEVEL_FILE_VERSION, LINK_ACTIONS, LINK_EVENTS, ROOM_TYPES } from "./typ
 import { decodeCells, dropRemovedTraps, encodeCells, migrateLinkEvents, legacyIllusionBlocks, legacyIllusionReveal, legacyMagicalTraps, legacyTrapScale, migrateObjects, type SerializedLevel } from "./serialize";
 import { normaliseItem } from "./items";
 import { isLevelDepth, newId, normaliseBackground, normaliseDefaultTextures } from "./ops";
+import { clampAmbient } from "./lights";
 import { normalisePalette } from "../palette";
 import { normaliseFluidLooks } from "./fluids";
 import { normaliseLevelGraph } from "./roomGraph";
 import { TOP_NONE } from "./cellTops";
+import { levelSky, MAX_SKIES, normaliseSkies, normaliseSkyWalls, sameSky, type SkyDef } from "./sky";
 import { DROPPED_FURNITURE_PARAMS, getTrapType, paramsFor, type LevelCellValue, type ParamSchema } from "../traps/registry";
 
 const OBJECT_KINDS = ["playerStart", "stairs", "decoration", "monster", "npc", "loot", "trap", "item"] as const;
@@ -34,6 +36,8 @@ export interface SerializedLevelFile {
   items: ItemDef[];
   /** Level id to level name in the source project, for every destination's level. */
   levelNames: Record<string, string>;
+  /** The level's sky with its images (`level.skyId` is its id). Absent when it shows none. */
+  sky?: SkyDef;
 }
 
 /** A parsed level file: the level's tile layers index into `tiles` (1-based, 0 = default). */
@@ -42,6 +46,8 @@ export interface LevelFile {
   tiles: string[][];
   items: ItemDef[];
   levelNames: Map<string, string>;
+  /** The level's sky; `level.skyId` is its id. */
+  sky?: SkyDef;
 }
 
 const normName = (s: string) => s.trim().toLowerCase();
@@ -125,9 +131,11 @@ export function exportLevelFile(project: Project, levelId: string): LevelFile {
       if (dest && target) levelNames.set(dest.levelId, target.name);
     }
 
-  const { cells: _cells, ...rest } = level;
+  const { cells: _cells, skyId: _skyId, ...rest } = level;
   void _cells;
-  return { level: { ...structuredClone(rest), cells }, tiles, items, levelNames };
+  void _skyId;
+  const sky = levelSky(project.skies, level);
+  return { level: { ...structuredClone(rest), ...(sky ? { skyId: sky.id } : {}), cells }, tiles, items, levelNames, ...(sky ? { sky: structuredClone(sky) } : {}) };
 }
 
 export function levelFileToJson(file: LevelFile): string {
@@ -139,6 +147,7 @@ export function levelFileToJson(file: LevelFile): string {
     tiles: file.tiles,
     items: file.items,
     levelNames: Object.fromEntries(file.levelNames),
+    ...(file.sky ? { sky: file.sky } : {}),
   };
   return JSON.stringify(out);
 }
@@ -185,6 +194,7 @@ export function parseLevelFile(data: unknown): LevelFile {
   if (l.defaultTextures !== undefined && (!isRecord(l.defaultTextures) || Array.isArray(l.defaultTextures))) fail("the level's defaultTextures is not an object");
   const defaultTextures = normaliseDefaultTextures(l.defaultTextures);
   const background = normaliseBackground(l.background);
+  const ambientLight = clampAmbient(l.ambientLight);
   // The level's colour palette: cleaned, or dropped when invalid (the level then uses VGA 16).
   const palette = normalisePalette(l.palette);
   // Fluid look overrides: cleaned, or dropped when nothing valid is left.
@@ -274,6 +284,11 @@ export function parseLevelFile(data: unknown): LevelFile {
     for (const [k, v] of Object.entries(data.levelNames)) if (typeof v === "string") levelNames.set(k, v);
   }
 
+  // The level's sky travels in the file: kept only when the level names it.
+  const fileSky = normaliseSkies([data.sky])?.[0];
+  const sky = fileSky && fileSky.id === l.skyId ? fileSky : undefined;
+  const skyWalls = normaliseSkyWalls(l.skyWalls);
+
   const level: Level = {
     id: l.id,
     name: l.name.trim(),
@@ -286,11 +301,14 @@ export function parseLevelFile(data: unknown): LevelFile {
     ...(isLevelDepth(l.depth) ? { depth: l.depth } : {}),
     ...(defaultTextures ? { defaultTextures } : {}),
     ...(background ? { background } : {}),
+    ...(ambientLight !== undefined ? { ambientLight } : {}),
     ...(palette ? { palette } : {}),
     ...(fluidLooks ? { fluidLooks } : {}),
     ...(graph ? { graph } : {}),
+    ...(sky ? { skyId: sky.id } : {}),
+    ...(skyWalls ? { skyWalls } : {}),
   };
-  return { level, tiles, items: [...items.values()], levelNames };
+  return { level, tiles, items: [...items.values()], levelNames, ...(sky ? { sky } : {}) };
 }
 
 export function levelFileFromJson(json: string): LevelFile {
@@ -331,6 +349,12 @@ export interface LevelImportPlan {
   defaultTextures?: LevelDefaultTextures;
   /** Default textures dropped because the project has no such texture, as "surface: name". */
   droppedDefaultTextures: string[];
+  /** The project sky the level will show: one it already has with the same images, or skyToAdd. Absent = none. */
+  skyId?: string;
+  /** The file's sky, when the project has no sky with the same images (under a fresh id when its own is taken). */
+  skyToAdd?: SkyDef;
+  /** The file has a sky but the project is full: the level comes without it. */
+  skyDropped: boolean;
   /** The imported level has a player start and another level already has one. */
   playerStartConflict: boolean;
   /** Overwriting removes the project's only player start (the replaced level had it, the imported one doesn't). */
@@ -436,6 +460,15 @@ export function planLevelImport(project: Project, file: LevelFile, knownTextures
         });
     }
 
+  // The sky: reuse one with the same images, else bring it along when there is room.
+  const skies = project.skies ?? [];
+  const mySky = file.sky && skies.find((s) => sameSky(s, file.sky!));
+  const skyDropped = !!file.sky && !mySky && skies.length >= MAX_SKIES;
+  const skyToAdd = file.sky && !mySky && !skyDropped
+    ? { ...structuredClone(file.sky), id: skies.some((s) => s.id === file.sky!.id) ? newId("sky") : file.sky.id }
+    : undefined;
+  const skyId = mySky?.id ?? skyToAdd?.id;
+
   const others = project.levels.filter((l) => l !== target && hasStart(l));
   return {
     target,
@@ -448,6 +481,9 @@ export function planLevelImport(project: Project, file: LevelFile, knownTextures
     cleared,
     ...(defaultTextures ? { defaultTextures } : {}),
     droppedDefaultTextures,
+    ...(skyId ? { skyId } : {}),
+    ...(skyToAdd ? { skyToAdd } : {}),
+    skyDropped,
     playerStartConflict: hasStart(file.level) && others.length > 0,
     losesPlayerStart: !!target && hasStart(target) && !hasStart(file.level) && others.length === 0,
     summary: {
@@ -464,6 +500,8 @@ function listShort(parts: string[]): string {
   return parts.length <= MAX_LISTED ? parts.join("; ") : `${parts.slice(0, MAX_LISTED).join("; ")}; and ${parts.length - MAX_LISTED} more`;
 }
 
+const SKY_DROPPED = `the project already has ${MAX_SKIES} skies, so the level comes without its sky`;
+
 export function clearedText(plan: Pick<LevelImportPlan, "cleared">): string {
   return listShort(plan.cleared.map((c) => `${c.label} at (${c.x},${c.z}) to ${c.destination}`));
 }
@@ -478,6 +516,8 @@ export function overwriteConfirmText(plan: LevelImportPlan, name: string): strin
     lines.push(`Adds ${plan.itemsToAdd.length} item(s) and ${plan.tilesToAppend.length} texture stack(s) to the project.`);
   if (plan.cleared.length) lines.push(`${plan.cleared.length} destination(s) will be cleared: ${clearedText(plan)}.`);
   if (plan.droppedDefaultTextures.length) lines.push(`Default textures this project lacks fall back to the pack default: ${listShort(plan.droppedDefaultTextures)}.`);
+  if (plan.skyToAdd) lines.push(`Adds the sky "${plan.skyToAdd.name}" to the project.`);
+  if (plan.skyDropped) lines.push(`${SKY_DROPPED[0].toUpperCase()}${SKY_DROPPED.slice(1)}.`);
   if (plan.losesPlayerStart) lines.push("The replaced level has the project's only player start and the imported one has none: the project will have no player start.");
   lines.push("Overwriting can't be undone (it clears this level's undo history).");
   return lines.join("\n\n");
@@ -491,6 +531,8 @@ export function importStatusText(plan: LevelImportPlan, name: string): string {
   if (plan.itemsKeptYours.length) parts.push(`kept your version of ${plan.itemsKeptYours.length} item(s)`);
   if (plan.cleared.length) parts.push(`warning: cleared ${plan.cleared.length} destination(s): ${clearedText(plan)}`);
   if (plan.droppedDefaultTextures.length) parts.push(`warning: missing default textures use the pack default: ${listShort(plan.droppedDefaultTextures)}`);
+  if (plan.skyToAdd) parts.push(`sky "${plan.skyToAdd.name}" added`);
+  if (plan.skyDropped) parts.push(`warning: ${SKY_DROPPED}`);
   return parts.join(", ");
 }
 
@@ -572,9 +614,12 @@ export function applyLevelImport(project: Project, file: LevelFile, plan: LevelI
     // Overwrite keeps the target's depth; an appended level takes the file's.
     ...(plan.defaultTextures ? { defaultTextures: { ...plan.defaultTextures } } : {}),
     ...(file.level.background ? { background: file.level.background } : {}),
+    ...(file.level.ambientLight !== undefined ? { ambientLight: file.level.ambientLight } : {}),
     ...(file.level.palette ? { palette: [...file.level.palette] } : {}),
     ...(file.level.fluidLooks ? { fluidLooks: structuredClone(file.level.fluidLooks) } : {}),
     ...(file.level.graph ? { graph: structuredClone(file.level.graph) } : {}),
+    ...(plan.skyId ? { skyId: plan.skyId } : {}),
+    ...(file.level.skyWalls ? { skyWalls: file.level.skyWalls } : {}),
     ...(plan.target ? (plan.target.depth !== undefined ? { depth: plan.target.depth } : {}) : file.level.depth !== undefined ? { depth: file.level.depth } : {}),
   };
   if (start.removeImported) level = withoutStarts(level);
@@ -590,6 +635,7 @@ export function applyLevelImport(project: Project, file: LevelFile, plan: LevelI
     ...project,
     tiles: [...project.tiles, ...plan.tilesToAppend.map((s) => [...s])],
     items: [...project.items, ...plan.itemsToAdd.map((it) => structuredClone(it))],
+    ...(plan.skyToAdd ? { skies: [...(project.skies ?? []), plan.skyToAdd] } : {}),
     levels,
     // When this level holds the project's only player start, it is the start level.
     startLevelId: hasStart(level) && !levels.some((l) => l !== level && hasStart(l)) ? level.id : project.startLevelId,

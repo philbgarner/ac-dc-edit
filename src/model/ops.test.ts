@@ -8,7 +8,7 @@ import { projectFromJson, projectToJson } from "./serialize";
 import { normaliseBackground, normaliseDefaultTextures, MAX_TEXTURE_NAME } from "./ops";
 import { PALETTE } from "../palette";
 import { BUILTIN_FLUIDS } from "./fluids";
-import { clampBumpAmount, clampClickRange, createProject, DEFAULT_FLOATING_COLOURS, DEFAULT_GAMEPLAY, DEFAULT_GRAPHICS, effectiveMode, floatingColoursOf, gameplayWithDefaults, levelDepth, normaliseFloatingSettings } from "./ops";
+import { clampBumpAmount, clampClickRange, clampCornerShading, createProject, DEFAULT_FLOATING_COLOURS, DEFAULT_GAMEPLAY, DEFAULT_GRAPHICS, effectiveMode, floatingColoursOf, gameplayWithDefaults, levelDepth, normaliseFloatingSettings } from "./ops";
 import { atlasCatalogue, ITEM_FRAME_NAMES } from "./quality";
 import type { Brush, Level } from "./types";
 import { LAYER_KEYS } from "./types";
@@ -316,7 +316,7 @@ describe("serialization", () => {
     expect(back.brushes[0].floorTile.value).toEqual(["tiles/light0/flagstones"]);
     expect(back.brushes[0].wallTile.value).toEqual([]);
     expect(back.brushes[0].ceilTile.value).toEqual([]);
-    expect(back.graphics).toEqual({ fogNear: 1, fogFar: 7, cameraPitch: 12, wallLightOffset: 0.5, cameraMotion: "linear", cameraMoveMs: 130, cameraTurnMs: 130, cameraOffsetX: 0, cameraOffsetY: 0, cameraOffsetZ: 0, drawTops: true, bumpAmount: 1 }); // older files get the defaults
+    expect(back.graphics).toEqual({ fogNear: 1, fogFar: 7, cameraPitch: 12, wallLightOffset: 0.5, cameraMotion: "linear", cameraMoveMs: 130, cameraTurnMs: 130, cameraOffsetX: 0, cameraOffsetY: 0, cameraOffsetZ: 0, drawTops: true, bumpAmount: 1, cornerShading: 0 }); // older files get the defaults
     expect(back.gameplay).toEqual({ realtime: true, tickMs: 250, clickRange: 3 });
   });
 
@@ -380,6 +380,13 @@ describe("serialization", () => {
     expect(clampBumpAmount(0.456)).toBe(0.46);
     expect(clampBumpAmount(0)).toBe(0);
     expect(clampBumpAmount(1.5)).toBe(1.5);
+  });
+
+  it("clamps the corner shading to 0..1 in steps of 0.01 (bad input → 0)", () => {
+    for (const v of [undefined, null, "0.5", NaN, Infinity]) expect(clampCornerShading(v)).toBe(0);
+    expect(clampCornerShading(-1)).toBe(0);
+    expect(clampCornerShading(0.333)).toBe(0.33);
+    expect(clampCornerShading(2)).toBe(1);
   });
 
   describe("floating number settings", () => {

@@ -13,6 +13,7 @@ interface SerializedProject {
   meta: ProjectMeta;
   brushes: Brush[];
   items?: ItemDef[];     // v3; absent in v2 files (loads as [])
+  skies?: SkyDef[];      // v15; the images are PNG data URLs, so a detailed sky adds 0.5 to 1 MB
   startLevelId: string;
   levels: Array<Omit<Level, "cells"> & {
     cells: Record<LayerKey, string>; // base64; floorRot/wallRot/ceilRot added in project 13 (absent = zeros); topTile/topRot optional, no version bump (absent = zeros)
@@ -56,13 +57,20 @@ missing; an item that already has `empty` is kept). It also added the optional `
 `thrown` (poison / charm) and `use.empty` when missing (the empty medium bottle / the empty philter bottle, added to the
 catalogue if missing; `applyAtlasThrown` in `src/model/quality.ts`), leaving name, sprite and value alone. A project
 already saved at version 14 before `thrown` existed doesn't get it: set Thrown and Becomes on the two items by hand in
-the Items panel. Level files and game exports are unaffected (they carry `thrown` through `normaliseItem`). The texture
-pack is **not** included.
+the Items panel. Level files and game exports are unaffected (they carry `thrown` through `normaliseItem`). Project
+version 15 (level file 9, game export 11) added open sky cells (`ceilH` -128), `skies`, `Level.skyId` and
+`Level.skyWalls`, all optional: older files have none and look the same, with no migration. The version went up so that
+an older build refuses the file: it would draw a sky cell as a very tall shaft. On load `normaliseSkies` keeps skies
+with a unique id and PNG data URLs, at most 16; a `skyId` that names none of them is dropped, and `skyWalls` is rounded
+and clamped to 1–4 (0 or anything else is dropped). The texture pack is **not** included.
 
 `ItemDef.tint`, `ItemDef.tintStrength` and `ItemDef.effects` (written only when set, cleaned by `normaliseItem` on load;
 no version bump; the exported catalogue carries them), `ItemDef.variableQuality`, `ItemDef.article`, `ItemDef.use` and
 `Level.depth` (section 3) are optional and absent in older files. So is `ItemDef.gear` (section 3b): no version bump; an
-older editor that opens and saves a project drops it. A `depth` that isn't an integer 1–99 is dropped on
+older editor that opens and saves a project drops it. `Level.ambientLight` (project, level file and export) and a
+decoration's `light`, `lightColour`, `lightBrightness`, `lightRadius` and `lightStartsOn` props are optional with no
+version bump or migration: without them a level is fully lit, and an older build shows it so. An `ambientLight` is
+clamped to 0–1 on load, and dropped when it is 1 or not a number. A `depth` that isn't an integer 1–99 is dropped on
 load. New projects start with the atlas catalogue; the old premade starter set is gone. **Version 5 migration:** in a
 project saved before version 5, the item-atlas catalogue replaces every item that isn't an atlas item (the old starter
 set and hand-made items alike; `migrateToAtlasItems` in `src/model/quality.ts`). Atlas items already in the catalogue
@@ -123,11 +131,12 @@ the runtime and `.game.json` are unaffected.
 ```ts
 interface SerializedLevelFile {
   format: "Roguelike-level";
-  levelFileVersion: number;               // LEVEL_FILE_VERSION (8)
+  levelFileVersion: number;               // LEVEL_FILE_VERSION (9)
   level: SerializedLevel;                 // as in a project file; floorTile/wallTile/ceilTile/topTile index into `tiles` (a topTile of 255 is None and stays 255); floorRot/wallRot/ceilRot/topRot are copied as they are (not remapped); absent top layers = zeros
   tiles: string[][];                      // only the texture stacks the level uses, in first-use order (0 = default)
   items: ItemDef[];                       // only the items the level references (loot itemIds, Item objects, door keyItemIds), plus the empty bottle (use.empty) of each
   levelNames: Record<string, string>;     // destination level id to its name in the source project
+  sky?: SkyDef;                           // the level's sky with its images; level.skyId is its id (if they differ, both are dropped)
 }
 ```
 
@@ -142,6 +151,11 @@ clears the target's). The colour is set per level in the Level Settings panel an
 play and the runtime only, not the top-down editor. `level.palette` is optional too (no version bump): an array of hex
 colours, cleaned on load (entries lowercased, invalid entries and duplicates dropped, cut to 255), and dropped when
 nothing valid is left, so the level uses VGA 16. An import (overwrite or append) takes the file's palette.
+
+The level's sky comes with it. If the project already has a sky with the same six images, the level uses that one.
+Otherwise the file's sky is added, under a new id when its own is taken. If the project already has 16 skies, the level
+comes without its sky, and the confirm and the status line say so. Overwriting a level takes the file's sky and
+`skyWalls`, or none.
 
 Import matches by level name (case-insensitive, trimmed). A match is replaced after a confirm, keeping its id, tab
 position and depth; this can't be undone, and the confirm warns when it would remove the project's only player start.

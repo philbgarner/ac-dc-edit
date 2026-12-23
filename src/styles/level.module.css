@@ -35,3 +35,11 @@
 /* New level settings: the chosen palette, read-only. */
 .palettePreview { display: flex; flex-wrap: wrap; gap: 1px; max-height: 44px; overflow-y: auto; }
 .palettePreview span { width: 10px; height: 10px; border: 1px solid #000000; }
+
+/* ── Sky ──────────────────────────────────────────────────────────────────── */
+
+.skySlots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.skySlot { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.skySlot img, .skyEmpty { width: 64px; height: 64px; border: 1px solid #000000; image-rendering: pixelated; }
+.skyEmpty { display: flex; align-items: center; justify-content: center; opacity: 0.5; }
+.skySlot > div:last-child { display: flex; }

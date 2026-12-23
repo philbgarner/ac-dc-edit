@@ -103,6 +103,13 @@ describe("topIndexFor", () => {
 });
 
 describe("capY", () => {
+  it("counts open sky as the base ceiling height, for the cell and for the rock beside it", () => {
+    const l = room();
+    l.cells.ceilH[cellIndex(l, 2, 2)] = -128;
+    expect(capY(l, 2, 2)).toBe(CAP_CEILING_HEIGHT);
+    expect(capY(l, 2, 1)).toBe(CAP_CEILING_HEIGHT);
+  });
+
   it("puts an open cell's cap at its own ceiling (raised or lowered)", () => {
     const l = room();
     const i = cellIndex(l, 2, 2);

@@ -29,6 +29,8 @@ import { nextUnusedEvent, objectEvents, oppositeAction } from "../traps/linkEven
 import { isGate } from "../traps/gates";
 import type { QuarterTurns } from "./cellRotation";
 import { TOP_NONE } from "./cellTops";
+import { MAX_SKIES, normaliseSkyWalls, SKY_CEIL, type SkyDef } from "./sky";
+import { clampAmbient } from "./lights";
 import { pruneRoomGraph, type GeneratedLevel } from "./roomGraph";
 import { applyProposalToLevel, checkRows, type ApplyResult, type Proposal } from "../llm/proposal";
 import { keepPlaces, markApplied, newSession, sessionProposal, syncRooms, type FurnishSession } from "../llm/furnishSession";
@@ -241,7 +243,7 @@ export class EditorStore {
       return;
     }
     this.bump(p.levelId, {
-      cells: !!p.cells || !!p.rooms || !!p.defaultTextures || !!p.background || !!p.palette,
+      cells: !!p.cells || !!p.rooms || !!p.defaultTextures || !!p.background || !!p.ambientLight || !!p.palette || !!p.sky,
       objects: !!(p.objects || p.links),
     });
   }
@@ -1232,6 +1234,79 @@ export class EditorStore {
     if (after) l.background = after;
     else delete l.background;
     this.commit({ label: "level background", levelId: id, background: { before, after } });
+  }
+
+  /** Set a level's ambient light (0..1; 1 or undefined = fully lit, the default). Undoable; rebuilds the preview. */
+  setLevelAmbient(id: string, value: number | undefined): void {
+    const l = this.levelById(id);
+    if (!l) return;
+    const before = l.ambientLight, after = clampAmbient(value);
+    if (before === after) return;
+    if (after !== undefined) l.ambientLight = after;
+    else delete l.ambientLight;
+    this.commit({ label: "level ambient light", levelId: id, ambientLight: { before, after } });
+  }
+
+  // ── Sky ────────────────────────────────────────────────────────────────────────
+
+  /** Pick a level's sky (`null` = none) and/or its extra sky wall rows (0 = none). Undoable. */
+  setLevelSky(id: string, patch: { skyId?: string | null; skyWalls?: number }): void {
+    const l = this.levelById(id);
+    if (!l) return;
+    const before = { ...(l.skyId ? { skyId: l.skyId } : {}), ...(l.skyWalls ? { skyWalls: l.skyWalls } : {}) };
+    const skyId = patch.skyId === undefined ? l.skyId : (patch.skyId ?? undefined);
+    const skyWalls = patch.skyWalls === undefined ? l.skyWalls : normaliseSkyWalls(patch.skyWalls);
+    if (skyId === l.skyId && skyWalls === l.skyWalls) return;
+    const after = { ...(skyId ? { skyId } : {}), ...(skyWalls ? { skyWalls } : {}) };
+    const change: Patch = { label: "level sky", levelId: id, sky: { before, after } };
+    applyPatch(l, change, "redo");
+    this.commit(change);
+  }
+
+  /**
+   * Every open cell to open sky (true), or every sky cell back to a normal ceiling (false; rock painted over a sky cell
+   * too, or digging it out would bring the sky back). One undo step.
+   */
+  setCeilingEverywhere(sky: boolean): void {
+    const l = this.level;
+    const writes = [];
+    for (let idx = 0; idx < l.cells.solid.length; idx++) {
+      if (sky ? !l.cells.solid[idx] : l.cells.ceilH[idx] === SKY_CEIL) writes.push({ idx, values: { ceilH: sky ? SKY_CEIL : 0 } });
+    }
+    const cells = writeCells(l, writes);
+    if (cells) this.commit({ label: sky ? "open sky everywhere" : "ceiling everywhere", levelId: l.id, cells });
+  }
+
+  /** Replace the project's skies (always a new array, see Project.skies) and redraw the levels. Not undoable, like the items. */
+  private setSkies(skies: SkyDef[]): void {
+    if (skies.length) this.project.skies = skies;
+    else delete this.project.skies;
+    for (const l of this.project.levels) this.bump(l.id, { cells: true, objects: false });
+    this.changed();
+  }
+
+  /** Add an empty sky; returns its id, or "" when the project is full. */
+  addSky(name: string): string {
+    const skies = this.project.skies ?? [];
+    if (skies.length >= MAX_SKIES) {
+      this.setStatus(`A project holds at most ${MAX_SKIES} skies`);
+      return "";
+    }
+    const id = newId("sky");
+    this.setSkies([...skies, { id, name: name.trim() || "Sky", faces: {} }]);
+    return id;
+  }
+
+  updateSky(id: string, patch: { name?: string; faces?: SkyDef["faces"] }): void {
+    const skies = this.project.skies ?? [];
+    if (!skies.some((s) => s.id === id)) return;
+    this.setSkies(skies.map((s) => (s.id === id ? { ...s, name: patch.name === undefined ? s.name : patch.name.trim() || "Sky", faces: patch.faces ? { ...patch.faces } : s.faces } : s)));
+  }
+
+  /** Delete a sky. Levels that name it show none. */
+  removeSky(id: string): void {
+    const skies = this.project.skies ?? [];
+    if (skies.some((s) => s.id === id)) this.setSkies(skies.filter((s) => s.id !== id));
   }
 
   // ── Level colour palette ───────────────────────────────────────────────────────

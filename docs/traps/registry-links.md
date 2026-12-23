@@ -128,7 +128,8 @@ link, not on the trigger (section 6.5); older saves' trigger `event` is moved on
 A link connects a source object to a target object. Any object may be a source, so effects can chain: for example, darts
 → alarm. A Sign (section 5) is a source too: its links fire each time it is read (they ignore `delay`). Signs cannot be
 link targets. A **monster** can be a target: a link into a dormant monster releases it, whatever the action (section
-7.5); into an awake, released or dead one it does nothing. Link actions:
+7.5); into an awake, released or dead one it does nothing. **Furniture that gives light** (section 5)
+can be a target too, with the actions below; links into other furniture do nothing. Link actions:
 
 | Action | Effect on target |
 | --- | --- |
@@ -137,6 +138,9 @@ link targets. A **monster** can be a target: a link into a dormant monster relea
 | `enable` / `disable` | Set `enabled`. |
 | `open` / `close` | Set the target's open state (drain, door lock). |
 | `lock` / `unlock` | On a Door: lock it or unlock it (`door` event with op `lock`/`unlock`). On loot: lock it or unlock it. On a legacy Door lock: `lock` closes it and `unlock` opens it. On any other trap: same as `disable` / `enable`. |
+
+On a **light**, `activate` and `toggle` switch it, `enable`, `open` and `unlock` light it, and `disable`, `close` and
+`lock` put it out. Nothing happens when it is so already, or when it is destroyed.
 
 On a **Timer**, `activate`, `enable` and `toggle` to enabled enable it and (re)start its countdown; `disable` and
 `toggle` to disabled cancel a running countdown. Restarting a running Timer replaces its countdown, so it never fires

@@ -73,7 +73,8 @@ import { displayOf, dormantOf, isBladeTrap, isDestructible, isRestPoint, isSign,
 import { createBladeAnimator, type BladeAnimator } from "./bladeAnimator";
 import { DISC_OUT, slideOut, slidesOut } from "../traps/bladeAnim";
 import { isValidDice, parseDice, rollDice, rollDie, type Rng } from "../traps/dice";
-import { clampBumpAmount, clampClickRange, DEFAULT_CLICK_RANGE, floatingColoursOf, PLAY_MODES } from "../model/ops";
+import type { SkyImages } from "../engine/skyTexture";
+import { clampBumpAmount, clampClickRange, clampCornerShading, DEFAULT_CLICK_RANGE, floatingColoursOf, PLAY_MODES } from "../model/ops";
 import { visibleWithin, withinSight } from "../engine/fov";
 import { effectiveDisplay, footprintCells, mountWallCell, onOpenSide } from "../traps/target";
 import { canHaveDeathEffect, deathEffectOf, normaliseDeathEffect, type DeathEffect, type DeathEffectInput, type DeathEffectType } from "../model/deathEffects";
@@ -82,6 +83,7 @@ import { fallTarget, sunkenPitCells } from "../model/pitFall";
 import { furnitureLook, furnitureStage, type FurnitureStage } from "../traps/furnitureLook";
 import { dropsFurniture, isSealPieceId, leavesDebris, sealBlockIdOf, sealPieceBlock, sealPieceFor, sealPieceId, sealPieceIndex, sealPieceOf } from "../traps/sealPiece";
 import { illusionBlocks, illusionLook } from "../traps/illusion";
+import { givesLight, lightOf, toCellLight } from "../model/lights";
 import { fluidDamageType, normaliseFluids, type FluidTypeDef } from "../model/fluids";
 import { createFluidWorld, drainCapLevels, fluidElevation, fluidSolidMask, type FluidTap, type FluidWorld, type FluidWorldType } from "./fluid";
 import { samePours, sourcePours } from "./fluidPours";
@@ -379,6 +381,9 @@ export interface AddFluidOptions {
 /** The "checkpoint" event. */
 export type CheckpointEvent = At & { id: string; name: string; x: number; z: number };
 
+/** Furniture that gives light, as getLights() lists it. `x`/`z`: where it stands now. */
+export type LightInfo = { id: string; name: string; x: number; z: number; on: boolean; colour: string; brightness: number; radius: number };
+
 export interface SessionEvents {
   /** A level finished building and is playable (also fires for the first level). */
   /** `palette`: the level's colour palette, as getPalette() returns it (a copy). */
@@ -543,14 +548,16 @@ export interface SessionEvents {
    * Individual trap and monster hits only reach the log (and "sim"); applyDamage hits also fire "furniturehit".
    */
   furnituredestroyed: At & { id: string; name: string; x: number; z: number; sourceId?: string; damageType: DamageType; destroyedSprite: string | null; dropped: FloorItem[]; text: string };
+  /** Furniture that gives light went on or out: a link did it, or setLight ("host"). `x`/`z`: where it stands. Not when it is destroyed. */
+  light: At & { id: string; name: string; x: number; z: number; on: boolean; by: "link" | "host"; text: string };
   /**
    * applyDamage() hit furniture `id` (only applyDamage fires it). `x`/`z`: its live cell. `amount`:
    * the damage dealt; `hp`/`maxHp`: after the hit; `destroyed`: this hit broke it (then it follows
    * "floor" and "furnituredestroyed"). `text`: the log line.
    */
   furniturehit: At & { id: string; name: string; x: number; z: number; amount: number; damageType: DamageType; hp: number; maxHp: number; destroyed: boolean; stage: FurnitureStage; text: string };
-  /** A trap hurt a monster (`dead`: it was slain and removed from play). */
-  monster: At & { id: string; amount: number; damageType?: DamageType; lost?: number; hp: number; dead: boolean; sourceId?: string; text: string };
+  /** A trap or the party hurt a monster (`dead`: it was slain and removed from play). `resisted`: how much its resistance took off `amount` (already applied); absent when nothing. */
+  monster: At & { id: string; amount: number; damageType?: DamageType; lost?: number; resisted?: number; hp: number; dead: boolean; sourceId?: string; text: string };
   /**
    * A slain monster's sprite is gone (section 5, Death effects): after its death effect, or straight
    * after "monster" (dead) for effect "none". `x`/`z`: where it died. `interrupted`: the animation
@@ -665,6 +672,8 @@ export interface SessionOptions {
   levels: (id: string) => Level | undefined;
   /** Project.tiles: the texture stacks cell tile layers index into. */
   tiles: string[][];
+  /** The decoded images of a project sky (Level.skyId), read at every level build. Default: no level shows a sky. */
+  skies?: (skyId: string) => SkyImages | undefined;
   /** The item catalogue (Project.items / GameExport.items) loot rolls resolve `itemIds` against. */
   items?: ItemDef[];
   /** A level's depth for item quality rolls (deeper rolls better qualities). Default: 1 for every level. */
@@ -1031,6 +1040,24 @@ export interface Session {
   setBumpAmount(amount: number): void;
   /** The bump amount in effect: the setBumpAmount override, else `graphics.bumpAmount`, else 1. */
   getBumpAmount(): number;
+  /**
+   * How dark the inner corners of rooms and corridors get in the 3D view: 0 = off, 1 = black in the
+   * corner; values outside 0..1 are clamped. Overrides `graphics.cornerShading` until called again;
+   * lasts across level changes, rebuilds and restart(), and isn't saved in checkpoints
+   * (configuration). With no level loaded it is stored and applied at the next build. Throws a
+   * readable Error unless `amount` is a finite number.
+   */
+  setCornerShading(amount: number): void;
+  /**
+   * Light a piece of furniture that gives light, or put it out (section 11.5g). Current level only; no
+   * turn passes. Fires "light" (`by: "host"`) when it changes; true also when it was so already. Wrong
+   * argument types throw. Unknown, not a light, destroyed or no level: false and a warning.
+   */
+  setLight(id: string, on: boolean): boolean;
+  /** The current level's lights (copies), lit or not, without destroyed ones. `[]` with no level. */
+  getLights(): LightInfo[];
+  /** The corner shading in effect: the setCornerShading override, else `graphics.cornerShading`, else 0. */
+  getCornerShading(): number;
   /**
    * Fluid (section 11.5), on the current level only. addFluid adds `amount` floor steps (default 1)
    * of fluid type `type` (a project fluid id) to each open cell within `radius` cells (default 0 =
@@ -1428,6 +1455,9 @@ export function createSession(opts: SessionOptions): Session {
   const topsOn = () => topsOverride ?? opts.graphics.drawTops !== false;
   /** setBumpAmount's override of graphics.bumpAmount (null = follow the graphics). Configuration: not in checkpoints. */
   let bumpOverride: number | null = null;
+  /** setCornerShading's override of graphics.cornerShading (null = follow the graphics). Configuration: not in checkpoints. */
+  let cornerOverride: number | null = null;
+  const cornerNow = () => cornerOverride ?? clampCornerShading(opts.graphics.cornerShading);
   const bumpNow = () => bumpOverride ?? clampBumpAmount(opts.graphics.bumpAmount ?? 1);
   let mode: PlayMode = opts.mode ?? (opts.realtime === undefined ? DEFAULT_PLAY_MODE : opts.realtime ? "realtime" : "turnBased");
   if (!PLAY_MODES.includes(mode)) throw new Error(`Roguelike: unknown play mode "${String(mode)}"`);
@@ -1687,6 +1717,17 @@ export function createSession(opts: SessionOptions): Session {
   /** Where a decoration stands now (pushed furniture at its live cell). */
   function furnitureCell(cur: Current, o: PlacedObject): CellRef {
     return cur.pos.get(o.id) ?? { x: o.x, z: o.z };
+  }
+
+  /** The furniture on this level that gives light and still stands. */
+  const standingLights = (cur: Current) => cur.level.objects.filter((o) => givesLight(o) && !cur.sim.furnitureState(o.id)?.destroyed);
+
+  /** Hand the renderer the lights that are lit, where they stand now. */
+  function refreshLights(cur: Current) {
+    cur.live.setLights(standingLights(cur).filter((o) => cur.sim.lightOn(o.id)).map((o) => {
+      const c = furnitureCell(cur, o);
+      return toCellLight(lightOf(o)!, c.x, c.z);
+    }));
   }
 
   /** The destroyed sprite destroyed furniture leaves (its debris), or null when it is gone once destroyed. */
@@ -2689,6 +2730,7 @@ export function createSession(opts: SessionOptions): Session {
         mode: "preview", player: to, showHidden, graphics: opts.graphics, doors: doorsByLevel.get(level.id),
         renderSize: opts.renderSize, pixelRatio: 1, canvas: opts.canvas, paletteCheck: checkPaletteFor(paletteCheck, paletteOf(level)),
         ...(partySprite ? { partySprite } : {}),
+        sky: level.skyId ? opts.skies?.(level.skyId) : undefined,
         onClick: (info, e) => clicked(info, e),
       });
     } catch (e) {
@@ -2711,6 +2753,8 @@ export function createSession(opts: SessionOptions): Session {
     if (paletteCheck !== builtCheck) live.setPaletteCheck(checkPaletteFor(paletteCheck, paletteOf(level))); // changed while it was building
     if (topsOverride !== null) live.setTopsDrawn(topsOn()); // the host's setTopsVisible beats graphics.drawTops
     if (bumpOverride !== null) live.setBumpAmount(bumpOverride); // the host's setBumpAmount beats graphics.bumpAmount
+    if (cornerOverride !== null) live.setCornerShading(cornerOverride); // and its setCornerShading graphics.cornerShading
+    if (level.objects.some(givesLight)) refreshLights(cur);
     live.addItems(sim.floorItems());
     // Effect stacks the host set on this level (a revisit, rebuild or checkpoint restore).
     for (const [target, stack] of effectsByLevel.get(level.id) ?? []) live.setObjectEffects(liveEffectId(level, target), stack);
@@ -3550,6 +3594,11 @@ export function createSession(opts: SessionOptions): Session {
         const o = cur.level.objects.find((k) => k.id === ev.illusion!.id);
         if (o) showIllusion(cur, o);
       }
+      if (ev.light) {
+        refreshLights(cur);
+        const o = cur.level.objects.find((k) => k.id === ev.light!.id);
+        if (o) events.emit("light", { ...at, id: o.id, name: furnitureNameOf(o), ...furnitureCell(cur, o), on: ev.light.on, by: ev.light.by, text: ev.text });
+      }
       if (ev.gas && ev.sourceId) puffGas(cur, ev.gas, ev.sourceId);
       if (ev.kind === "token" && ev.token) tokens.apply(ev.token.key, ev.token.op, ev.token.value, ev.sourceId);
       if (ev.kind === "broadcast") {
@@ -3581,6 +3630,7 @@ export function createSession(opts: SessionOptions): Session {
         // A monster smashing furniture in its way lunges at it (no "monsterattack": that's for blows at the party).
         if (o && ev.sourceId && cur.sim.monsterState(ev.sourceId)) cur.live.lungeAttack(ev.sourceId, furnitureCell(cur, o));
         if (o) {
+          if (f.destroyed && givesLight(o)) refreshLights(cur); // it goes out
           // Placed furniture and falling blocks' pieces alike: a hit redraws its HP look; destroyed,
           // the event, then its death effect or debris (or gone) and drops (see destroyFurniture).
           if (f.destroyed) destroyFurniture(cur, o, f, ev.sourceId, ev.text, ev.damageType ?? "magic");
@@ -3588,7 +3638,7 @@ export function createSession(opts: SessionOptions): Session {
         }
       }
       if (ev.monster) {
-        events.emit("monster", { ...at, ...ev.monster, damageType: ev.damageType, sourceId: ev.sourceId, text: ev.text });
+        events.emit("monster", { ...at, ...ev.monster, damageType: ev.damageType, sourceId: ev.sourceId, text: ev.text, ...(ev.resisted ? { resisted: ev.resisted } : {}) });
         // Before the death starts: an instant death removes the placement the number floats over.
         // The HP it actually lost, like the party's number (a save-or-die or an overkill shows what it had left).
         const lostHp = ev.monster.lost ?? ev.monster.amount;
@@ -4000,6 +4050,7 @@ export function createSession(opts: SessionOptions): Session {
       if (after.destroyed) cur.sealed?.delete(id); // a falling block's piece: showFurniture has it now
       if (before.destroyed && !after.destroyed) scheduleRebuild(); // back in play: redraw it from the design
       else if (!after.destroyed || !before.destroyed) showFurniture(cur, o); // silent: no drops, links or event
+      if (givesLight(o)) refreshLights(cur);
     } else {
       const before = o.kind === "loot" ? { ...cur.sim.lootState(id) } : { ...cur.sim.stateOf(id) };
       if (o.trapType === "fallingBlock" && patch.sealed === true) {
@@ -4231,6 +4282,7 @@ export function createSession(opts: SessionOptions): Session {
       if (r.kind === "push") {
         cur.live.moveObject(r.plan.id, r.plan.to.x, r.plan.to.z);
         pos.set(r.plan.id, r.plan.to);
+        if (cur.level.objects.some((o) => o.id === r.plan.id && givesLight(o))) refreshLights(cur);
         movers.push({ id: r.plan.id, at: r.plan.to, prev: r.plan.from });
       }
       return game.player.move(dx, dz);
@@ -4667,6 +4719,16 @@ export function createSession(opts: SessionOptions): Session {
     getBumpAmount() {
       return bumpNow();
     },
+    setCornerShading(amount) {
+      if (typeof amount !== "number" || !Number.isFinite(amount)) {
+        throw new Error(`Roguelike: setCornerShading(amount) needs a finite number (got ${amount === null ? "null" : typeof amount})`);
+      }
+      cornerOverride = clampCornerShading(amount);
+      if (current && !destroyed) current.live.setCornerShading(cornerOverride);
+    },
+    getCornerShading() {
+      return cornerNow();
+    },
     getPalette() {
       return current && !destroyed ? [...paletteOf(current.level)] : [];
     },
@@ -4720,6 +4782,21 @@ export function createSession(opts: SessionOptions): Session {
       const cur = requireFluidLevel("getFluidAt(x, z)");
       requireFluidCell(cur, "getFluidAt(x, z)", x, z);
       return fluidAt(cur, x, z);
+    },
+    setLight(id, on) {
+      if (typeof id !== "string" || !id) throw new Error(`Roguelike: setLight(id, on) needs a furniture id (got ${String(id)})`);
+      if (typeof on !== "boolean") throw new Error(`Roguelike: setLight(id, on) needs on to be true or false (got ${String(on)})`);
+      const cur = current;
+      if (!cur || destroyed) { console.warn("Roguelike: setLight: no level loaded"); return false; }
+      if (!standingLights(cur).some((o) => o.id === id)) { console.warn(`Roguelike: setLight: no standing furniture "${id}" that gives light on this level`); return false; }
+      const evs = cur.sim.setLight(id, on, turn);
+      if (evs.length) apply(cur, evs);
+      return true;
+    },
+    getLights() {
+      const cur = current;
+      if (!cur || destroyed) return [];
+      return standingLights(cur).map((o) => ({ id: o.id, name: furnitureNameOf(o), ...furnitureCell(cur, o), on: !!cur.sim.lightOn(o.id), ...lightOf(o)! }));
     },
     setTint(objectId, colour, strength) {
       if (typeof objectId !== "string" || !objectId) throw new Error(`Roguelike: setTint(objectId, colour, strength?) needs an object id, "item:<uid>" or the player start id (got ${String(objectId)})`);

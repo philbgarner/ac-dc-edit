@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EmitterHandle, ParticleEmitterSpec } from "atomic-core";
-import { PALETTE, ROGUELIKE_32 } from "../palette";
+import { nearestIn, PALETTE } from "../palette";
 import type { TrapFx } from "../traps/simulate";
 import { createTrapFx, FX_RAMPS, fxSpecs, impactSpecs, rampsFor, tuneSpec } from "./trapFx";
 
@@ -31,9 +31,9 @@ function fakeRenderer() {
 }
 
 describe("trap fx presets", () => {
-  it("every preset produces emitters, all in ROGUELIKE_32 colours by default", () => {
-    const palette = new Set<string>(ROGUELIKE_32);
-    for (const ramp of Object.values(FX_RAMPS)) for (const c of ramp) expect(palette.has(c)).toBe(true);
+  it("every preset produces emitters, all in FX_RAMPS colours by default", () => {
+    const palette = new Set<string>(Object.values(FX_RAMPS).flat());
+    for (const c of palette) expect(c).toMatch(/^#[0-9a-f]{6}$/);
     for (const fx of ALL) {
       const specs = [...fxSpecs(fx), ...impactSpecs(fx)];
       expect(specs.length, fx.preset).toBeGreaterThan(0);
@@ -50,6 +50,42 @@ describe("trap fx presets", () => {
       for (const c of s) expect(vga.has(c), `${name} ${c}`).toBe(true);
     }
     expect(rampsFor(PALETTE)).toBe(snapped); // cached by palette identity
+  });
+
+  it("rampsFor keeps the hue on VGA 16", () => {
+    expect(rampsFor(PALETTE)).toEqual({
+      poison: ["#55ff55", "#00aa00", "#00aa00", "#555555"],
+      sleep: ["#ff55ff", "#aa00aa"],
+      mist: ["#ffffff", "#ffffff", "#aaaaaa"],
+      acid: ["#ffff55", "#55ff55", "#00aa00", "#555555"],
+      flame: ["#ffff55", "#aa5500", "#aa0000", "#555555"],
+      spray: ["#00aa00", "#555555"],
+      frost: ["#ffffff", "#ffffff", "#00aaaa", "#5555ff"],
+      lightning: ["#ffffff", "#ffff55", "#ffffff", "#5555ff"],
+      arrow: ["#aa5500", "#aa5500", "#aa0000"],
+      dust: ["#aa5500", "#aa5500", "#aaaaaa", "#555555"],
+      rubble: ["#555555", "#555555"],
+      flash: ["#ffffff", "#ffff55", "#ffffff", "#aaaaaa"],
+      paralysis: ["#00aaaa", "#5555ff", "#aa00aa"],
+      fear: ["#ff5555", "#aa0000", "#555555"],
+      teleport: ["#ffffff", "#5555ff", "#aa00aa"],
+      metal: ["#aaaaaa", "#555555"],
+      blood: ["#ff5555", "#aa0000", "#555555"],
+      charm: ["#ffffff", "#ff55ff", "#aa00aa"],
+    });
+  });
+
+  it("rampsFor matches a grey palette by lightness", () => {
+    const greys = ["#000000", "#555555", "#aaaaaa", "#ffffff"];
+    expect(rampsFor(greys).fear).toEqual(FX_RAMPS.fear.map((c) => nearestIn(greys, c)));
+  });
+
+  it("rampsFor doesn't turn a ramp into the palette's only colour when the hue is far off", () => {
+    const palette = ["#000000", "#555555", "#aaaaaa", "#ffffff", "#aa0000"];
+    const r = rampsFor(palette);
+    for (const name of ["poison", "sleep", "frost"] as const) expect(r[name]).toEqual(FX_RAMPS[name].map((c) => nearestIn(palette, c)));
+    expect(r.poison).not.toContain("#aa0000");
+    expect(r.blood[1]).toBe("#aa0000");
   });
 
   it("fxSpecs and impactSpecs use the ramps they are given", () => {
@@ -69,8 +105,7 @@ describe("trap fx presets", () => {
     expect(r.added[1].colors.every((c) => c === "#00ff00")).toBe(true);
   });
 
-  // Known bug: FX_RAMPS picks ROGUELIKE_32 colours by index, and the indices predate the current palette. Remove `.fails` once fixed.
-  it.fails("every ramp is sorted brightest first", () => {
+  it("every ramp is sorted brightest first", () => {
     const lum = (h: string) => 0.299 * parseInt(h.slice(1, 3), 16) + 0.587 * parseInt(h.slice(3, 5), 16) + 0.114 * parseInt(h.slice(5, 7), 16);
     for (const [name, ramp] of Object.entries(FX_RAMPS)) {
       expect(ramp.length, name).toBeGreaterThanOrEqual(2);

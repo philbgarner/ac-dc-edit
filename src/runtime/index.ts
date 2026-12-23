@@ -16,6 +16,8 @@
 import type { AtlasSource } from "atomic-core";
 export type { DungeonHandle } from "atomic-core";
 import type { GraphicsSettings } from "../model/types";
+import { decodeSky, type SkyImages } from "../engine/skyTexture";
+import type { SkyDef } from "../model/sky";
 import type { GameExport } from "../export/exportGame";
 import { isZip, parseJsonBytes, readGameZip, type PackFiles, type PackJson } from "../export/gameZip";
 import type { ItemDef } from "../model/types";
@@ -82,6 +84,7 @@ export { coinSprite } from "../model/items";
 export { itemDisplayName, QUALITIES, qualityWeights } from "../model/quality";
 export type { ItemNameParts, QualityDef, QualityId } from "../model/quality";
 export type { GearTotals } from "../model/gear";
+export type { LightInfo } from "./session";
 export type { HpChange, PartyState, StatChange } from "./party";
 export { parseGameExport } from "./bundle";
 export type { RoomGraph, RoomGraphRoom } from "../model/roomGraph";
@@ -110,6 +113,12 @@ export interface LoadOptions {
    * `height`: the pack's `<name>.height.png` (optional; without it every surface is flat).
    */
   texturePack?: { image: string; json: string; height?: string };
+  /**
+   * The folder or URL the sky images are read from when the game is loaded from its JSON (its `skies`
+   * name them; they are in the export zip, beside the JSON). Default: the page's own folder. Not
+   * needed with an export zip.
+   */
+  skyBase?: string;
   /** Folder/URL that bare sound names resolve against. Default "sfx/". */
   sfxBase?: string;
   /** Play broadcast sounds. Default true. */
@@ -216,8 +225,8 @@ async function fetchJson(url: string): Promise<unknown> {
 /** What load() plays: an export zip or game JSON, as a URL, a Blob or File, or bytes; or the parsed game JSON. */
 export type GameSource = string | Blob | ArrayBuffer | Uint8Array | GameExport;
 
-/** The game in `source` and, from a zip, its textures. Zip or JSON is told by the content, not the name. */
-async function readSource(source: GameSource): Promise<{ game: unknown; pack: PackFiles | null }> {
+/** The game in `source` and, from a zip, its textures and sky images (by file name). Zip or JSON is told by the content, not the name. */
+async function readSource(source: GameSource): Promise<{ game: unknown; pack: PackFiles | null; images?: ReadonlyMap<string, Uint8Array> }> {
   let bytes: Uint8Array;
   if (typeof source === "string") {
     const res = await fetch(source);
@@ -229,6 +238,19 @@ async function readSource(source: GameSource): Promise<{ game: unknown; pack: Pa
   else return { game: source, pack: null };
   if (isZip(bytes)) return readGameZip(bytes);
   return { game: parseJsonBytes(bytes, typeof source === "string" ? source.slice(0, 200) : "The game export"), pack: null };
+}
+
+/** Decode every sky the game names, from the zip's images or else from `base`. */
+async function loadSkies(skies: readonly SkyDef[], zipped: ReadonlyMap<string, Uint8Array> | undefined, base: string): Promise<Map<string, SkyImages>> {
+  const out = new Map<string, SkyImages>();
+  const urls = new Map<string, string>();
+  for (const [file, png] of zipped ?? []) urls.set(file, pngUrl(png));
+  try {
+    for (const s of skies) out.set(s.id, await decodeSky(s.faces, (file) => urls.get(file) ?? base + file));
+  } finally {
+    for (const url of urls.values()) URL.revokeObjectURL(url);
+  }
+  return out;
 }
 
 interface PackSource {
@@ -250,10 +272,11 @@ async function packFromUrls(pack: NonNullable<LoadOptions["texturePack"]>): Prom
   return packSourceOf((await fetchJson(pack.json)) as PackJson, pack.image, pack.height, () => {});
 }
 
+const pngUrl = (png: Uint8Array) => URL.createObjectURL(new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" }));
+
 function packFromZip(pack: PackFiles): PackSource {
-  const url = (png: Uint8Array) => URL.createObjectURL(new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" }));
-  const image = url(pack.image);
-  const height = pack.height ? url(pack.height) : undefined;
+  const image = pngUrl(pack.image);
+  const height = pack.height ? pngUrl(pack.height) : undefined;
   return packSourceOf(pack.json, image, height, () => {
     URL.revokeObjectURL(image);
     if (height) URL.revokeObjectURL(height);
@@ -303,8 +326,13 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     const bumpAmount: unknown = options.graphics?.bumpAmount;
     if (bumpAmount !== undefined && (typeof bumpAmount !== "number" || !Number.isFinite(bumpAmount)))
       throw new Error(`graphics.bumpAmount must be a number from 0 to 2 (got ${bumpAmount === null ? "null" : typeof bumpAmount === "number" ? String(bumpAmount) : typeof bumpAmount})`);
+    const cornerShading: unknown = options.graphics?.cornerShading;
+    if (cornerShading !== undefined && (typeof cornerShading !== "number" || !Number.isFinite(cornerShading)))
+      throw new Error(`graphics.cornerShading must be a number from 0 to 1 (got ${cornerShading === null ? "null" : typeof cornerShading === "number" ? String(cornerShading) : typeof cornerShading})`);
     const height: unknown = options.texturePack?.height;
     if (height !== undefined && typeof height !== "string") throw new Error(`texturePack.height must be a URL string (got ${height === null ? "null" : typeof height})`);
+    const skyBase: unknown = options.skyBase;
+    if (skyBase !== undefined && typeof skyBase !== "string") throw new Error(`skyBase must be a folder or URL string (got ${skyBase === null ? "null" : typeof skyBase})`);
     paletteCheck = resolvePaletteCheck(options.paletteCheck, options.paletteTolerance);
   } catch (e) {
     throw new Error(`Roguelike.load: ${e instanceof Error ? e.message : String(e)}`);
@@ -313,6 +341,13 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
   const bundle = parseGameExport(read.game);
   const levels = levelsFromExport(bundle);
   const start = startLocation(bundle, levels);
+
+  let skies: Map<string, SkyImages>;
+  try {
+    skies = await loadSkies(bundle.skies ?? [], read.images, options.skyBase ?? "");
+  } catch (e) {
+    throw new Error(`Roguelike.load: ${e instanceof Error ? e.message : String(e)}`);
+  }
 
   const pack = options.texturePack ? await packFromUrls(options.texturePack) : read.pack && packFromZip(read.pack);
   // The roles active at export win; the pack's own roles fill any gaps. Except the Top role: the
@@ -363,6 +398,7 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     renderSize: { width: WIDTH, height: HEIGHT },
     levels: (id) => levels.get(id),
     tiles: bundle.tiles,
+    skies: (id) => skies.get(id),
     items: bundle.items,
     depthOf: (id) => levels.get(id)?.depth ?? 1,
     levelOrder: [...levels.keys()],

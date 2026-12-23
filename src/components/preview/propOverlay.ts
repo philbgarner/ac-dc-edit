@@ -10,6 +10,7 @@ import type { Level, PlacedObject } from "../../model/types";
 export const VISUAL_PROP_KEYS: ReadonlySet<string> = new Set([
   "sprite", "openedSprite", "display", "sway", "swayHops", "artFacing", "frame", "pane", "lockedPane", "openPane", "slide", "hidden", "type",
   "midSprite", "extendedSprite", "brokenSprite", "onSprite", "pressedSprite", "anchor", "slideDirection", "rotate", "slotRotate", "effects", "tint", "tintStrength", "deathEffect",
+  "light", "lightColour", "lightBrightness", "lightRadius",
 ]);
 
 export interface PropOverride {

@@ -20,3 +20,12 @@ export function damageTypeOf(v: unknown, fallback: DamageType): DamageType {
   return fallback;
 }
 
+/**
+ * A saved list of damage types: each entry trimmed and lowercased, unknown ones and non-strings dropped,
+ * each type once, in DAMAGE_TYPES order. Anything that isn't an array gives [].
+ */
+export function damageTypeList(v: unknown): DamageType[] {
+  if (!Array.isArray(v)) return [];
+  const words = new Set(v.map((x) => (typeof x === "string" ? x.trim().toLowerCase() : "")));
+  return DAMAGE_TYPES.filter((t) => words.has(t));
+}

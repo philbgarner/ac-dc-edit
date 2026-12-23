@@ -388,6 +388,7 @@ describe("drainCapLevels", () => {
     expect(drainCapLevels("floor", 0, 0)).toBe(0);
     expect(drainCapLevels("ceiling", 0, 0)).toBe(42);
     expect(drainCapLevels("billboard", 0, 0)).toBe(21);
+    expect(drainCapLevels("ceiling", 0, -128)).toBe(42); // open sky counts as the normal height
     expect(drainCapLevels("wall", 0, 0)).toBe(21);
     // A raised ceiling.
     expect(drainCapLevels("ceiling", 0, -2)).toBe(56);

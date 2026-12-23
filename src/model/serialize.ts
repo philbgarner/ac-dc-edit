@@ -4,12 +4,14 @@ import { LAYER_KEYS, PROJECT_VERSION } from "./types";
 import { normaliseItem } from "./items";
 import { applyAtlasThrown, ATLAS_THROW, atlasCatalogue, healingPotionEmpty, ITEM_FRAME_NAMES, migrateToAtlasItems } from "./quality";
 import { DEFAULT_GRAPHICS, defaultBrush, gameplayWithDefaults, isLevelDepth, normaliseBackground, normaliseDefaultTextures } from "./ops";
+import { clampAmbient } from "./lights";
 import { normalisePalette } from "../palette";
 import { isDefaultFluids, normaliseFluidLooks, normaliseFluids } from "./fluids";
 import { normaliseEffects } from "./spriteEffects";
 import { canHaveDeathEffect, normaliseDeathEffect } from "./deathEffects";
 import { normaliseDialogue } from "./dialogue";
 import { normaliseLevelGraph } from "./roomGraph";
+import { levelSky, normaliseSkies, normaliseSkyWalls } from "./sky";
 import { DEFAULT_DROPPED_FURNITURE, displayOf, getTrapType, isBladeTrap, isCheckpoint, MAGICAL_DEFAULT_TYPES, OLD_AXE_FRAME_DEFAULTS, REMOVED_TRAP_TYPES } from "../traps/registry";
 import { isWallMounted } from "../traps/target";
 import { isLinkEvent, typeEvents } from "../traps/linkEvents";
@@ -406,12 +408,15 @@ export function deserializeProject(data: SerializedProject): Project {
   if (data.format !== "Roguelike-project") throw new Error("Not a Roguelike project file");
   if (data.version > PROJECT_VERSION)
     throw new Error(`Project version ${data.version} is newer than this editor (${PROJECT_VERSION})`);
-  const { format: _format, fluids: rawFluids, ...rest } = data;
+  const { format: _format, fluids: rawFluids, skies: rawSkies, ...rest } = data;
   // Fluid types (optional, unversioned): cleaned; absent when they equal the built-in table.
   const fluids = normaliseFluids(rawFluids);
+  // Skies (optional): cleaned; absent when none is left.
+  const skies = normaliseSkies(rawSkies);
   const project: Project = {
     ...rest,
     ...(isDefaultFluids(fluids) ? {} : { fluids }),
+    ...(skies ? { skies } : {}),
     version: PROJECT_VERSION,
     graphics: { ...DEFAULT_GRAPHICS, ...rest.graphics },
     // `mode` stays absent in older saves: effectiveMode() derives it from `realtime`.
@@ -435,7 +440,7 @@ export function deserializeProject(data: SerializedProject): Project {
       // Per-link trigger events: the trigger's old Event moves onto its links (unversioned).
       const { objects, links } = migrateLinkEvents(dropRemovedTraps({ objects: migrateObjects(l.objects), links: l.links ?? [] }));
       // A depth override is kept only when it's an integer 1..99 (absent = the level's position).
-      const { depth, defaultTextures, background, palette, fluidLooks, graph, ...level } = l;
+      const { depth, defaultTextures, background, ambientLight, palette, fluidLooks, graph, skyId, skyWalls, ...level } = l;
       const dt = normaliseDefaultTextures(defaultTextures);
       const bg = normaliseBackground(background);
       // The colour palette (optional, unversioned): cleaned, or dropped when invalid so levelPalette falls back to VGA 16.
@@ -446,7 +451,9 @@ export function deserializeProject(data: SerializedProject): Project {
       const g = normaliseLevelGraph(graph, new Set(Object.keys(l.rooms ?? {}).map(Number)));
       return {
         ...level, cells, objects, links, ...(isLevelDepth(depth) ? { depth } : {}), ...(dt ? { defaultTextures: dt } : {}), ...(bg ? { background: bg } : {}),
+        ...(clampAmbient(ambientLight) !== undefined ? { ambientLight: clampAmbient(ambientLight) } : {}),
         ...(pal ? { palette: pal } : {}), ...(looks ? { fluidLooks: looks } : {}), ...(g ? { graph: g } : {}),
+        ...(levelSky(skies, { skyId }) ? { skyId } : {}), ...(normaliseSkyWalls(skyWalls) ? { skyWalls: normaliseSkyWalls(skyWalls) } : {}),
       };
     }),
   };

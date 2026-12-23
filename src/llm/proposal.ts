@@ -6,6 +6,7 @@ import { CP437_CHARS, asciiCode } from "../engine/asciiGlyphs";
 import { getTrapType } from "../traps/registry";
 import { doorIsSafe } from "./keyDoor";
 import { conflicts, objectCells, occupancyOf, occupy } from "./occupancy";
+import { controlsReachable, levelOrigin } from "./reach";
 
 export { objectCells };
 
@@ -24,6 +25,10 @@ export const UNNAMED_ROOM = /^Room \d+$/;
 
 const own = (rooms: Record<number, Room>, id: number): Room | undefined =>
   Object.prototype.hasOwnProperty.call(rooms, id) ? rooms[id] : undefined;
+
+/** The row's locked door that one of its own links opens (a portcullis with its plate or lever). */
+const linkedDoor = (row: ProposalRow): PlacedObject | undefined =>
+  row.objects.find((o) => o.kind === "trap" && o.trapType === "door" && o.props.startsLocked === true && row.links.some((l) => l.to === o.id));
 
 /** Check or uncheck these rows (in place). Checking a locked door checks its key; a door whose key is unchecked is unchecked too. */
 export function checkRows(p: Proposal, keys: ReadonlySet<string>, checked: boolean): void {
@@ -54,9 +59,11 @@ export function applyProposalToLevel(level: Level, p: Proposal, itemIds?: Readon
   const openAt = (c: CellRef) =>
     Number.isInteger(c.x) && Number.isInteger(c.z) && c.x >= 0 && c.z >= 0 && c.x < width && c.z < height && level.cells.solid[c.z * width + c.x] === 0;
 
-  // Locked doors go last, so their keys are in place and every other row counts when checking the way to the key.
+  // Locked doors go last, so their keys are in place and every other row counts when checking the way to the key, plate
+  // or lever: first those opened by a link, then those with a key.
   const appliedRows = new Map<string, ProposalRow>();
-  for (const row of [...p.rows.filter((r) => r.keyRow === undefined), ...p.rows.filter((r) => r.keyRow !== undefined)]) {
+  const order = (r: ProposalRow) => (r.keyRow !== undefined ? 2 : linkedDoor(r) ? 1 : 0);
+  for (const row of [0, 1, 2].flatMap((n) => p.rows.filter((r) => order(r) === n))) {
     if (!row.checked) continue;
     const roomName = own(level.rooms, row.roomId)?.name ?? `Room ${row.roomId}`;
     const skip = (reason: string) => skipped.push(`${row.label} (${roomName}): ${reason}`);
@@ -71,6 +78,14 @@ export function applyProposalToLevel(level: Level, p: Proposal, itemIds?: Readon
     if (key && !(row.objects[0] && doorIsSafe({ ...level, objects: [...objects, ...row.objects] }, row.objects[0], key))) {
       skip("its key can't be reached");
       continue;
+    }
+    const door = linkedDoor(row);
+    if (door) {
+      const after = [...objects, ...row.objects];
+      if (!controlsReachable({ ...level, objects: after }, after, door, row.links)) {
+        skip(levelOrigin({ ...level, objects: after }) ? "its plate or lever can't be reached" : "the level has no player start, start room or stairs");
+        continue;
+      }
     }
     for (const o of row.objects) {
       objects.push(structuredClone(o));

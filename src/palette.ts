@@ -1,6 +1,7 @@
 /**
- * Colour palettes: the fixed ROGUELIKE_32 colours of the editor chrome and placeholder art, the VGA 16
- * default for levels (PALETTE), and the helpers that read, clean and build level palettes.
+ * Colour palettes: the named colours of the editor chrome and placeholder art (PAL), the "Roguelike 32"
+ * preset (ROGUELIKE_32), the VGA 16 default for levels (PALETTE), and the helpers that read, clean and
+ * build level palettes.
  */
 // export const PALETTE = [
 // 	"#ce3d48", "#2d1625", "#cb60a7", "#5b2a70",
@@ -14,9 +15,9 @@
 // ] as const;
 
 /**
- * ROGUELIKE_32: the fixed colours of the editor chrome and placeholder art (`PAL`), and the
- * design colours of the trap particle ramps. The array order is the swatch order of
- * public/palette-32-8x.png. Levels don't use it: a level's colours are `level.palette`.
+ * ROGUELIKE_32: the "Roguelike 32" level palette preset, and what {@link nearestPaletteColor}
+ * searches. The array order is the swatch order of public/palette-32-8x.png. A level's colours are
+ * `level.palette`.
  */
 export const ROGUELIKE_32 = [
   "#000000",
@@ -182,39 +183,48 @@ export function paletteFromPixels(rgba: Uint8ClampedArray | Uint8Array, max: num
   return out;
 }
 
-/** Named roles (fixed {@link ROGUELIKE_32} colours) so UI/engine code never hard-codes palette indices. */
+/** Named colour roles of the editor chrome and placeholder art, as fixed hex values (not indices into any palette). */
 export const PAL = {
-  black: ROGUELIKE_32[0],
-  uiBg: ROGUELIKE_32[2],
-  uiPanel: ROGUELIKE_32[9],
-  uiBorder: ROGUELIKE_32[6],
-  uiAccent: ROGUELIKE_32[9],
-  uiText: ROGUELIKE_32[8],
-  uiTextDim: ROGUELIKE_32[11],
-  wall: ROGUELIKE_32[13],
-  wallDark: ROGUELIKE_32[4],
-  floor: ROGUELIKE_32[11],
-  floorDark: ROGUELIKE_32[23],
-  ceiling: ROGUELIKE_32[1],
-  playerStart: ROGUELIKE_32[16],
-  stairs: ROGUELIKE_32[12],
-  decoration: ROGUELIKE_32[24],
-  monster: ROGUELIKE_32[0],
+  black: "#000000",
+  uiBg: "#111122",
+  uiPanel: "#665566",
+  uiBorder: "#282859",
+  uiAccent: "#4883ff",
+  uiText: "#bcd0fb",
+  uiTextDim: "#8398a4",
+  wall: "#4e4f4f",
+  wallDark: "#6a646d",
+  floor: "#8398a4",
+  floorDark: "#3f3c38",
+  ceiling: "#2d1625",
+  playerStart: "#4fac1c",
+  stairs: "#44bfdc",
+  decoration: "#ce894b",
+  monster: "#ce3d48",
   /** NPCs (friendly characters): their map icons, filter chip and area overlay. */
-  npc: ROGUELIKE_32[18],
-  loot: ROGUELIKE_32[20],
+  npc: "#2ed9a3",
+  loot: "#faee20",
   /** Placed floor items (a potion, a coin pile). */
-  item: ROGUELIKE_32[2],
-  trigger: ROGUELIKE_32[20],
-  trap: ROGUELIKE_32[26],
+  item: "#cb60a7",
+  trigger: "#faee20",
+  trap: "#d55614",
   /** Logic gates (AND, OR, NOT): their map icons and filter chip. */
-  gate: ROGUELIKE_32[27],
+  gate: "#a97be0",
   /** Where a trap's effect lands (its target area). */
-  trapTarget: ROGUELIKE_32[29],
-  link: ROGUELIKE_32[20],
-  selection: ROGUELIKE_32[9],
-  ghostDig: ROGUELIKE_32[17],
-  ghostWall: ROGUELIKE_32[0],
+  trapTarget: "#971d1d",
+  link: "#faee20",
+  selection: "#4883ff",
+  ghostDig: "#81dd36",
+  ghostWall: "#ce3d48",
+  /** Placeholder art: the letter on dark tokens. */
+  glyph: "#ffffff",
+  ceilingFleck: "#5b2a70",
+  lootOpen: "#767f31",
+  consumable: "#971d1d",
+  junk: "#6a646d",
+  /** Placeholder blade trap, half and fully out. */
+  bladeMid: "#971d1d",
+  bladeFull: "#ffffff",
 } as const;
 
 /**

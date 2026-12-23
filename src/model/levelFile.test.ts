@@ -752,6 +752,25 @@ describe("level default textures", () => {
   });
 });
 
+describe("level ambient light", () => {
+  it("round trips, is cleaned, and an overwrite import takes the file's value or none", () => {
+    const src = proj();
+    src.levels[0].ambientLight = 0;
+    const file = through(src, "a");
+    expect(file.level.ambientLight).toBe(0);
+    const j = JSON.parse(levelFileToJson(exportLevelFile(src, "a")));
+    j.level.ambientLight = "dark";
+    expect(parseLevelFile(j).level).not.toHaveProperty("ambientLight");
+    const dst = proj();
+    dst.levels[0].ambientLight = 0.5;
+    expect(applyLevelImport(dst, file, planLevelImport(dst, file)).level.ambientLight).toBe(0);
+    const dst2 = proj();
+    dst2.levels[0].ambientLight = 0.5;
+    const plain = through(proj(), "a");
+    expect(applyLevelImport(dst2, plain, planLevelImport(dst2, plain)).level).not.toHaveProperty("ambientLight");
+  });
+});
+
 describe("level background (level file version 5)", () => {
   const withBg = () => {
     const src = proj();
@@ -897,5 +916,77 @@ describe("gas clouds migration in level files", () => {
     expect(o.to).toBeUndefined();
     expect(o.props).not.toHaveProperty("lingerTurns");
     expect(o.props.damage).toBe("1d4");
+  });
+});
+
+describe("a level's sky", () => {
+  const sky = (id: string, img = "AA==", name = "Dusk") => ({ id, name, faces: { nz: `data:image/png;base64,${img}` } });
+  const source = () => {
+    const src = proj();
+    src.skies = [sky("other", "BB=="), sky("dusk")];
+    Object.assign(src.levels[0], { skyId: "dusk", skyWalls: 2 });
+    return src;
+  };
+  const into = (dst: Project, file: LevelFile) => {
+    const plan = planLevelImport(dst, file);
+    return { plan, ...applyLevelImport(dst, file, plan) };
+  };
+
+  it("goes in the file with its images; a level without one carries none", () => {
+    const src = source();
+    const file = through(src, "a");
+    expect(file.sky).toEqual(src.skies![1]);
+    expect(file.level).toMatchObject({ skyId: "dusk", skyWalls: 2 });
+    const none = JSON.parse(levelFileToJson(exportLevelFile(src, "b")));
+    expect(none).not.toHaveProperty("sky");
+    src.levels[1].skyId = "gone";
+    expect(exportLevelFile(src, "b").level).not.toHaveProperty("skyId");
+  });
+  it("a file whose level names another sky than it holds loses both", () => {
+    const json = JSON.parse(levelFileToJson(exportLevelFile(source(), "a")));
+    json.level.skyId = "else";
+    const file = parseLevelFile(json);
+    expect(file).not.toHaveProperty("sky");
+    expect(file.level).not.toHaveProperty("skyId");
+    expect(file.level.skyWalls).toBe(2);
+  });
+  it("import appends a new sky, reuses one with the same images, and renames a taken id", () => {
+    const file = through(source(), "a");
+    const empty = into(createProject(), file);
+    expect(empty.project.skies).toEqual([sky("dusk")]);
+    expect(empty.level).toMatchObject({ skyId: "dusk", skyWalls: 2 });
+    expect(importStatusText(empty.plan, "A")).toContain('sky "Dusk" added');
+
+    const same = createProject();
+    same.skies = [sky("mine", "AA==", "My sky")];
+    const reused = into(same, file);
+    expect(reused.project.skies).toBe(same.skies);
+    expect(reused.level.skyId).toBe("mine");
+
+    const clash = createProject();
+    clash.skies = [sky("dusk", "CC==")];
+    const renamed = into(clash, file);
+    expect(renamed.project.skies).toHaveLength(2);
+    expect(renamed.project.skies![1].id).not.toBe("dusk");
+    expect(renamed.level.skyId).toBe(renamed.project.skies![1].id);
+  });
+  it("a project with no room takes the level without its sky and says so", () => {
+    const full = createProject();
+    full.skies = Array.from({ length: 16 }, (_, i) => sky(`s${i}`, `${String.fromCharCode(65 + i)}B==`));
+    const out = into(full, through(source(), "a"));
+    expect(out.project.skies).toBe(full.skies);
+    expect(out.level).not.toHaveProperty("skyId");
+    expect(importStatusText(out.plan, "A")).toContain("already has 16 skies");
+    expect(overwriteConfirmText(out.plan, "A")).toContain("already has 16 skies");
+  });
+  it("overwriting takes the file's sky, or none", () => {
+    const dst = source();
+    dst.levels[0].skyId = "other";
+    expect(into(dst, through(source(), "a")).level.skyId).toBe("dusk");
+    const plain = source();
+    delete plain.levels[0].skyId;
+    delete plain.levels[0].skyWalls;
+    const over = into(dst, through(plain, "a")).level;
+    for (const k of ["skyId", "skyWalls"]) expect(over).not.toHaveProperty(k);
   });
 });

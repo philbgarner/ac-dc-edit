@@ -4,8 +4,9 @@
 import type { CellRef, Facing, Level, Link, LinkAction, LinkEvent, PlacedObject, Project } from "../model/types";
 import { defaultProps, paramEdit, paramsFor } from "../traps/registry";
 import { applySpan, newId } from "../model/ops";
-import { FACING_STEP, hintPoint, isOpen, sortByPoint, type Hint, type HintKind, type RoomSlots, type WallSlot } from "./slots";
+import { FACING_STEP, hintPoint, isOpen, sortByPoint, wallSlotsAt, type Hint, type HintKind, type RoomSlots, type WallSlot } from "./slots";
 import { avoidTerms, isAvoided, itemObjectProps, propsForNew } from "./catalogue";
+import { closedCells, controlSpots, levelOrigin, lockedIn, sealedRoom } from "./reach";
 import { occupancyOf, occupy, type Occupancy } from "./occupancy";
 import { keepsWayClear, placeItems, type PlacedSpot, type Where } from "./placer";
 
@@ -86,13 +87,36 @@ function gasProps(props: Record<string, unknown>, s: 1 | 2 | 3, avoid: readonly 
   Object.assign(props, paramEdit("gas", "gas", gas));
 }
 
-/** A free doorway of the room with no door on it, nearest the point. */
-function doorCell(ctx: RecipeCtx, point: CellRef | null): CellRef | null {
+/** The free doorways of the room with no door on them, nearest the point first. */
+function doorCells(ctx: RecipeCtx, point: CellRef | null): CellRef[] {
   const doors = new Set(ctx.level.objects.filter((o) => o.kind === "trap" && o.trapType === "door").map((o) => idx(ctx, o)));
-  return freeOrder(ctx, ctx.slots.doorway, point).find((c) => !doors.has(idx(ctx, c))) ?? null;
+  return freeOrder(ctx, ctx.slots.doorway, point).filter((c) => !doors.has(idx(ctx, c)));
 }
 
 const NO_DOORWAY = "no doorway (single-width corridor mouth) into this room";
+
+/**
+ * A doorway to lock and a spot for its plate or lever on the party's side of it: a doorway that seals off a dead-end
+ * room first, then the others. `pick` takes the control from the spots, nearest first.
+ */
+function doorWithControl<T extends CellRef>(
+  ctx: RecipeCtx, point: CellRef | null, pick: (spots: CellRef[]) => T | undefined, noSpot: string,
+): { door: CellRef; control: T } | { error: string } {
+  const cells = doorCells(ctx, point);
+  if (!cells.length) return { error: NO_DOORWAY };
+  const objects = [...ctx.level.objects, ...(ctx.placed ?? [])];
+  if (!levelOrigin({ ...ctx.level, objects })) return { error: "no player start, start room or stairs" };
+  const closed = closedCells(ctx.level, objects);
+  const sealing = new Set(cells.filter((cell) => {
+    const r = lockedIn(ctx.level, objects, cell);
+    return !!r && sealedRoom(ctx.level, closed, r.inside) !== null;
+  }));
+  for (const door of [...sealing, ...cells.filter((c) => !sealing.has(c))]) {
+    const control = pick(controlSpots(ctx.level, objects, door, ctx.taken));
+    if (control) return { door, control };
+  }
+  return { error: noSpot };
+}
 
 export function resolveRecipe(ctx: RecipeCtx, recipeId: string, hint: Hint | null, strength: number): Result {
   const def = recipeById(recipeId);
@@ -192,23 +216,19 @@ export function resolveRecipe(ctx: RecipeCtx, recipeId: string, hint: Hint | nul
       return done(ctx, [plate, pit], [link(plate, pit, "activate", "enter")], [c]);
     }
     case "plate-opens-portcullis": {
-      const d = doorCell(ctx, point);
-      if (!d) return { error: NO_DOORWAY };
+      const found = doorWithControl(ctx, point, (spots) => spots[0], "no reachable spot for the plate");
+      if ("error" in found) return found;
+      const { door: d, control: p } = found;
       const door = trap("door", d.x, d.z);
       door.props.startsLocked = true;
-      const far = (c: CellRef) => Math.max(Math.abs(c.x - d.x), Math.abs(c.z - d.z)) >= 2;
-      const free = freeOrder(ctx, slots.center, d).filter((c) => idx(ctx, c) !== idx(ctx, d));
-      const p = free.find(far) ?? free[0];
-      if (!p) return noCentre;
       const plate = trap("pressurePlate", p.x, p.z);
       plate.props.hidden = false;
       return done(ctx, [door, plate], [link(plate, door, "open", "enter")], [d, p]);
     }
     case "lever-toggles-portcullis": {
-      const d = doorCell(ctx, point);
-      if (!d) return { error: NO_DOORWAY };
-      const l = freeOrder<WallSlot>(ctx, slots.wall, d).find((w) => w.x !== d.x || w.z !== d.z);
-      if (!l) return { error: "no free wall cell for the lever" };
+      const found = doorWithControl<WallSlot>(ctx, point, (spots) => wallSlotsAt(ctx.level, spots)[0], "no reachable wall for the lever");
+      if ("error" in found) return found;
+      const { door: d, control: l } = found;
       const door = trap("door", d.x, d.z);
       door.props.startsLocked = true;
       const lever = trap("lever", l.x, l.z, l.facing);

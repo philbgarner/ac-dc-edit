@@ -66,7 +66,7 @@ interface CheckpointState {
   tokens: Record<string, string | number | boolean>;
   inside: string[];                                  // checkpoints in range then, so a restore doesn't fire again
   levels: Record<string, {                           // every visited level
-    sim: unknown;                                    // the level's Simulator.snapshot() (section 7)
+    sim: unknown;                                    // the level's Simulator.snapshot() (section 7); includes which lights are lit (an older save has none: lit as authored)
     moved: [id: string, x: number, z: number][];     // pushed furniture
     doors: [id: string, open: boolean, locked: boolean][];
     explored: string | null;                         // minimap fog, one byte per cell, base64

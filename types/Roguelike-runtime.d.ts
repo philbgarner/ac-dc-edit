@@ -267,6 +267,28 @@ export interface Game {
   getDamageType(): DamageType
   /** What the party's gear does now (a copy). getStats() stays without it. */
   getGear(): GearTotals
+
+  /** How dark the corners get where walls meet: 0 = off, 1 = black in the corner. Clamped to 0..1; throws unless finite. */
+  setCornerShading(amount: number): void
+  /** The corner shading in effect (0..1). */
+  getCornerShading(): number
+
+  /** Light furniture that gives light on the current level, or put it out. False (with a warning) for anything else; no turn passes. */
+  setLight(id: string, on: boolean): boolean
+  /** The current level's lights (copies), lit or not, without destroyed ones. */
+  getLights(): LightInfo[]
+}
+
+/** Furniture that gives light; `x`/`z`: where it stands now. */
+export interface LightInfo {
+  id: string
+  name: string
+  x: number
+  z: number
+  on: boolean
+  colour: string
+  brightness: number
+  radius: number
 }
 
 export interface GameEvents {
@@ -289,6 +311,21 @@ export interface GameEvents {
     /** How much the party's gear resistance took off `amount` (already applied); absent when nothing. */
     resisted?: number
   }
+  monster: {
+    levelId: string
+    turn: number
+    id: string
+    amount: number
+    damageType?: DamageType
+    /** The HP it actually lost, capped at what it had. */
+    lost?: number
+    hp: number
+    dead: boolean
+    sourceId?: string
+    text: string
+    /** How much the monster's resistance took off `amount` (already applied); absent when nothing. */
+    resisted?: number
+  }
   itemclick: { levelId: string; turn: number; uid: string; item: ItemFound; x: number; z: number; sourceId?: string; reachable: boolean }
   floor: { levelId: string; turn: number; added: FloorItem[]; removed: string[] }
   inventory: {
@@ -300,6 +337,8 @@ export interface GameEvents {
     changed: InventoryEntry[]
     reason: InventoryReason
   }
+  /** Furniture that gives light was lit or put out, by a link or by setLight ("host"). */
+  light: { levelId: string; turn: number; id: string; name: string; x: number; z: number; on: boolean; by: "link" | "host"; text: string }
   partyremoved: object
   error: { error: unknown }
 }
@@ -308,6 +347,10 @@ export interface LoadOptions {
   canvas: HTMLCanvasElement
   sound?: boolean
   texturePack?: { image: string; json: string; height?: string }
+  /** Folder or URL (ending in "/") of the sky images, for a game loaded from JSON. Default: the page's own folder. */
+  skyBase?: string
+  /** Overrides of the export's graphics settings, e.g. `{ cornerShading: 0.5 }`. */
+  graphics?: { bumpAmount?: number; cornerShading?: number }
   on?: { [K in keyof GameEvents]?: (event: GameEvents[K]) => void }
 }
 

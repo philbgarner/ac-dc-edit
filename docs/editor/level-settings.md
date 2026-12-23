@@ -26,6 +26,29 @@ recoloured.
   is `recolourLevel` in `src/model/paletteRemap.ts`; features that store colours elsewhere on an object add a visitor
   with `registerObjectColourVisitor`.
 
+**Ambient light.** How bright the level is without lights in the first-person view, 0 to 100% (`Level.ambientLight`,
+0 to 1). 100%, the default, is fully lit. Lower it so furniture with **Gives light** shows (section 5, `decoration`).
+Open sky cells are as dark as the rest; the sky itself isn't dimmed. **Reset** puts it back to 100%.
+
+**Sky.** The Level tab's **Sky** section picks the sky the level shows over cells painted with the brush's **Open sky**
+(section 4.4), in the preview and the game. The project holds up to 16 skies, and levels can share one.
+- **New** adds an empty sky and shows it on this level; **Rename** and **Delete** act on the one shown. Delete says how
+  many levels use it. These aren't undoable; picking a sky, the wall height and the two buttons below are.
+- **Images:** a sky is six square images (PNG, JPEG or WebP), one for each of North, East, South, West, Up and Down.
+  Up's bottom edge meets North's top, and Down's top edge meets North's bottom. An image over 256 pixels is scaled down
+  to 256. They are shown as they are, not matched to the palette, so the palette check marks them. A missing image shows
+  the Background colour.
+- **Choose several…** takes up to six files and reads the direction from each name: `north`, `east`, `south`, `west`,
+  `up`, `down`; `front` (north), `right`, `back`, `left`, `top`, `bottom`; or a cube map's `px`, `nx`, `py`, `ny`, `pz`
+  and `nz`. In a cube map `pz` is the front, so it goes to North. The status line lists files it couldn't place.
+- **Sky wall height** (0 to 4 rows, `Level.skyWalls`) makes the walls around open sky cells taller. The extra rows use
+  the wall texture beside them. At 0, a lowered ceiling beside open sky leaves a gap above its edge.
+  Each row closes the gap for 6 steps of lowering.
+- **Open sky everywhere** opens every floor cell of the level; **Ceiling everywhere** gives its sky cells a normal
+  ceiling again.
+- The light fades distant walls to the Background colour but never the sky, so an outdoor level usually wants a
+  Background colour that matches the horizon. Sky cells aren't brighter than others.
+
 **Level depth.** The Level tab has a **Level depth** row for the current level (an integer 1–99) with a **Reset to
 auto** button. Automatic depth is the level's 1-based position in the level list, so reordering or deleting levels
 changes it; a set depth (`Level.depth`) doesn't move. Deeper levels roll better item qualities (section 7.4).

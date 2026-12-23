@@ -19,7 +19,9 @@
   default (section 6.2), also named in the log line; a failed save-or-die has it too. The runtime takes the whole amount
   off the party's one HP pool (section 11.4). The order is: saving throw, then the party's gear resistance (a resisted
   type is halved, rounded down, at least 1; the log line ends in " (resisted)" and the event carries `resisted`), then
-  the HP pool. A save-or-die ignores resistance. Monsters don't resist types.
+  the HP pool. A save-or-die ignores resistance. A monster's `damageResists` halves a hit of that type the same way,
+  after its saving throw, on every source (party attacks, traps, thrown poison); the line ends in " (resisted)" and the
+  event carries `resisted`. A failed save-or-die ignores it.
 - **Per-type rolls.** Darts roll `count` then `damage` per dart. Pits roll `damage` once per `depth`. Axe blades and
   serrated discs attack (d20 + `attackBonus` ≥ 11) before rolling damage.
 - **Blade trap destroyer.** When a blade trap (`axeBlade`, `serratedDisc`) is about to activate and a decoration with

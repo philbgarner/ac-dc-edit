@@ -41,6 +41,9 @@ a side panel on the right. Talking to the NPC plays the **first line on Start wh
 - **Comparators** test one quest token, read "gold ≥ 10" or "met is set", and have one output pin. **AND / OR / NOT
   gates** take any number of inputs (up to 16) and have one output pin.
 
+Wires are drawn as square routes with corners and an arrowhead at the entry pin, going around the blocks where
+there is a way; they are worked out from where the blocks are and are not saved.
+
 Dragging a wire builds the conversation:
 - **A dialogue block's output** to empty space creates its choices block, with one choice. A line has at most one, and
   its output goes nowhere else.

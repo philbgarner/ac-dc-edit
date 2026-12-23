@@ -19,6 +19,7 @@ import { clampHurtThreshold } from "../model/partySprite";
 import { normaliseDeathEffect, type DeathEffect } from "../model/deathEffects";
 import { cleanTint } from "../model/tint";
 import { normaliseEffects, type SpriteEffect } from "../model/spriteEffects";
+import { levelSky, pngDataUrlBytes, SKY_FACES, skyFileName, type SkyDef } from "../model/sky";
 import { partyStatsOf } from "../traps/registry";
 import { applyPreviewRules, CEILING_HEIGHT, doorRecordsFor, firstPersonView, objectsToPlacements, OFFSET_FACTOR, surfacePaintFor, TILE_SIZE, writeLevelToOutputs } from "../engine/liveLevel";
 import { DEFAULT_CEIL, DEFAULT_FLOOR, DEFAULT_WALL, itemBrushesFor, type AtlasBundle } from "../engine/placeholderAtlas";
@@ -31,10 +32,13 @@ import { DEFAULT_CEIL, DEFAULT_FLOOR, DEFAULT_WALL, itemBrushesFor, type AtlasBu
  * turns), `top`/`topRotation` paint in paintMap (already resolved: a cap goes exactly where `top`
  * is), `textureRoles.topTile` and `graphics.drawTops`. Absent in older bundles = no tops (None), and
  * drawn on.
+ * v11 added open sky cells (ceilH -128, `ceilingHeightOffset` 0), `skies`, and each level's `skyId` and
+ * `skyWalls`. Absent in older bundles = no sky; an older runtime would draw a sky cell as a very tall shaft.
  * `graphics.bumpAmount` (0..2, absent = 1) is optional with no version bump; older runtimes ignore it.
+ * So is `graphics.cornerShading` (0..1, absent = 0).
  * `Roguelike.graph` is optional with no version bump.
  */
-export const GAME_EXPORT_VERSION = 10;
+export const GAME_EXPORT_VERSION = 11;
 
 export interface RoguelikeLevelExt {
   levelId: string;
@@ -52,12 +56,18 @@ export interface RoguelikeLevelExt {
   defaultTextures?: Level["defaultTextures"];
   /** The level's first-person background colour (a hex colour, normally one of the level's palette). Absent = `#000000` (unset, and in older exports). */
   background?: string;
+  /** The level's ambient light, 0..1. Absent = 1, fully lit (unset, and in older exports). */
+  ambientLight?: number;
   /** The level's colour palette (lowercase `#rrggbb`, 1-255). Absent in older exports, where readers use VGA 16. */
   palette?: string[];
   /** The level's fluid look overrides by fluid type id (Level.fluidLooks). Absent when it has none, and in older exports. */
   fluidLooks?: Level["fluidLooks"];
   /** The generated room graph (Level.graph): editor room ids, rects in cells, connections. Absent on hand-made levels and in older exports. */
   graph?: Level["graph"];
+  /** The sky the level shows (an id in GameExport.skies). Absent when none, and in older exports. */
+  skyId?: string;
+  /** Extra wall rows (1..4) above the ceiling line around open sky cells. Absent = none. */
+  skyWalls?: number;
 }
 
 export interface GameExport {
@@ -90,6 +100,8 @@ export interface GameExport {
    * readers use the built-ins.
    */
   fluids?: FluidTypeDef[];
+  /** The skies the levels show. Each face is the **name** of a PNG file beside this JSON (in the zip). Absent when no level has one, and in older exports. */
+  skies?: SkyDef[];
   /** Credit lines a host must show when it ships art from the editor's built-in packs (the ASCII glyphs). Omitted when none are used; absent in older exports. */
   credits?: string[];
 }
@@ -189,9 +201,12 @@ async function exportLevel(project: Project, level: Level, atlas?: AtlasBundle):
         depth: levelDepth(project.levels, level.id),
         ...(level.defaultTextures ? { defaultTextures: structuredClone(level.defaultTextures) } : {}),
         ...(level.background ? { background: level.background } : {}),
+        ...(level.ambientLight !== undefined ? { ambientLight: level.ambientLight } : {}),
         palette: [...levelPalette(level)],
         ...(level.fluidLooks ? { fluidLooks: structuredClone(level.fluidLooks) } : {}),
         ...(level.graph ? { graph: structuredClone(level.graph) } : {}),
+        ...(levelSky(project.skies, level) ? { skyId: level.skyId } : {}),
+        ...(level.skyWalls ? { skyWalls: level.skyWalls } : {}),
       },
     };
   } finally {
@@ -201,6 +216,22 @@ async function exportLevel(project: Project, level: Level, atlas?: AtlasBundle):
 
 /** True when any level, brush texture stack, item or setting names an `ascii/NNN` glyph sprite. */
 export const usesAsciiSprites = (project: Project): boolean => usesAsciiName([project.levels, project.tiles, project.items]);
+
+/** The skies an exported level shows, in project order. */
+const usedSkies = (project: Project): SkyDef[] => (project.skies ?? []).filter((s) => project.levels.some((l) => l.skyId === s.id));
+
+/** The sky images `game` names, as file name → PNG bytes, from the project it was exported from. */
+export function skyFilesFor(project: Project, game: GameExport): Map<string, Uint8Array> {
+  const out = new Map<string, Uint8Array>();
+  for (const { id, faces } of game.skies ?? []) {
+    const sky = project.skies?.find((s) => s.id === id);
+    for (const f of SKY_FACES) {
+      const file = faces[f], url = sky?.faces[f];
+      if (file && url) out.set(file, pngDataUrlBytes(url));
+    }
+  }
+  return out;
+}
 
 export async function exportGame(project: Project, atlas?: AtlasBundle): Promise<GameExport> {
   const levels = [];
@@ -230,6 +261,8 @@ export async function exportGame(project: Project, atlas?: AtlasBundle): Promise
     },
     levels,
   };
+  const skies = usedSkies(project);
+  if (skies.length) out.skies = skies.map((s, i) => ({ id: s.id, name: s.name, faces: Object.fromEntries(SKY_FACES.filter((f) => s.faces[f]).map((f) => [f, skyFileName(i, f)])) }));
   // Credit the ASCII glyph pack (CC BY-SA) in every export: the runtime draws the floating damage and healing
   // numbers from its glyphs (automatic ones, and the host's showFloatingText, which works whatever the
   // settings), so any shipped game can show them. Scanning for sprite use is no longer needed to decide.

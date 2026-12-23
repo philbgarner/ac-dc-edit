@@ -13,7 +13,13 @@
 - **Fluid and monsters.** Monsters wade through fluid unharmed (only the party drowns or burns). Water moves only on the
   level the party is on; a level it left freezes until it returns. Thin puddles left on flat ground stay (there is no
   evaporation).
-- **Pits and open sky** (height bytes of 0) cannot be authored yet.
+- **Lights.** Placed lights don't flicker, the party carries none, and they have no height: a cell's floor, walls and
+  ceiling are lit alike. Trap particles and the sky stay at full brightness. Past Fog far a lit room is as dark as any
+  other.
+- **Pits** (a floor height byte of 0) cannot be authored yet.
+- **Sky walls on uneven floors.** atomic-core measures the extra wall rows (section 4.6d) from the lower of the two
+  floors at an edge, so beside a sunken floor they start lower: they add less height, and over an opening to a sunken
+  room they hang down in front of it.
 - **Sprite flip is an atlas-mirror fallback, not an engine flag yet.** atomic-core doesn't have a render-time `flipX` on
   the version this repo depends on, so idle sway (section 8) flips a billboard by baking a horizontally-mirrored copy of
   every placeholder/texture-pack sprite into the atlas (`<name>~flipX`) and swapping the layer tile (`setFlip` in

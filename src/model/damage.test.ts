@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAMAGE_TYPES, damageTypeOf, isDamageType, PICKABLE_DAMAGE_TYPES } from "./damage";
+import { DAMAGE_TYPES, damageTypeList, damageTypeOf, isDamageType, PICKABLE_DAMAGE_TYPES } from "./damage";
 
 describe("damage types", () => {
   it("is one fixed list", () => {
@@ -19,5 +19,15 @@ describe("damage types", () => {
   it("the pickers don't offer drowning", () => {
     expect(PICKABLE_DAMAGE_TYPES).toEqual(DAMAGE_TYPES.filter((t) => t !== "drowning"));
     expect(PICKABLE_DAMAGE_TYPES).not.toContain("drowning");
+  });
+});
+
+describe("damageTypeList", () => {
+  it("gives [] for anything that isn't an array", () => {
+    for (const v of [undefined, null, "fire", 3, { fire: true }]) expect(damageTypeList(v)).toEqual([]);
+  });
+
+  it("cleans, drops unknowns and repeats, and keeps DAMAGE_TYPES order", () => {
+    expect(damageTypeList([" Fire ", "COLD", "fire", "water", 3])).toEqual(["fire", "cold"]);
   });
 });

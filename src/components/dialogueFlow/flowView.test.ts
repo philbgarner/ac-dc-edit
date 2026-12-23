@@ -33,6 +33,11 @@ describe("toEdges", () => {
     expect(edges[0].deletable).toBeUndefined();
     expect(edges[2]).toMatchObject({ deletable: false, selectable: false, reconnectable: false });
   });
+  it("every wire is routed and has an arrowhead", () => {
+    const edges = toEdges(flow);
+    expect(edges.length).toBeGreaterThan(0);
+    for (const e of edges) expect(e).toMatchObject({ type: "routed", markerEnd: { type: "arrowclosed" } });
+  });
 });
 
 describe("toNodes", () => {

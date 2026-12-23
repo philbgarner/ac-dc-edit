@@ -5,7 +5,7 @@ import { projectFromJson, projectToJson } from "./model/serialize";
 import { rotatedNamesNeeded, type AtlasBundle, type RotationNeed } from "./engine/placeholderAtlas";
 import { bundleForPack, emptyPack, loadPack, packFiles, savePack } from "./pixelEditor/texturePack";
 import type { AtlasDraft } from "./pixelEditor/types";
-import { exportGame } from "./export/exportGame";
+import { exportGame, skyFilesFor } from "./export/exportGame";
 import { buildGameZip, ZIP_PACK_NAME } from "./export/gameZip";
 import EditorViewport from "./components/viewport/EditorViewport";
 import TopBar from "./components/shell/TopBar";
@@ -22,6 +22,8 @@ import base from "./styles/base.module.css";
 import styles from "./styles/shell.module.css";
 import { rotationStatus } from "./model/cellRotation";
 import { topStatus } from "./model/cellTops";
+import { SKY_CEIL } from "./model/sky";
+import { useSkyImages } from "./components/preview/useSkyImages";
 import { readUiFont, uiFontAttribute, writeUiFont, type UiFont } from "./ui/uiFontPreference";
 
 const AUTOSAVE_MS = 800;
@@ -47,6 +49,7 @@ export default function App() {
   const changeUiFont = useCallback((v: UiFont) => { writeUiFont(v); setUiFont(v); }, []);
   const [atlas, setAtlas] = useState<AtlasBundle | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const skyImages = useSkyImages(store.project.skies);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pack, setPack] = useState<AtlasDraft | null>(null);
   const [showTextures, setShowTextures] = useState(false);
@@ -241,7 +244,7 @@ export default function App() {
       const bundle = await exportGame(store.project, atlas ?? undefined);
       const textures = pack ? await packFiles(pack, ZIP_PACK_NAME) : null;
       const name = safeFilename(store.project.meta.title);
-      const zip = buildGameZip(name, bundle, textures) as Uint8Array<ArrayBuffer>;
+      const zip = buildGameZip(name, bundle, textures, skyFilesFor(store.project, bundle)) as Uint8Array<ArrayBuffer>;
       downloadBlob(`${name}.game.zip`, new Blob([zip], { type: "application/zip" }));
       store.setStatus(`Exported ${bundle.levels.length} level(s) ${textures ? `and ${pack!.tiles.length} texture(s)` : "(no texture pack)"}${bundle.playerStart ? "" : " — warning: no player start"}`);
     } catch (e) {
@@ -257,7 +260,7 @@ export default function App() {
     const i = h.z * lv.width + h.x;
     const solid = lv.cells.solid[i];
     const room = lv.cells.roomId[i];
-    return `(${h.x}, ${h.z}) ${solid ? "rock" : "floor"}${room ? ` · room ${room} ${lv.rooms[room]?.name ?? ""}` : ""}${solid ? "" : ` · floor ${lv.cells.floorH[i]} ceil ${lv.cells.ceilH[i]}`}${topStatus(lv, store.project.tiles, i)}${rotationStatus(lv, i)}`;
+    return `(${h.x}, ${h.z}) ${solid ? "rock" : "floor"}${room ? ` · room ${room} ${lv.rooms[room]?.name ?? ""}` : ""}${solid ? "" : ` · floor ${lv.cells.floorH[i]} ceil ${lv.cells.ceilH[i] === SKY_CEIL ? "sky" : lv.cells.ceilH[i]}`}${topStatus(lv, store.project.tiles, i)}${rotationStatus(lv, i)}`;
   })();
 
   return (
@@ -289,7 +292,7 @@ export default function App() {
         </span>
       </div>
 
-      {store.preview && atlas && <PreviewMode store={store} atlas={atlas} />}
+      {store.preview && atlas && <PreviewMode store={store} atlas={atlas} skies={skyImages} />}
       {showTextures && pack && <TexturePackModal pack={pack} palette={store.activePalette} onChange={changePack} onApply={applyPack} onClose={closeTextures} />}
       {showNewGame && <NewGameModal store={store} atlas={atlas} onSave={saveFile} onClose={closeNewGame} />}
     </div>

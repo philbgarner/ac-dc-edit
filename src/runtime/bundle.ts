@@ -8,11 +8,13 @@ import { decodeCells, dropRemovedTraps, flipWallFacing, migrateLinkEvents, legac
 import type { Facing, Level } from "../model/types";
 import { normaliseItem } from "../model/items";
 import { DEFAULT_GRAPHICS, gameplayWithDefaults, isLevelDepth, normaliseBackground, normaliseDefaultTextures } from "../model/ops";
+import { clampAmbient } from "../model/lights";
 import { normalisePalette } from "../palette";
 import { normaliseFluidLooks, normaliseFluids } from "../model/fluids";
 import type { Location } from "./session";
 import { normaliseDeathEffect } from "../model/deathEffects";
 import { normaliseLevelGraph } from "../model/roomGraph";
+import { cleanSkies, isSkyFileName, levelSky, normaliseSkyWalls } from "../model/sky";
 import { clampHurtThreshold, partySpriteConfigOf, type PartySpriteConfig } from "../model/partySprite";
 import { partyStatsOf, type PartyStats } from "../traps/registry";
 
@@ -92,9 +94,11 @@ export function parseGameExport(data: unknown): GameExport {
     if (!Array.isArray(objects)) return file;
     return { ...file, Roguelike: { ...file.Roguelike, objects: objects.map(legacyGasTrap) } };
   });
-  const { credits, fluids, ...rest } = d;
+  const { credits, fluids, skies: rawSkies, ...rest } = d;
+  // Skies (absent in older exports): faces are file names, never paths or URLs.
+  const skies = cleanSkies(rawSkies, isSkyFileName);
   // Fluid types: cleaned (absent in older exports = the built-ins).
-  return { ...rest, fluids: normaliseFluids(fluids), playerStart: playerStartOf(d.playerStart), levels, version: GAME_EXPORT_VERSION, graphics: { ...DEFAULT_GRAPHICS, ...d.graphics }, gameplay: gameplayWithDefaults(d.gameplay), tiles: d.tiles ?? [], items: (d.items ?? []).map(normaliseItem), ...(creditsOf(credits) ? { credits: creditsOf(credits) } : {}) } as GameExport;
+  return { ...rest, ...(skies ? { skies } : {}), fluids: normaliseFluids(fluids), playerStart: playerStartOf(d.playerStart), levels, version: GAME_EXPORT_VERSION, graphics: { ...DEFAULT_GRAPHICS, ...d.graphics }, gameplay: gameplayWithDefaults(d.gameplay), tiles: d.tiles ?? [], items: (d.items ?? []).map(normaliseItem), ...(creditsOf(credits) ? { credits: creditsOf(credits) } : {}) } as GameExport;
 }
 
 /** Rebuild every level from its `Roguelike` block, keyed by level id. Each gets its `depth` (exported, else its 1-based position). */
@@ -120,12 +124,15 @@ export function levelsFromExport(bundle: GameExport): Map<string, Level> {
       links: kept ? kept.links : s.links,
       depth: isLevelDepth(s.depth) ? s.depth : index + 1,
       ...(normaliseBackground(s.background) ? { background: normaliseBackground(s.background) } : {}),
+      ...(clampAmbient(s.ambientLight) !== undefined ? { ambientLight: clampAmbient(s.ambientLight) } : {}),
       ...(normaliseDefaultTextures(s.defaultTextures) ? { defaultTextures: normaliseDefaultTextures(s.defaultTextures) } : {}),
       // The colour palette (absent in older exports: levelPalette then gives VGA 16).
       ...(normalisePalette(s.palette) ? { palette: normalisePalette(s.palette) } : {}),
       // Fluid look overrides (absent in older exports and on levels without any).
       ...(normaliseFluidLooks(s.fluidLooks) ? { fluidLooks: normaliseFluidLooks(s.fluidLooks) } : {}),
       ...(graph ? { graph } : {}),
+      ...(levelSky(bundle.skies, { skyId: s.skyId }) ? { skyId: s.skyId } : {}),
+      ...(normaliseSkyWalls(s.skyWalls) ? { skyWalls: normaliseSkyWalls(s.skyWalls) } : {}),
     });
   });
   return out;

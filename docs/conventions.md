@@ -18,7 +18,8 @@ const fx = Math.round(-Math.sin(yaw)), fz = Math.round(-Math.cos(yaw));
 
 **Heights.** Floor and ceiling heights are signed integer *steps* relative to the default. They correspond directly to
 atomic-core's `SetCellOptions.floorHeightOffset` and `ceilingHeightOffset`. A positive floor step raises the floor. A
-positive ceiling step *lowers* the ceiling, and a negative one raises it. The UI limits authored steps to −8…8.
+positive ceiling step *lowers* the ceiling, and a negative one raises it. The UI limits authored steps to −8…8. A
+ceiling of −128 isn't a height: the cell is open to the sky.
 
 **World units.** The editor renders with `TILE_SIZE = 3`, `CEILING_HEIGHT = 3` and `OFFSET_FACTOR = 1/6`, so one height
 step is 0.5 world units. These values are embedded in the exported `rendererOptions`.

@@ -51,15 +51,16 @@ calls `respawn()` is the intended "game over" flow.
 
 ### `monster`
 
-*Payload:* `id, amount, damageType?, lost?, hp, dead, sourceId?, text`
+*Payload:* `id, amount, damageType?, lost?, hp, dead, sourceId?, text, resisted?`
 
-`amount` is the damage dealt (a failed save-or-die reports the monster's max HP); `lost` is the HP it actually lost,
-capped at what it had (absent only from older or hand-built events; floating numbers show it). A trap or the party hurt
-a monster (or it bled, suffered poison, was splashed by a thrown poison, or a Flurry of Blows copy hit it). `dead` means
-it was slain: it is out of play at once, but with a death effect (section 5) its sprite stays, unclickable and still
-blocking its cell, until the animation ends (`monsterremoved`). A handler for the killing blow may call `setDeathEffect`
-to pick this kill's death. `damageType` is the hit's type (`"poison"` for thrown poison); absent only on a debugger's HP
-patch.
+`amount` is the damage dealt, after the monster's resistance (section 7.3; `resisted` is how much that took off, absent
+when nothing; a failed save-or-die is never resisted and reports the monster's max HP); `lost` is the HP it actually
+lost, capped at what it had (absent only from older or hand-built events; floating numbers show it). A trap or the party
+hurt a monster (or it bled, suffered poison, was splashed by a thrown poison, or a Flurry of Blows copy hit it). `dead`
+means it was slain: it is out of play at once, but with a death effect (section 5) its sprite stays, unclickable and
+still blocking its cell, until the animation ends (`monsterremoved`). A handler for the killing blow may call
+`setDeathEffect` to pick this kill's death. `damageType` is the hit's type (`"poison"` for thrown poison); absent only
+on a debugger's HP patch.
 
 ### `monsterremoved`
 
@@ -92,6 +93,14 @@ drops still apply. Not sent for animations wiped by `restoreCheckpoint()`, `resp
 `hp`/`maxHp` after the hit, `destroyed` whether this hit broke it, `stage` the piece's look after the hit
 (`"normal" | "damaged" | "lowHp" | "destroyed"`, section 7.3), `text` the log line. On the killing hit it comes after
 `floor` and `furnituredestroyed`.
+
+### `light`
+
+*Payload:* `id, name, x, z, on, by, text`
+
+Furniture that gives light was lit (`on: true`) or put out, by a link (`by: "link"`) or by `setLight` (`by: "host"`).
+`x`/`z` is where it stands now. Fires only when the state changes. A light that is destroyed goes out without this event
+(see `furnituredestroyed`).
 
 ### `furnituredestroyed`
 

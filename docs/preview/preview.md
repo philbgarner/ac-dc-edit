@@ -49,18 +49,19 @@ editor pins that value to 1 during creation to keep the framebuffer at exactly 3
   signs, falling-block pieces) hits it for that much instead (`setClickDamage`, section 11.5): same reach as interact, a
   turn passes, monsters, doors, levers, loot and other furniture are unchanged. For testing breakable walls, eggs and
   damage sprites without the game. Default off, not saved, re-applied to every level and restart.
-- **Palette check.** A **Palette check (magenta = off-palette)** checkbox in the preview's top-right buttons
-  (by **Debug**), with a 0–16 tolerance slider while it's on, draws every final screen pixel that isn't one of the
-  current level's palette colours magenta, exactly as in the editor's 3D view (section 4.2). The check runs on the
-  320×200 frame after lighting, fog, sprites and particles. It is off by default (tolerance 0), isn't saved, and the
-  session re-applies it to every level it builds (stairs, teleports, restart, Rebuild, hidden-traps toggle, checkpoint
-  loads), so it stays as set until you change it. With the palette-band lighting (`lightingMode: "paletteBands"`) lit
-  and fogged pixels come from the pack's light variants and the fog colour is the level background (default `#000000`),
-  so magenta is a real finding: an off-palette texture or sprite pixel, a missing light variant, or something that isn't
-  banded (a coloured tripwire line; the default line colour `#70541c` is in neither built-in palette). Trap particle
-  colours snap to the nearest colour of the level palette, so particles pass. The HUD, pack and minimap are HTML over
-  the game view and aren't checked. The pass is atomic-core's (`renderer.setPaletteCheck`); hosts can ask for it with
-  the runtime's `paletteCheck` option (section 11.3).
+- **Palette check.** A **Palette check (magenta = off-palette)** checkbox in the preview's top-right buttons (by
+  **Debug**), with a 0–16 tolerance slider while it's on, draws every final screen pixel that isn't one of the current
+  level's palette colours magenta, exactly as in the editor's 3D view (section 4.2). The check runs on the 320×200 frame
+  after lighting, fog, sprites and particles. It is off by default (tolerance 0), isn't saved, and the session
+  re-applies it to every level it builds (stairs, teleports, restart, Rebuild, hidden-traps toggle, checkpoint loads),
+  so it stays as set until you change it. With the palette-band lighting (`lightingMode: "paletteBands"`) lit and fogged
+  pixels come from the pack's light variants and the fog colour is the level background (default `#000000`), so magenta
+  is a real finding: an off-palette texture or sprite pixel, a missing light variant, or something that isn't banded
+  (shaded corners, a level dimmed by its Ambient light, a placed light, a coloured tripwire line; the default line
+  colour `#70541c` is in neither built-in palette). Trap particle colours are matched by hue to the level palette (by
+  nearest colour where it has no similar hue), so particles pass. The HUD, pack and minimap are HTML over the game view
+  and aren't checked. The pass is atomic-core's (`renderer.setPaletteCheck`); hosts can ask for it with the runtime's
+  `paletteCheck` option (section 11.3).
 - **Minimap overlay.** A 32×32 minimap (section 11.5), scaled 2× with crisp pixels, sits in the top-left corner of the
   preview area, over the letterbox rather than the game view, and redraws on `turn`, `levelchange` and `floor`. The
   debugger's **minimap** checkbox (next to **hidden**) shows or hides it; it defaults to on and isn't saved.
@@ -89,27 +90,32 @@ editor pins that value to 1 during creation to keep the framebuffer at exactly 3
   pointer. A read sign's text is cleared when a talk opens. The game holds while it is open (no turns, no idle ticks,
   actions refused). Pausing (P, or N to step) ends the talk first; a level change, restart, checkpoint load or death
   closes it. The overlay is editor-only: a game draws its own talk UI from the runtime's events.
-- **Graphics panel.** (Project tab. The camera offset, wall offset, Draw tops in play and Bump amount are in its **Fine
-  tuning** section.) Fog near/far (in cells) set the palette light bands. **Camera pitch** (degrees down, default 12)
-  tilts the first-person view so the ceiling doesn't feel too close. **Camera right / up / back** (three fields, in
-  tenths of a cell; saved as `cameraOffsetX/Y/Z` in cells) move the first-person camera away from the default eye, in
-  the camera's own frame (relative to facing, so it turns with the party): right is positive, up is positive, back is
-  positive, and 0,0,0 is the unchanged view. The default eye is 0.66 cell high and 0.5 cell behind the party's cell
-  centre; the panel shows the real eye position under the fields. Right and back are limited to -1..1 cell and the eye
-  stays between 0.1 and 2.9 cells high (so up is -0.5..2.2). There is no collision: a large offset can put the camera in
-  a wall or outside the map. Pitch is a separate setting. Fog near/far, pitch, the camera offset, the wall offset and
-  the camera motion fields are all saved in the project (project-wide, no per-level override) and carried into the game
-  export and runtime. The host can override the offset with `createRuntime({ graphics: { cameraOffsetY: 0.3 } })`. A
-  player start with a **Sprite** (section 5) shows the party as a billboard once the offset pulls the view back (0.4 or
-  more) or aside (0.8 or more). **Draw tops in play** (`drawTops`, default on, absent = on) draws the cell tops (section
-  4.4) in the preview and the game. Tops are one-sided (facing up), so the plain first-person view never sees them; they
-  only show with a camera raised above the ceiling, where the party's own cell top covers the view. Untick it for a
-  raised camera that should look into the level. The host can override it with `graphics: { drawTops }` in `load` and
-  with `setTopsVisible(on)` (section 11.5). **Bump amount** (`bumpAmount`, a percent field 0–200, default 100; saved as
-  0..2, absent = 1) scales how strongly the texture pack's height maps (section 9.5) light the 3D views: 100% = as
-  painted, 0 = off. It applies in the edit view (live), the preview and the game. Only `'shaded'` lighting uses it, and
-  the project always renders shaded. The host can override it with `graphics: { bumpAmount }` in `load` and with
-  `setBumpAmount(n)` (section 11.5).
+- **Graphics panel.** (Project tab. The camera offset, wall offset, Draw tops in play, Bump amount and Corner shading
+  are in its **Fine tuning** section.) Fog near/far (in cells) set the palette light bands. **Camera pitch** (degrees
+  down, default 12) tilts the first-person view so the ceiling doesn't feel too close. **Camera right / up / back**
+  (three fields, in tenths of a cell; saved as `cameraOffsetX/Y/Z` in cells) move the first-person camera away from the
+  default eye, in the camera's own frame (relative to facing, so it turns with the party): right is positive, up is
+  positive, back is positive, and 0,0,0 is the unchanged view. The default eye is 0.66 cell high and 0.5 cell behind the
+  party's cell centre; the panel shows the real eye position under the fields. Right and back are limited to -1..1 cell
+  and the eye stays between 0.1 and 2.9 cells high (so up is -0.5..2.2). There is no collision: a large offset can put
+  the camera in a wall or outside the map. Pitch is a separate setting. Fog near/far, pitch, the camera offset, the wall
+  offset and the camera motion fields are all saved in the project (project-wide, no per-level override) and carried
+  into the game export and runtime. The host can override the offset with
+  `createRuntime({ graphics: { cameraOffsetY: 0.3 } })`. A player start with a **Sprite** (section 5) shows the party as
+  a billboard once the offset pulls the view back (0.4 or more) or aside (0.8 or more). **Draw tops in play**
+  (`drawTops`, default on, absent = on) draws the cell tops (section 4.4) in the preview and the game. Tops are
+  one-sided (facing up), so the plain first-person view never sees them; they only show with a camera raised above the
+  ceiling, where the party's own cell top covers the view. Untick it for a raised camera that should look into the
+  level. The host can override it with `graphics: { drawTops }` in `load` and with `setTopsVisible(on)` (section 11.5).
+  **Bump amount** (`bumpAmount`, a percent field 0–200, default 100; saved as 0..2, absent = 1) scales how strongly the
+  texture pack's height maps (section 9.5) light the 3D views: 100% = as painted, 0 = off. It applies in the edit view
+  (live), the preview and the game. Only `'shaded'` lighting uses it, and the project always renders shaded. The host
+  can override it with `graphics: { bumpAmount }` in `load` and with `setBumpAmount(n)` (section 11.5). **Corner
+  shading** (`cornerShading`, a percent field 0–100, default 0; saved as 0..1, absent = 0) darkens the corners where
+  walls meet, on the walls, the floor and the ceiling. It fades out half a cell from the corner, so the middle of a
+  wall, a one-wide corridor and outward corners don't change. It applies in the preview and the game, not in the edit
+  view. The host can override it with `graphics: { cornerShading }` in `load` and with `setCornerShading(n)` (section
+  11.5).
 - **Rules applied** (also in the export):
   - Decorations and loot with `blocksMove`, and all monsters, clear `IS_WALKABLE` and set `IS_BLOCKED` on their cell. A
     monster's blocked cell moves with it, and a slain monster's cell is freed again.

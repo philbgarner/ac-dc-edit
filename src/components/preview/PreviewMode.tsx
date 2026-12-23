@@ -27,6 +27,7 @@ import { npcTooltip, onLastPage, TALK_OVERLAY_EMPTY, talkOverlayReducer, type Np
 import PaletteCheckControl from "../controls/PaletteCheckControl";
 import { resolvePaletteCheck } from "../../engine/paletteCheck";
 import { partySpriteConfigOf } from "../../model/partySprite";
+import type { SkyImages } from "../../engine/skyTexture";
 import base from "../../styles/base.module.css";
 import styles from "../../styles/preview.module.css";
 
@@ -46,11 +47,12 @@ interface LogLine {
  * plus a dockable debugger pane (pause, inspect, tweak, step). The session plays cloned levels from
  * a prop overlay, so debugger prop edits never touch the project unless saved explicitly.
  */
-export default function PreviewMode({ store, atlas }: { store: EditorStore; atlas: AtlasBundle }) {
+export default function PreviewMode({ store, atlas, skies }: { store: EditorStore; atlas: AtlasBundle; skies: ReadonlyMap<string, SkyImages> }) {
   const start = store.preview!;
   const stageRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const sessionRef = useRef<Session | null>(null);
+  const skiesRef = useRef(skies);
   const [session, setSession] = useState<Session | null>(null);
   const [overlay] = useState(() => createPropOverlay((id) => store.levelById(id)));
   const [, setOverlayRev] = useState(0);
@@ -146,6 +148,7 @@ export default function PreviewMode({ store, atlas }: { store: EditorStore; atla
       // Session-only copies: debugger prop edits stay out of the project until saved.
       levels: (id) => overlay.level(id),
       tiles: store.project.tiles,
+      skies: (id) => skiesRef.current.get(id),
       items: store.project.items,
       depthOf: (id) => levelDepth(store.project.levels, id),
       levelOrder: store.project.levels.map((l) => l.id),
@@ -405,6 +408,14 @@ export default function PreviewMode({ store, atlas }: { store: EditorStore; atla
   useEffect(() => {
     void sessionRef.current?.setShowHidden(showHidden);
   }, [showHidden]);
+
+  // A sky that finishes decoding after the level was built needs a new build to show.
+  useEffect(() => {
+    if (skiesRef.current === skies) return;
+    skiesRef.current = skies;
+    const s = sessionRef.current;
+    if (s) s.ready.then(() => s.rebuild()).catch(() => {}); // a failed first build is reported already
+  }, [skies]);
 
   // The session keeps the check across every level build (level change, restart, rebuild, checkpoint).
   useEffect(() => {

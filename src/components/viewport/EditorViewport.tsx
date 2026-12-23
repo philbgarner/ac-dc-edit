@@ -7,8 +7,10 @@ import {
 import { createLiveLevel, floorY, TILE_SIZE, type LiveLevel } from "../../engine/liveLevel";
 import { withPlacedItemSprites, type AtlasBundle } from "../../engine/placeholderAtlas";
 import { PAL } from "../../palette";
+import { SKY_CEIL } from "../../model/sky";
 import { SVG_LABEL_SIZE, type UiFont } from "../../ui/uiFontPreference";
 import { checkPaletteFor, resolvePaletteCheck } from "../../engine/paletteCheck";
+import { lightOf } from "../../model/lights";
 import { checkpointRange, defaultProps, getTrapType, isCheckpoint, isShrine, isTriggerType, npcLeashOf, npcMovementOf, npcRoomOf } from "../../traps/registry";
 import { footprintCells, objectLabel, targetCells } from "../../traps/simulate";
 import { effectiveDisplay } from "../../traps/target";
@@ -186,6 +188,15 @@ export default function EditorViewport({ store, atlas, uiFont }: Props) {
         }
         return out;
       });
+      // Sky cells look like the others from above, so they are tinted while a paint tool is active.
+      const showSky = ["paint", "rectFill", "flood"].includes(store.tool);
+      setOverlay("sky", `${r.cells}|${showSky}`, () => {
+        if (!showSky) return [];
+        const out = [];
+        const { ceilH, solid } = lv.cells;
+        for (let i = 0; i < ceilH.length; i++) if (!solid[i] && ceilH[i] === SKY_CEIL) out.push({ x: i % lv.width, z: Math.floor(i / lv.width), color: PAL.uiAccent, opacity: 0.18 });
+        return out;
+      });
       setOverlay("selection", `sel${store.selectionRev}`, () =>
         store.selection.map((c) => ({ ...c, color: PAL.selection, opacity: 0.4 })),
       );
@@ -203,6 +214,17 @@ export default function EditorViewport({ store, atlas, uiFont }: Props) {
         const out: { x: number; z: number; color: string; opacity: number }[] = [];
         for (let z = Math.max(0, sel.z - cpRange); z <= Math.min(lv.height - 1, sel.z + cpRange); z++)
           for (let x = Math.max(0, sel.x - cpRange); x <= Math.min(lv.width - 1, sel.x + cpRange); x++) out.push({ x, z, color: PAL.trigger, opacity: 0.2 });
+        return out;
+      });
+      // Selected furniture that gives light: the cells its radius reaches (walls aren't taken into account).
+      const light = sel ? lightOf(sel) : null;
+      setOverlay("lightRadius", sel && light ? `${r.objects}|${sel.id}|${sel.x},${sel.z}|${light.radius}|${light.colour}` : "none", () => {
+        if (!sel || !light) return [];
+        const out: { x: number; z: number; color: string; opacity: number }[] = [];
+        const reach = Math.ceil(light.radius);
+        for (let z = Math.max(0, sel.z - reach); z <= Math.min(lv.height - 1, sel.z + reach); z++)
+          for (let x = Math.max(0, sel.x - reach); x <= Math.min(lv.width - 1, sel.x + reach); x++)
+            if (Math.hypot(x - sel.x, z - sel.z) < light.radius) out.push({ x, z, color: light.colour, opacity: 0.2 });
         return out;
       });
       // A selected NPC: the edge cells of where it may amble (its tether square, or its room's cells).

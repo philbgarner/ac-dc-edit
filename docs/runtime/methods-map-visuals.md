@@ -70,15 +70,27 @@ unless `amount` is a finite number. Without a height file it has no visible effe
 
 The bump amount in effect: the `setBumpAmount` override, else `graphics.bumpAmount` (clamped to 0..2), else 1.
 
+### `setCornerShading(amount)`
+
+Set how dark the corners get where walls meet in the 3D view: 0 = off, 1 = black in the corner itself; values outside
+0..1 are clamped. Only real inner corners darken: the middle of a wall and a one-wide corridor stay as they are. It
+overrides the export's `graphics.cornerShading` (and the `graphics` load option) until called again, lasts across level
+changes, rebuilds and `restart()`, and isn't saved in checkpoints (configuration). With no level loaded it is stored
+and applied at the next build. Throws a readable `Error` unless `amount` is a finite number.
+
+### `getCornerShading()`
+
+The corner shading in effect: the `setCornerShading` override, else `graphics.cornerShading` (clamped to 0..1), else 0.
+
 ### `setPalette(colours)`
 
 Replace the current level's colour palette for the rest of the game. `colours` is an array of 1 to 255 `"#rrggbb"` (or
-`"#rgb"`) strings; they are stored lowercase, duplicates dropped. It re-applies the palette check (when
-`paletteCheck: true`) and the trap particle colours (later effects snap to the nearest palette colour; particles already
-lingering keep theirs). It leaves object colours, the background and room colours alone: runtime colours are the host's.
-The palette lasts across revisits of the level and is saved in checkpoints; `restart()` forgets it. Throws a readable
-`Error` for a non-array, an empty list, a bad colour (named by its index), more than 255 colours, or while no level is
-loaded (during a load or after `destroy()`); nothing is trimmed silently.
+`"#rgb"`) strings; they are stored lowercase, duplicates dropped. It re-applies the palette check (when `paletteCheck:
+true`) and the trap particle colours (later effects are matched by hue to the new palette, or by nearest colour where it
+has no similar hue; particles already lingering keep theirs). It leaves object colours, the background and room colours
+alone: runtime colours are the host's. The palette lasts across revisits of the level and is saved in checkpoints;
+`restart()` forgets it. Throws a readable `Error` for a non-array, an empty list, a bad colour (named by its index),
+more than 255 colours, or while no level is loaded (during a load or after `destroy()`); nothing is trimmed silently.
 
 ### `addFluid(x, z, type, amount?, opts?)`
 

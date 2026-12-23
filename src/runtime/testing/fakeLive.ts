@@ -45,7 +45,7 @@ const SPIED = [
   "setObjectSprite", "addItems", "removeItems", "revealObject", "setSnapped",
   "setPaletteCheck", "setIllusion", "moveObject", "removeObject", "addObject", "setFrozen", "destroy", "lungeAttack", "setObjectBlocking",
   "setPartyLook", "flashParty", "setObjectEffects", "setObjectTint", "setObjectStateTint", "playDeath", "cancelDeath", "showFloatingText",
-  "playPartyDeath", "cancelPartyDeath", "hidePartySprite", "setFluid", "setTopsDrawn", "setBumpAmount",
+  "playPartyDeath", "cancelPartyDeath", "hidePartySprite", "setFluid", "setTopsDrawn", "setBumpAmount", "setCornerShading", "setLights",
 ] as const;
 
 export interface Pick { cx: number; cz: number; entityId?: string }

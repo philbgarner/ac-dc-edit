@@ -63,7 +63,8 @@ shape as a monster's; the Inspector shows it once a Sprite is set) plays on the 
 
 *Parameters:* `type`, `sprite`, `display`, `rotate`, `fixedFacing`, `blocksMove`, `pushable`, `blocksVision`,
 `trapDestroyer`, `destructible`, `hp`, `damagedSprite`, `lowHpSprite`, `lowHpThreshold`, `destroyedSprite`,
-`dropItemIds`, `readOn`, `repeat`, `maxReads`, `sway`, `swayHops`, `artFacing`, `notes`
+`dropItemIds`, `readOn`, `repeat`, `maxReads`, `light`, `lightColour`, `lightBrightness`, `lightRadius`,
+`lightStartsOn`, `sway`, `swayHops`, `artFacing`, `notes`
 
 Furniture. Blocks movement in the preview and export by default. **Blocks vision** (`blocksVision`, default false,
 missing = off, independent of `blocksMove`) makes the piece stop sight both ways, like a wall or closed door, for
@@ -90,11 +91,11 @@ with no low HP sprite nothing changes, and a 1 HP piece never reaches it.
 `destroyedSprite` (blank or none = it disappears) is shown once it is destroyed, as debris that no longer blocks.
 `dropItemIds` (a list of catalogue item ids, like loot's `itemIds`; catalogue items only, no gold, gems or text items)
 are dropped onto the floor when it is destroyed. Signs can be destructible too. A destructible piece is a link source:
-its links fire when it is destroyed (links into furniture do nothing). **Fixed facing** (`fixedFacing`, default false,
-billboard display only; greyed out otherwise) pins the sprite to the plane given by `facing` instead of turning it to
-face the camera: a flat panel, drawn and clickable from both sides (the runtime makes atomic-core's one-sided billboard
-click target two-sided; a host with its own renderer must do the same, or a click from behind passes through to the cell
-beyond), edge-on from the sides and then hard to click, with idle sway turned off.
+its links fire when it is destroyed (of furniture, only a light reacts to links into it). **Fixed facing**
+(`fixedFacing`, default false, billboard display only; greyed out otherwise) pins the sprite to the plane given by
+`facing` instead of turning it to face the camera: a flat panel, drawn and clickable from both sides (the runtime makes
+atomic-core's one-sided billboard click target two-sided; a host with its own renderer must do the same, or a click from
+behind passes through to the cell beyond), edge-on from the sides and then hard to click, with idle sway turned off.
 
 The offsets place it (for example `offsetZ: -0.5` puts a Facing-south panel on the cell's north edge); blocking and
 sight (Blocks vision) are unchanged. It is exported as `forcedYaw` on the placement, like the axe blade. `sway` is off
@@ -114,23 +115,36 @@ A read broadcasts on `sign`, fires every Receiver listening on channel `sign`, t
 still counts as a read: it logs "(blank)", sends no broadcast and fires no Receiver, but still fires links. Signs are
 never pushable, even with `blocksMove` off.
 
+**Gives light** (`light`, default false) makes the piece light the cells around it in the first-person view. It shows
+only on a level whose Ambient light is below 100% (section 4.6d): the light fills in the darkness and never goes past
+full brightness. `lightColour` (default `#ffaa55`), `lightBrightness` (0.1–2, default 1) and `lightRadius` (1–12 cells,
+default 4; the light fades to nothing at the radius) set its look, and `lightStartsOn` (**Starts lit**, default true)
+whether it starts lit. It shines from the middle of its cell, so its offsets don't matter. Walls and closed doors block
+the light; furniture never does, **Blocks vision** included. It lights walls, floors, ceilings, doors, sprites and
+water, but not the sky or trap particles. Links switch it (section 6.5), and so does `setLight` (section 11.5g). A
+pushed light takes its light along, and a destroyed one goes out. It has no effect on sight, stealth or monsters.
+Selecting it in the editor shows the cells in its radius, ignoring walls; the map itself is always fully lit. A falling
+block's dropped furniture can't give light.
+
 ### `monster`
 
 *Parameters:* `type`, `sprite`, `attackSprite` (optional attack frame, see the attack lunge in section 8), `display`,
 `rotate`, `hitDice`, `armourClass`, `damage` (default `1d4`), `damageType` (the type of its melee damage, default
-`slashing`, section 6.2), `smashesFurniture` (default off: breaks destructible furniture in its way, section 7.5),
-`ignoresWards` (default off: walks onto warding glyphs and attacks and engages a party standing on one, section 7.5
-"Warding glyphs"), `hostile`, `dormant` (`no`/`absent`/`inert`, default `no`), `behaviour`
+`slashing`, section 6.2), `damageResists` (list of damage types it resists, default none: a resisted hit is halved,
+rounded down, at least 1, section 7.3), `smashesFurniture` (default off: breaks destructible furniture in its way,
+section 7.5), `ignoresWards` (default off: walks onto warding glyphs and attacks and engages a party standing on one,
+section 7.5 "Warding glyphs"), `hostile`, `dormant` (`no`/`absent`/`inert`, default `no`), `behaviour`
 (`static`/`guard`/`chase`/`wander`), `sightRange`, `speed`, `leash`, `engageRange`, `alertChannel`, `deathChannel`,
 `sway`, `swayHops`, `artFacing`, `notes`
 
 Blocks movement. Rolls HP from `hitDice` when the level loads. Moves, spots the party and fights in melee according to
 `behaviour` (section 7.5). Traps and the party's attacks damage it, and at 0 HP it is removed from play. (The old
-`weakTo` / `resists` params are gone; saved values are ignored.) The `damage` default was `1d6` before an earlier combat
-change; placing a monster stores every param, so monsters in existing projects keep the value they were saved with. New
-placements default to `chase`; monsters from projects saved before monster AI load as `static` (they never act, as
-before). `sway` (default **on**) shuffles the billboard sideways on screen while it's idle, facing the way it moves
-(section 8); untick it for a statue-like monster or a boss that should stand still.
+`weakTo` / `resists` params are gone; saved values are ignored. `damageResists` is a separate param.) The `damage`
+default was `1d6` before an earlier combat change; placing a monster stores every param, so monsters in existing
+projects keep the value they were saved with. New placements default to `chase`; monsters from projects saved before
+monster AI load as `static` (they never act, as before). `sway` (default **on**) shuffles the billboard sideways on
+screen while it's idle, facing the way it moves (section 8); untick it for a statue-like monster or a boss that should
+stand still.
 
 `swayHops` (default 4) is how many hops it takes one way before turning around. `artFacing` (`auto`/`left`/`right`,
 default `auto`) says which way the sprite's own art looks, so the renderer only flips it when actually needed — `auto`

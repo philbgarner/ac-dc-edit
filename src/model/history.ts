@@ -1,6 +1,8 @@
 import type { FluidLook, Level, LevelDefaultTextures, LevelGraph, Link, PlacedObject, Room } from "./types";
 import { applyCellPatch, type CellPatch } from "./ops";
 
+export type LevelSkySettings = Pick<Level, "skyId" | "skyWalls">;
+
 /**
  * One undoable step. Cell edits are stored as sparse before/after values;
  * objects, links and rooms are small, so they're stored as whole-array
@@ -17,12 +19,16 @@ export interface Patch {
   defaultTextures?: { before: LevelDefaultTextures | undefined; after: LevelDefaultTextures | undefined };
   /** A level background colour change (undefined = unset). */
   background?: { before: string | undefined; after: string | undefined };
+  /** A level ambient light change (undefined = unset, fully lit). */
+  ambientLight?: { before: number | undefined; after: number | undefined };
   /** A level colour palette change (undefined = unset, i.e. VGA 16). */
   palette?: { before: string[] | undefined; after: string[] | undefined };
   /** A level's fluid look overrides change (undefined = none). */
   fluidLooks?: { before: Record<string, Partial<FluidLook>> | undefined; after: Record<string, Partial<FluidLook>> | undefined };
   /** A level's room graph change (undefined = none). */
   graph?: { before: LevelGraph | undefined; after: LevelGraph | undefined };
+  /** A level's sky and extra sky wall rows change (undefined = unset). */
+  sky?: { before: LevelSkySettings; after: LevelSkySettings };
   /**
    * A compound step over several levels (e.g. "palette on every level"): each member is applied
    * to its own level by the store (applyPatch itself stays single-level). `levelId` is the level
@@ -47,6 +53,11 @@ export function applyPatch(level: Level, patch: Patch, direction: "undo" | "redo
     if (b) level.background = b;
     else delete level.background;
   }
+  if (patch.ambientLight) {
+    const a = pick(patch.ambientLight);
+    if (a !== undefined) level.ambientLight = a;
+    else delete level.ambientLight;
+  }
   if (patch.palette) {
     const p = pick(patch.palette);
     if (p) level.palette = p;
@@ -62,11 +73,18 @@ export function applyPatch(level: Level, patch: Patch, direction: "undo" | "redo
     if (g) level.graph = g;
     else delete level.graph;
   }
+  if (patch.sky) {
+    const s = pick(patch.sky);
+    if (s.skyId) level.skyId = s.skyId;
+    else delete level.skyId;
+    if (s.skyWalls) level.skyWalls = s.skyWalls;
+    else delete level.skyWalls;
+  }
 }
 
 export function isEmptyPatch(p: Patch): boolean {
   if (p.group) return p.group.every(isEmptyPatch);
-  return !p.cells && !p.objects && !p.links && !p.rooms && !p.defaultTextures && !p.background && !p.palette && !p.fluidLooks && !p.graph;
+  return !p.cells && !p.objects && !p.links && !p.rooms && !p.defaultTextures && !p.background && !p.ambientLight && !p.palette && !p.fluidLooks && !p.graph && !p.sky;
 }
 
 /** A patch without the parts that belong to `levelId` (a group loses that member); null when nothing is left. */

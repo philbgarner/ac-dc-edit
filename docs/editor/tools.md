@@ -70,7 +70,9 @@ interface Brush {
 - **Textures.** One line per surface (Floor, Ceiling, Wall, Top): **keep**, **level default** (an enabled empty
   stack), **none** (Top only) or its layers ("2 layers", listed under the line to pick, reorder and remove), a **+**
   that adds a layer, and the rotation. **keep** remembers the layers; choosing them again brings them back.
-- **Heights.** Height settings apply in `dig` and `floor` modes only.
+- **Heights.** Height settings apply in `dig` and `floor` modes only. **Open sky** paints cells with no ceiling (`ceilH`
+  -128): the level's sky shows above them (section 4.6d). Unticking it paints a normal ceiling. While a paint tool is
+  active the map tints the sky cells, and the status line reads "ceil sky" over one.
 - **Texture rotation.** The Floor and Ceiling rotations (`dig` and `floor` modes) turn the open cells' textures; the
   Wall rotation turns the cells a `wall` brush fills, or for `dig` and `floor` brushes the solid cells bordering the
   painted ones (also when the wall texture is **keep**). Each is 0°, 90°, 180° or 270° clockwise as seen looking at the

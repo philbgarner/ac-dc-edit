@@ -114,12 +114,18 @@ export function tileLayers(tiles: string[][], index: number): string[] | null {
 }
 
 /** Matches the preview's original fogNear 4 / fogFar 22 world units (bands 1, 3, 5, 7). */
-export const DEFAULT_GRAPHICS: GraphicsSettings = { fogNear: 1, fogFar: 7, cameraPitch: 12, wallLightOffset: 0.5, cameraMotion: "linear", cameraMoveMs: 130, cameraTurnMs: 130, cameraOffsetX: 0, cameraOffsetY: 0, cameraOffsetZ: 0, drawTops: true, bumpAmount: 1 };
+export const DEFAULT_GRAPHICS: GraphicsSettings = { fogNear: 1, fogFar: 7, cameraPitch: 12, wallLightOffset: 0.5, cameraMotion: "linear", cameraMoveMs: 130, cameraTurnMs: 130, cameraOffsetX: 0, cameraOffsetY: 0, cameraOffsetZ: 0, drawTops: true, bumpAmount: 1, cornerShading: 0 };
 
 /** A valid project bump amount: anything that isn't a finite number gives 1; else clamped to 0..2, rounded to 0.01. */
 export function clampBumpAmount(v: unknown): number {
   if (typeof v !== "number" || !Number.isFinite(v)) return 1;
   return Math.round(Math.min(2, Math.max(0, v)) * 100) / 100;
+}
+
+/** A valid corner shading strength: anything that isn't a finite number gives 0 (off); else clamped to 0..1, rounded to 0.01. */
+export function clampCornerShading(v: unknown): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return 0;
+  return Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
 }
 
 export const MIN_CLICK_RANGE = 1;

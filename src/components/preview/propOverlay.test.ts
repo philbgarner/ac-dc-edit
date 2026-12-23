@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createLevel } from "../../model/ops";
 import type { Level } from "../../model/types";
-import { createPropOverlay } from "./propOverlay";
+import { createPropOverlay, VISUAL_PROP_KEYS } from "./propOverlay";
 
 function project() {
   const a = createLevel("A", 8, 8);
@@ -73,6 +73,9 @@ describe("createPropOverlay", () => {
     expect(ov.overrides()).toEqual([]);
   });
 
+  it("counts what the renderer reads of a light as visual", () => {
+    for (const k of ["light", "lightColour", "lightBrightness", "lightRadius"]) expect(VISUAL_PROP_KEYS.has(k)).toBe(true);
+  });
   it("flags visual props as needing a rebuild", () => {
     const { a, source } = project();
     const ov = createPropOverlay(source);

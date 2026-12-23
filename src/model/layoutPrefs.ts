@@ -10,7 +10,7 @@ export const WORKSPACE_LABELS: Record<Workspace, string> = { map: "Map", rooms: 
 /** Every collapsible section and whether it starts open. */
 export const SECTION_DEFAULTS = {
   "objects.basics": true, "objects.triggers": true, "objects.gates": false, "objects.traps": false, "objects.other": false,
-  "level.fluidLooks": false, "project.fineTuning": false, "project.fluids": false, "project.items": false,
+  "level.sky": false, "level.fluidLooks": false, "project.fineTuning": false, "project.fluids": false, "project.items": false,
 } as const;
 export type SectionId = keyof typeof SECTION_DEFAULTS;
 

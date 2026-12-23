@@ -17,13 +17,13 @@ describe("game zip", () => {
     const bytes = buildGameZip("my_game", game, pack);
     expect(isZip(bytes)).toBe(true);
     expect(Object.keys(unzipSync(bytes)).sort()).toEqual(["my_game.game.json", "textures.height.png", "textures.json", "textures.png"]);
-    expect(readGameZip(bytes)).toEqual({ game, pack });
+    expect(readGameZip(bytes)).toEqual({ game, pack, images: new Map() });
   });
 
   it("without a texture pack holds only the game", () => {
     const bytes = buildGameZip("g", game, null);
     expect(Object.keys(unzipSync(bytes))).toEqual(["g.game.json"]);
-    expect(readGameZip(bytes)).toEqual({ game, pack: null });
+    expect(readGameZip(bytes)).toEqual({ game, pack: null, images: new Map() });
   });
 
   it("a pack named like the game can't collide with it", () => {
@@ -42,6 +42,25 @@ describe("game zip", () => {
     });
     expect(pack?.image).toEqual(png);
     expect(pack?.height).toBeNull();
+  });
+
+  describe("sky images", () => {
+    const sky = { ...game, skies: [{ id: "s", name: "Dusk", faces: { px: "sky1_px.png", nz: "sky1_nz.png" } }] } as unknown as GameExport;
+    const images = new Map([["sky1_px.png", png], ["sky1_nz.png", heightPng]]);
+
+    it("go in beside the game and come back by name", () => {
+      const bytes = buildGameZip("g", sky, null, images);
+      expect(Object.keys(unzipSync(bytes)).sort()).toEqual(["g.game.json", "sky1_nz.png", "sky1_px.png"]);
+      expect(readGameZip(bytes).images).toEqual(images);
+    });
+    it("are found in the game's folder first, else anywhere in the zip", () => {
+      const read = zip({ "d/g.json": json(sky), "sky1_px.png": strToU8("other"), "d/sky1_px.png": png, "art/sky1_nz.png": heightPng });
+      expect(read.images).toEqual(images);
+    });
+    it("a missing one is named; a face that is a path is ignored", () => {
+      expect(() => zip({ "g.json": json(sky), "sky1_px.png": png })).toThrow("The zip needs sky1_nz.png, a sky image");
+      expect(zip({ "g.json": json({ ...game, skies: [{ id: "s", faces: { px: "../x.png" } }] }) }).images.size).toBe(0);
+    });
   });
 
   it("says what is wrong", () => {

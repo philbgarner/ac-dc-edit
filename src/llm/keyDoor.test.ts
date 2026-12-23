@@ -4,7 +4,8 @@ import { createLevel, createProject } from "../model/ops";
 import type { Level, PlacedObject } from "../model/types";
 import { PALETTE } from "../palette";
 import { bspKnobsFor } from "./briefFit";
-import { closedCells, doorIsSafe, floodFrom, levelOrigin, lockedIn, placeKeyAndDoor } from "./keyDoor";
+import { doorIsSafe, placeKeyAndDoor } from "./keyDoor";
+import { closedCells, floodFrom, levelOrigin, lockedIn } from "./reach";
 import type { RecipeCtx } from "./recipes";
 import { roomSlots, seededRng, takenCells } from "./slots";
 

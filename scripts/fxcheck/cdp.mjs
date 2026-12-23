@@ -10,7 +10,7 @@
 // It opens the page, prints its console, and each time the page logs "SNAP <i> <type>" (paused mid
 // death animation) saves a screenshot `<prefix>_<i>_<type>.png` and lets the page carry on. It ends
 // when the page logs DONE (or after the timeout, in ms), prints the page's log, and exits 0 only
-// when the page reported "RESULT: PASS" and the water, bump and pour checks hold (below). Virtual time (--virtual-time-budget) doesn't work here: the
+// when the page reported "RESULT: PASS" and the water, bump, pour, corner, sky and light checks hold (below). Virtual time (--virtual-time-budget) doesn't work here: the
 // game's load never resolves under it, so this waits in real time (SwiftShader is slow).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
@@ -235,6 +235,71 @@ if (ppx && ["24_pourNone", "25_pourA", "26_pourB"].every((k) => shot.has(k)) && 
 } else pourFails.push("no pour snaps");
 if (pourFails.length) console.log("pour checks FAILED: " + pourFails.join("; "));
 
-const pass = /RESULT: PASS/.test(text) && waterFails.length === 0 && bumpFails.length === 0 && pourFails.length === 0;
+// Corner shading check: between strength 0 and 1 the first CORNERPX box (the wall at the room's corner)
+// gets darker, and the second (the middle of the same wall) doesn't change at all.
+const cornerFails = [];
+const cpx = text.match(/CORNERPX (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)/);
+const cornerShots = ["27_cornerOff", "28_cornerOn"];
+if (cpx && cornerShots.every((k) => shot.has(k) && existsSync(`${prefix}_${k}.png`))) {
+  const [off, on] = cornerShots.map((k) => decodePng(readFileSync(`${prefix}_${k}.png`)));
+  const n = cpx.slice(1).map(Number);
+  const compare = ([bx, by, bw, bh]) => {
+    let changed = 0, lighter = 0;
+    for (let y = by; y < by + bh; y++) for (let x = bx; x < bx + bw; x++) {
+      const p = pixel(off, x, y), q = pixel(on, x, y);
+      if (p.some((v, i) => v !== q[i])) changed++;
+      if (p.some((v, i) => q[i] > v)) lighter++;
+    }
+    return { changed, lighter };
+  };
+  const corner = compare(n.slice(0, 4)), flat = compare(n.slice(4));
+  console.log(`corner shading check: ${corner.changed} of ${n[2] * n[3]} pixels change at the corner (${corner.lighter} lighter), ${flat.changed} in the middle of the wall`);
+  if (corner.changed < (n[2] * n[3]) / 2 || corner.lighter) cornerFails.push("the room's corner doesn't darken");
+  if (flat.changed) cornerFails.push("the middle of the wall changes");
+} else cornerFails.push("no corner snaps");
+if (cornerFails.length) console.log("corner shading checks FAILED: " + cornerFails.join("; "));
+
+// Sky check: in each of the six directions the left half of that direction's image shows its colour and
+// the right half the darker one, so no image is swapped, mirrored or the wrong way up.
+const skyFails = [];
+const skyLines = [...text.matchAll(/SKYPX (\w+) #(\w{6}) (\d+) (\d+) (\d+) (\d+)/g)];
+if (skyLines.length !== 6) skyFails.push(`${skyLines.length} of 6 sky snaps`);
+skyLines.forEach(([, name, hex, lx, ly, rx, ry], i) => {
+  const file = `${prefix}_${29 + i}_sky_${name}.png`;
+  if (!shot.has(`${29 + i}_sky_${name}`) || !existsSync(file)) return void skyFails.push(`no snap looking ${name}`);
+  const img = decodePng(readFileSync(file)), want = [0, 2, 4].map((k) => parseInt(hex.slice(k, k + 2), 16));
+  const left = pixel(img, +lx, +ly), right = pixel(img, +rx, +ry);
+  const near = (p, scale) => p.every((v, k) => Math.abs(v - want[k] * scale) < 12);
+  const ok = near(left, 1) && near(right, 0.5);
+  console.log(`sky check: ${name} shows ${left.join(",")} and ${right.join(",")}, want ${want.join(",")} and half of it: ${ok ? "ok" : "WRONG"}`);
+  if (!ok) skyFails.push(`the wrong image, or a turned one, looking ${name}`);
+});
+if (skyFails.length) console.log("sky checks FAILED: " + skyFails.join("; "));
+
+// Light check: putting the torch out darkens its own room (the monster in it too) and nothing gets
+// lighter; the next room, behind a closed door, is the same pixel for pixel; opening the door lights it.
+const lightFails = [];
+const lightNames = ["35_light_west_lit", "36_light_west_out", "37_light_east_lit", "38_light_east_out", "39_light_east_open"];
+if (lightNames.every((k) => shot.has(k) && existsSync(`${prefix}_${k}.png`))) {
+  const [westLit, westOut, eastLit, eastOut, eastOpen] = lightNames.map((k) => decodePng(readFileSync(`${prefix}_${k}.png`)));
+  const change = (from, to) => {
+    let darker = 0, lighter = 0, red = 0; // red: darker pixels of the monster placeholder's disc
+    for (let y = 0; y < 400; y++) for (let x = 0; x < 640; x++) {
+      const p = pixel(from, x, y), q = pixel(to, x, y);
+      if (q.some((v, i) => v < p[i])) { darker++; if (p[0] > 90 && p[1] < p[0] / 3 && p[2] < p[0] / 3) red++; }
+      if (q.some((v, i) => v > p[i])) lighter++;
+    }
+    return { darker, lighter, red };
+  };
+  const west = change(westLit, westOut), east = change(eastLit, eastOut), open = change(eastOut, eastOpen);
+  console.log(`light check: torch out: ${west.darker} pixels darker (${west.red} of the monster), ${west.lighter} lighter; behind the closed door ${east.darker + east.lighter} change; door open: ${open.lighter} lighter`);
+  if (west.darker < 50000 || west.lighter) lightFails.push("the torch's room doesn't just darken");
+  if (west.red < 20) lightFails.push("the monster near the torch isn't lit by it");
+  if (east.darker || east.lighter) lightFails.push("light passes the wall or the closed door");
+  if (open.lighter < 500) lightFails.push("no light through the open door");
+} else lightFails.push("no light snaps");
+if (lightFails.length) console.log("light checks FAILED: " + lightFails.join("; "));
+
+const pass = /RESULT: PASS/.test(text) && waterFails.length === 0 && bumpFails.length === 0 && pourFails.length === 0 && cornerFails.length === 0 && skyFails.length === 0 && lightFails.length === 0;
 if (!/\[fx\] DONE/.test(text)) console.log("fxcheck: timed out before the page finished");
 process.exit(pass ? 0 : 1);

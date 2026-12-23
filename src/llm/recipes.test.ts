@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createProject } from "../model/ops";
+import { createLevel, createProject } from "../model/ops";
 import type { Level, PlacedObject } from "../model/types";
 import { RECIPES, placeFloorItem, placeKeyDoor, placeSimple, resolveRecipe, type Placement, type RecipeCtx } from "./recipes";
 import { roomStaysOpen } from "./placer";
@@ -122,12 +122,61 @@ describe("resolveRecipe", () => {
     expect(ctx.taken.has(3 * 9 + 4)).toBe(true);
   });
 
-  it("lever portcullis: on opens, off closes; the lever is on the wall nearest the door", () => {
+  it("lever portcullis: on opens, off closes; the lever is on the nearest reachable wall", () => {
     const p = ok(resolveRecipe(ctxFor(twoRoomLevel()), "lever-toggles-portcullis", null, 2));
     const lever = byType(p, "lever");
     expect(at(byType(p, "door"))).toBe("4,3");
-    expect(Math.abs(lever.x - 4) + Math.abs(lever.z - 3)).toBeLessThanOrEqual(2);
+    expect([at(lever), lever.facing]).toEqual(["3,1", 2]);
     expect(linkShape(p).sort()).toEqual(["lever->door:close/off", "lever->door:open/on"]);
+  });
+
+  it("portcullis: a dead-end room's control is outside it", () => {
+    for (const [recipe, type, spot] of [["plate-opens-portcullis", "pressurePlate", "2,3"], ["lever-toggles-portcullis", "lever", "3,1"]]) {
+      const level = twoRoomLevel();
+      const p = ok(resolveRecipe(ctxFor(level, 2), recipe, null, 2));
+      expect(at(byType(p, "door"))).toBe("4,3");
+      const control = byType(p, type);
+      expect(at(control)).toBe(spot);
+      expect(level.cells.roomId[control.z * 9 + control.x]).toBe(1);
+    }
+  });
+
+  it("portcullis: no reachable spot or no origin reserves nothing", () => {
+    const full = ctxFor(twoRoomLevel(), 2);
+    for (const c of roomSlots(full.level, 1).floor) full.taken.add(c.z * 9 + c.x);
+    const before = full.taken.size;
+    expect(resolveRecipe(full, "plate-opens-portcullis", null, 2)).toEqual({ error: "no reachable spot for the plate" });
+    expect(resolveRecipe(full, "lever-toggles-portcullis", null, 2)).toEqual({ error: "no reachable wall for the lever" });
+    expect(full.taken.size).toBe(before);
+    expect(full.placed).toBeUndefined();
+
+    const level = twoRoomLevel();
+    level.graph = undefined;
+    expect(resolveRecipe(ctxFor(level, 2), "plate-opens-portcullis", null, 2)).toEqual({ error: "no player start, start room or stairs" });
+  });
+
+  it("portcullis: a level entered by stairs needs no player start or graph", () => {
+    const level = twoRoomLevel();
+    level.graph = undefined;
+    level.objects.push({ id: "up", kind: "stairs", x: 1, z: 1, name: "", props: {} } as unknown as PlacedObject);
+    const ctx = ctxFor(level, 2);
+    for (const id of ["plate-opens-portcullis", "lever-toggles-portcullis"] as const) {
+      const r = resolveRecipe({ ...ctx, taken: new Set(ctx.taken) }, id, null, 2);
+      expect("error" in r ? r.error : r.objects.map((o) => level.cells.roomId[o.z * level.width + o.x])).toEqual([expect.any(Number), 1]);
+    }
+  });
+
+  it("portcullis: prefers the doorway that seals off a dead-end room", () => {
+    const l = createLevel("Chain", 17, 7);
+    const open = (x: number, z: number, r: number) => { l.cells.solid[z * 17 + x] = 0; l.cells.roomId[z * 17 + x] = r; };
+    for (let r = 1; r <= 4; r++) for (let z = 1; z <= 5; z++) for (let x = 0; x < 3; x++) open(1 + (r - 1) * 4 + x, z, r);
+    for (const x of [4, 8, 12]) open(x, 3, 5);
+    for (let r = 1; r <= 5; r++) l.rooms[r] = { id: r, name: `Room ${r}`, type: r === 5 ? "corridor" : "none", color: "#000000" };
+    l.objects.push({ id: "start", kind: "playerStart", x: 2, z: 3, facing: 0, props: {} });
+    const plate = ok(resolveRecipe(ctxFor(l, 3), "plate-opens-portcullis", null, 2));
+    expect([at(byType(plate, "door")), at(byType(plate, "pressurePlate"))]).toEqual(["12,3", "10,3"]);
+    const lever = ok(resolveRecipe(ctxFor(l, 3), "lever-toggles-portcullis", null, 2));
+    expect([at(byType(lever, "door")), at(byType(lever, "lever"))]).toEqual(["12,3", "11,1"]);
   });
 
   it("a second door recipe finds the doorway taken", () => {

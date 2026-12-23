@@ -288,8 +288,65 @@
     await sleep(300);
     const bumpOff = game4.getBumpAmount();
     await bumpShot(23, "bumpOff");
+    // Corner shading: the box's north-west corner, off and at full strength. The wall between the two corners stays the same.
+    await game4.teleport(B.levelId, B.corner.x, B.corner.z, 0);
+    await sleep(800);
+    log("CORNERPX 190 120 24 70 320 120 160 70"); // the north wall at the corner, and its middle
+    await bumpShot(27, "cornerOff");
+    game4.setCornerShading(1);
+    await sleep(300);
+    const cornerOn = game4.getCornerShading();
+    await bumpShot(28, "cornerOn");
     game4.destroy();
     URL.revokeObjectURL(packJson);
+    // Sky: six images, each one colour with a darker right half, so a snap tells the direction, a
+    // mirrored image and one the wrong way up. North, east, south and west from the middle; up and down
+    // with a steep camera (down: raised over the map's north edge, looking past it).
+    const Y = window.FXCHECK_SKY;
+    const skyColours = { px: "#ff0000", nx: "#00ff00", py: "#0000ff", ny: "#ffff00", pz: "#ff00ff", nz: "#00ffff" };
+    const realFetch = window.fetch;
+    window.fetch = (url, ...rest) => {
+      const face = Object.keys(Y.faces).find((f) => Y.faces[f] === url);
+      if (!face) return realFetch(url, ...rest);
+      const c = document.createElement("canvas");
+      c.width = 32; c.height = 32;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = skyColours[face]; ctx.fillRect(0, 0, 32, 32);
+      ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(16, 0, 16, 32);
+      return realFetch(c.toDataURL("image/png"));
+    };
+    // Each line: the direction, its colour, and a pixel in the left and the right half of its image.
+    const skySnaps = [["north", "nz", 0, 4, 4, {}], ["east", "px", 1, 4, 4, {}], ["south", "pz", 2, 4, 4, {}], ["west", "nx", 3, 4, 4, {}],
+      ["up", "py", 0, 4, 4, { cameraPitch: -88 }], ["down", "ny", 0, 0, 0, { cameraPitch: 75, cameraOffsetY: 2.2, cameraOffsetZ: -1 }]];
+    for (const [i, [name, face, facing, x, z, graphics]] of skySnaps.entries()) {
+      const g = await Roguelike.load(window.FXCHECK_SKY_GAME, { container: document.getElementById("game"), paletteCheck: false, keys: false, mode: "turnBased", graphics: { cameraPitch: -8, ...graphics } });
+      await g.teleport(Y.levelId, x, z, facing);
+      await sleep(800);
+      log("SKYPX", name, skyColours[face], "250 100 390 100");
+      await shotOf(g)(29 + i, "sky_" + name);
+      g.destroy();
+    }
+    window.fetch = realFetch;
+    // Lights: the torch lit and out, seen from its own room and from the next one, then the door between them open.
+    const L = window.FXCHECK_LIGHT;
+    const lightGame = await Roguelike.load(window.FXCHECK_LIGHT_GAME, { container: document.getElementById("game"), paletteCheck: false, keys: false, mode: "turnBased", graphics: { fogFar: 14, cameraPitch: -8 } });
+    const lightShot = shotOf(lightGame);
+    const lightEvents = [];
+    lightGame.on("light", (e) => lightEvents.push(`${e.id} ${e.on} ${e.by}`));
+    for (const [i, room, at, facing] of [[35, "west", L.west, 0], [37, "east", L.east, 3]]) {
+      await lightGame.teleport(L.levelId, at.x, at.z, facing);
+      lightGame.setLight(L.torch, true);
+      await sleep(800);
+      await lightShot(i, `light_${room}_lit`);
+      lightGame.setLight(L.torch, false);
+      await sleep(300);
+      await lightShot(i + 1, `light_${room}_out`);
+    }
+    lightGame.setLight(L.torch, true);
+    lightGame.patchObject(L.door, { open: true });
+    await sleep(1200);
+    await lightShot(39, "light_east_open");
+    lightGame.destroy();
     // Let the last frames run.
     await sleep(500);
     log("SHADERS:", JSON.stringify(window.__sh));
@@ -307,6 +364,8 @@
     if (window.__sh.fluid === 0) failures.push("the voxel fluid surface shader (uVoxelShade) was never compiled");
     if (window.__sh.bump === 0) failures.push("no atlas shader with NORMAL_MAP (uBumpAmount) was compiled");
     if (bumpOff !== 0) failures.push(`getBumpAmount() after setBumpAmount(0) was ${bumpOff}`);
+    if (cornerOn !== 1) failures.push(`getCornerShading() after setCornerShading(1) was ${cornerOn}`);
+    if (lightEvents.join() !== [false, true, false, true].map((on) => `${L.torch} ${on} host`).join()) failures.push(`unexpected light events: ${lightEvents.join()}`);
     if (!furnDestroyedAt) failures.push("the barrel's furnituredestroyed event didn't fire");
     if (furnEarly || !furnRemoved || furnRemoved.effect !== F.type || furnRemoved.interrupted) failures.push("the barrel's furnitureremoved event didn't fire once its shatter ended");
     ok = failures.length === 0;

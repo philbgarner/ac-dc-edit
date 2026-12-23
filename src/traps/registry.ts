@@ -11,6 +11,7 @@ import { isGate } from "./gates";
 import { DEFAULT_LINE_COLOR, DEFAULT_LINE_WIDTH, MAX_LINE_WIDTH, MIN_LINE_WIDTH, tripwireDrawMode } from "../engine/tripwire";
 import { parseTokenValue, type TokenOp, type TokenValue } from "../runtime/tokens";
 import { ANY_FLUID } from "../model/fluids";
+import { DEFAULT_LIGHT, MAX_LIGHT_BRIGHTNESS, MAX_LIGHT_RADIUS, MIN_LIGHT_BRIGHTNESS } from "../model/lights";
 import { emptyDialogueFlow } from "../model/dialogue";
 import { DAMAGE_TYPES, DEFAULT_MELEE_DAMAGE_TYPE, damageTypeOf, isDamageType, PICKABLE_DAMAGE_TYPES, type DamageType } from "../model/damage";
 import { formatDice, parseDice, type Dice } from "./dice";
@@ -19,8 +20,9 @@ import { DEFAULT_CLOUD_SIZE, DEFAULT_FADE_TURNS, MAX_CLOUD_SIZE, MAX_FADE_TURNS 
 /**
  * "item": one catalogue item id ("" = none). "itemList": several (duplicates allowed). "fluid": a
  * fluid type id from the project's fluid types (src/model/fluids.ts; an unknown id plays as water).
+ * "damageTypes": a list of damage types (stored as string[], shown as tick boxes).
  */
-export type ParamType = "dice" | "enum" | "int" | "bool" | "text" | "levelCell" | "sprite" | "itemList" | "item" | "tokenMap" | "color" | "furniture" | "float" | "fluid" | "room" | "dialogue";
+export type ParamType = "dice" | "enum" | "int" | "bool" | "text" | "levelCell" | "sprite" | "itemList" | "item" | "tokenMap" | "color" | "furniture" | "float" | "fluid" | "room" | "dialogue" | "damageTypes";
 
 export interface ParamSchema {
   key: string;
@@ -327,6 +329,8 @@ function plateTintParams(): ParamSchema[] {
 }
 
 /** A placed decoration's params (OBJECT_PARAMS.decoration). */
+const lightOnly = (o: Pick<PlacedObject, "props">) => o.props.light === true;
+
 const DECORATION_PARAMS: ParamSchema[] = [
   displayParam("billboard"),
   rotateParam,
@@ -347,6 +351,11 @@ const DECORATION_PARAMS: ParamSchema[] = [
   { key: "readOn", label: "Read on", type: "enum", options: SIGN_READ_ON, default: "interact", help: "Sign only. Interact: press interact while facing it. Adjacent: step next to it. Both.", enabledWhen: signOnly },
   { key: "repeat", label: "Repeats", type: "bool", default: true, help: "Sign only. Fires every time it is read; unticked, only the first read fires", enabledWhen: signOnly },
   { key: "maxReads", label: "Max reads", type: "int", min: 0, max: 99, default: 0, help: "Sign only. Stops after this many reads. 0 = no limit", enabledWhen: signOnly },
+  { key: "light", label: "Gives light", type: "bool", default: false, help: "Lights the cells around it in the first-person view. Walls and closed doors block it. Shows only when the level's Ambient light is below 100%" },
+  { key: "lightColour", label: "Light colour", type: "color", default: DEFAULT_LIGHT.colour, enabledWhen: lightOnly },
+  { key: "lightBrightness", label: "Brightness", type: "float", min: MIN_LIGHT_BRIGHTNESS, max: MAX_LIGHT_BRIGHTNESS, step: 0.1, default: DEFAULT_LIGHT.brightness, enabledWhen: lightOnly },
+  { key: "lightRadius", label: "Radius (cells)", type: "float", min: 1, max: MAX_LIGHT_RADIUS, step: 0.5, default: DEFAULT_LIGHT.radius, enabledWhen: lightOnly },
+  { key: "lightStartsOn", label: "Starts lit", type: "bool", default: true, help: "Unticked: it is out until a link or the game lights it", enabledWhen: lightOnly },
   ...tintParams(),
   ...swayParams(false),
   { key: "notes", label: "Notes", type: "text", default: "", help: "For a Sign this is the text broadcast when it is read; otherwise a designer comment" },
@@ -354,14 +363,16 @@ const DECORATION_PARAMS: ParamSchema[] = [
 
 /** Decoration params a falling block's dropped furniture doesn't have (it can't be a sign). */
 const SIGN_ONLY_KEYS: ReadonlySet<string> = new Set(["readOn", "repeat", "maxReads"]);
+/** Decoration params dropped furniture doesn't have either: it can't give light. */
+const LIGHT_KEYS: ReadonlySet<string> = new Set(["light", "lightColour", "lightBrightness", "lightRadius", "lightStartsOn"]);
 
 /**
  * A falling block's Dropped furniture (its `furniture` prop, see traps/sealPiece): a Name, then a
- * placed decoration's fields without the sign-only ones, and Type without "sign".
+ * placed decoration's fields without the sign-only and light ones, and Type without "sign".
  */
 export const DROPPED_FURNITURE_PARAMS: ParamSchema[] = [
   { key: "name", label: "Name", type: "text", default: "Fallen block", help: "Shown in the log and the furnituredestroyed event" },
-  ...DECORATION_PARAMS.filter((p) => !SIGN_ONLY_KEYS.has(p.key)).map((p) =>
+  ...DECORATION_PARAMS.filter((p) => !SIGN_ONLY_KEYS.has(p.key) && !LIGHT_KEYS.has(p.key)).map((p) =>
     p.key === "type" ? { ...p, options: DECORATION_TYPES.filter((t) => t !== "sign"), help: "Only picks the placeholder look when Sprite is blank" } : p),
 ];
 
@@ -912,6 +923,7 @@ export const OBJECT_PARAMS: Record<"playerStart" | "stairs" | "decoration" | "mo
     { key: "attackSprite", label: "Attack sprite (atlas name)", type: "sprite", default: "", help: "Empty = small lunge with the normal sprite" },
     { key: "hitDice", label: "Hit dice", type: "dice", default: "1d8" },
     { key: "armourClass", label: "AC", type: "int", min: -10, max: 10, default: 7 },
+    { key: "damageResists", label: "Resists", type: "damageTypes", options: PICKABLE_DAMAGE_TYPES, default: [], help: "A hit of a ticked damage type does half damage (rounded down, at least 1). A failed save-or-die still kills" },
     { key: "damage", label: "Attack damage", type: "dice", default: "1d4" },
     { key: "damageType", label: "Damage type", type: "enum", options: PICKABLE_DAMAGE_TYPES, default: DEFAULT_MELEE_DAMAGE_TYPE, help: "The type of its melee damage" },
     { key: "smashesFurniture", label: "Smashes furniture", type: "bool", default: false, help: "Breaks destructible furniture that blocks its way (a hit of its Attack damage per turn, no to-hit roll) instead of going round it" },

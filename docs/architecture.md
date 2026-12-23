@@ -16,6 +16,8 @@ are never read back into the document.
 | `src/model/history.ts` | Undo/redo `Patch` records and the `History` stack. |
 | `src/model/store.ts` | `EditorStore`: mutable state container, tool state, selection, revision counters, `useEditor` hook. |
 | `src/model/serialize.ts` | Project ⇄ JSON (typed arrays as base64). |
+| `src/model/sky.ts` | Skies: types, load clean-up, export file names and matching file names to directions. |
+| `src/engine/skyTexture.ts` | Sky images: picked files to stored PNGs, decoding, and the cube texture the view shows. |
 | `src/model/persistence.ts` | IndexedDB autosave, file download/upload helpers. |
 | `src/model/roomGraph.ts` | Generated levels' room graphs (`Level.graph`): generate-option types, defaults and clamping, load clean-up (`normaliseLevelGraph`), room-delete pruning and the host view (`roomGraphView`). No atomic-core import. |
 | `src/traps/registry.ts` | Data-driven catalogue of trap, trigger and object types and their parameter schemas. |
@@ -42,7 +44,7 @@ are never read back into the document.
 | `src/components/*` | React UI, one folder per domain: `shell` (top bar, tools, tabs), `paint` (brush), `level` (rooms, level settings, colour palette, level file and tabs), `objects` (Place, Inspector), `project` (gameplay, graphics, fluids, items), `barrow`, `viewport` (map and the strip above it), `preview`, `textures`, `dialogueFlow`, and `controls`, the inputs, sections and menus they share. |
 | `src/styles/*.module.css` | The editor's styles, one stylesheet per domain; `base` holds what they share and loads first. |
 | `src/model/layoutPrefs.ts` | What this browser remembers of the editor's layout (section 4.1). |
-| `src/palette.ts` | Palettes: `PALETTE` (standard VGA 16, the default palette for new levels and the fallback for a level without one), `ROGUELIKE_32` (the fixed 32 colours of the editor chrome, the placeholder art and the trap particle ramps' design) and the named colour roles `PAL` built from it; level palette helpers (`levelPalette`, `normalisePalette`, `normaliseHex`, `nearestIn`, `paletteFromPixels`, `roomColor`, `MAX_PALETTE_COLORS` = 255, `DEFAULT_BACKGROUND` = `#000000`). |
+| `src/palette.ts` | Palettes: `PALETTE` (standard VGA 16, the default palette for new levels and the fallback for a level without one), `ROGUELIKE_32` (the fixed 32-colour level palette preset) and `PAL` (the named colour roles of the editor chrome and placeholder art, as fixed hex values); level palette helpers (`levelPalette`, `normalisePalette`, `normaliseHex`, `nearestIn`, `paletteFromPixels`, `roomColor`, `MAX_PALETTE_COLORS` = 255, `DEFAULT_BACKGROUND` = `#000000`). |
 | `src/model/paletteRemap.ts` | The follow/snap pass for level palette edits (`recolourLevel`, `colourMapFor`) and its extension hook `registerObjectColourVisitor` (section 4.6). |
 
 State management avoids immutable updates of typed arrays. `EditorStore` mutates the project in place and increments a

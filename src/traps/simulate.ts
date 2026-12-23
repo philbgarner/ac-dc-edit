@@ -28,7 +28,8 @@ import { scatter, unitStep, type FloorPoint } from "./scatter";
 import { illusionBlocks, illusionLook, type IllusionLook } from "./illusion";
 import { magicTargets, seeThroughText } from "./detectMagic";
 import { ANY_FLUID } from "../model/fluids";
-import { DEFAULT_MELEE_DAMAGE_TYPE, damageTypeOf, type DamageType, type Hit } from "../model/damage";
+import { givesLight, lightSwitch } from "../model/lights";
+import { DEFAULT_MELEE_DAMAGE_TYPE, damageTypeList, damageTypeOf, type DamageType, type Hit } from "../model/damage";
 import { resistHit } from "../model/gear";
 import { decode, encode } from "../runtime/snapshotCodec";
 import { countedEvent, isTriggerEvent, legacyEvents, linkListens, linkListensTo, objectEvents, pairOf } from "./linkEvents";
@@ -132,7 +133,7 @@ export interface SimEvent {
   amount?: number;
   /** Set on every "damage", "monster" and "furniture" event. */
   damageType?: DamageType;
-  /** On a "damage" event: how much the party's resistance took off `amount`; absent when nothing. */
+  /** On a "damage" or "monster" event: how much resistance (the party's gear, or the monster's own) took off the hit; absent when nothing. */
   resisted?: number;
   /** Set when a failed save means instant death (OSE "save or die"). */
   lethal?: boolean;
@@ -169,6 +170,8 @@ export interface SimEvent {
    * debris), present only when there are some: the host takes them off the level.
    */
   seal?: { id: string; active: boolean; push?: { x: number; z: number }; piece: string; cleared?: string[] };
+  /** Set (on a "state" event) when furniture that gives light went on or out: a link did it, or the host (setLight). */
+  light?: { id: string; on: boolean; by: "link" | "host" };
   /** Set (on a "state" event) when a trap destroyer broke this blade trap for good. */
   broken?: { id: string };
   /** Set (on a "state" event) when the party disarmed this trap (Simulator.disarm). */
@@ -735,6 +738,10 @@ export interface Simulator {
    * type (default slashing).
    */
   damageFurniture(id: string, amount: number, turn: number, player: CellRef, type?: DamageType): SimEvent[];
+  /** Is furniture `id` lit? False once destroyed; undefined if it doesn't give light. */
+  lightOn(id: string): boolean | undefined;
+  /** The host lights `id` or puts it out. No events if nothing changes (already so, destroyed, or not a light). `turn` is only stamped on the event. */
+  setLight(id: string, on: boolean, turn: number): SimEvent[];
   /**
    * The party walked into `cell` and was stopped: a blocking (Blocks movement) Illusory Wall there
    * that still stands (a solid wall or a see-through barrier) and is "Revealed by touch" opens fully
@@ -1052,6 +1059,8 @@ export interface SimState {
    * (seeded from their sources) and fire on the next step if they are true.
    */
   gates: Map<string, GateState>;
+  /** Whether each piece of furniture that gives light is lit. Missing from older snapshots: lit as authored. */
+  lights: Map<string, { on: boolean }>;
 }
 
 export interface SimulatorOptions {
@@ -1189,6 +1198,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     // falling blocks' pieces are added as they drop.
     furniture: new Map(placedDecorations.filter(isDestructible).map((o) => { const hp = furnitureMaxHp(o); return [o.id, { hp, maxHp: hp, destroyed: false }]; })),
     // Seeded from their sources on the first step (see seedGate).
+    lights: new Map(placedDecorations.filter(givesLight).map((o) => [o.id, { on: bool(o.props.lightStartsOn, true) }])),
     gates: new Map(traps.filter(isGate).map((o) => [o.id, { inputs: new Map(), dirty: false, changedAt: -1 }])),
   };
   /** Build-time rolls (monster HP, placed items) use none when restoring, so the session's rng doesn't move. */
@@ -1210,15 +1220,24 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
   S.floor.push(...placedFloorItems(level, itemById, buildRng, depth));
   const signs = level.objects.filter(isSign);
   for (const o of signs) S.signStates.set(o.id, { reads: 0 });
+  const decorationById = new Map(placedDecorations.map((o) => [o.id, o] as const));
+  /** The light state of furniture that gives light now; made on demand, since the preview's debugger can tick it mid-game. */
+  const lightState = (id: string): { on: boolean } | undefined => {
+    const o = decorationById.get(id);
+    if (!o || !givesLight(o)) return undefined;
+    let light = S.lights.get(id);
+    if (!light) S.lights.set(id, light = { on: bool(o.props.lightStartsOn, true) });
+    return light;
+  };
   const linksFrom = new Map<string, Link[]>();
   for (const l of level.links) {
     // Links fire from traps/triggers, signs and destructible furniture (when destroyed) into traps,
-    // into loot (to lock/unlock it) or into monsters (any action releases a dormant one). Links into
-    // furniture do nothing.
+    // into loot (to lock/unlock it) or into monsters (any action releases a dormant one). Of furniture,
+    // only a light reacts to links.
     // A destructible piece's links (`<blockId>~seal<n>`) fire like any furniture's.
     const piece = isPieceId(l.from) ? pieceObject(furnitureBlocks.get(sealBlockIdOf(l.from)!)!, sealPieceIndex(l.from)!) : undefined;
     const fromOk = byId.has(l.from) || S.signStates.has(l.from) || placedDecorations.some((o) => o.id === l.from && isDestructible(o)) || (!!piece && isDestructible(piece));
-    if (!fromOk || !(byId.has(l.to) || lootById.has(l.to) || level.objects.some((o) => o.id === l.to && o.kind === "monster"))) continue;
+    if (!fromOk || !(byId.has(l.to) || lootById.has(l.to) || decorationById.has(l.to) || level.objects.some((o) => o.id === l.to && o.kind === "monster"))) continue;
     const arr = linksFrom.get(l.from) ?? [];
     arr.push(l);
     linksFrom.set(l.from, arr);
@@ -1523,15 +1542,18 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     emit({ kind: "damage", ...info, ...(resisted ? { text: `${info.text} (resisted)`, resisted } : {}), amount, damageType: hit.type });
   }
 
-  /** Every HP loss a monster takes in play (not patchMonster). `lethal` = a failed save-or-die. Sets hp and dead; the caller handles the death. */
-  function dealToMonster(m: PlacedObject, hit: Hit, describe: (amount: number) => Omit<SimEvent, "turn" | "kind" | "monster" | "damageType">, lethal = false): void {
+  /**
+   * Every HP loss a monster takes in play (not patchMonster). A type in its `damageResists` is halved.
+   * `lethal` = a failed save-or-die: all its HP, never resisted. Sets hp and dead; the caller handles the death.
+   */
+  function dealToMonster(m: PlacedObject, hit: Hit, describe: (amount: number) => Omit<SimEvent, "turn" | "kind" | "monster" | "damageType" | "resisted">, lethal = false): void {
     const ms = S.monsters.get(m.id)!;
-    const amount = lethal ? ms.maxHp : hit.amount; // resistance would go here (never on lethal)
+    const { amount, resisted } = lethal ? { amount: ms.maxHp, resisted: 0 } : resistHit(hit, damageTypeList(m.props.damageResists));
     const before = ms.hp;
     ms.hp = lethal ? 0 : Math.max(0, ms.hp - amount);
     ms.dead = ms.hp <= 0;
     const info = describe(amount); // after the HP change: the texts read ms.hp
-    emit({ kind: "monster", ...info, damageType: hit.type, monster: { id: m.id, amount, lost: before - ms.hp, hp: ms.hp, dead: ms.dead } });
+    emit({ kind: "monster", ...info, ...(resisted ? { text: `${info.text} (resisted)`, resisted } : {}), damageType: hit.type, monster: { id: m.id, amount, lost: before - ms.hp, hp: ms.hp, dead: ms.dead } });
   }
 
   /**
@@ -2852,6 +2874,11 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       if (loot) { lockLoot(loot, l.action); continue; }
       const mon = monsterById.get(l.to);
       if (mon) { releaseMonster(mon, l.from); continue; }
+      if (decorationById.has(l.to)) {
+        const light = lightState(l.to);
+        if (light) switchLight(l.to, lightSwitch(l.action, light.on), "link");
+        continue;
+      }
       const target = byId.get(l.to)!;
       const st = S.state.get(l.to)!;
       if (target.trapType === "door") {
@@ -2898,6 +2925,14 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
           break;
       }
     }
+  }
+
+  /** Light furniture or put it out; nothing when it is so already or the piece is destroyed. */
+  function switchLight(id: string, on: boolean, by: "link" | "host") {
+    const light = lightState(id);
+    if (!light || light.on === on || S.furniture.get(id)?.destroyed) return;
+    light.on = on;
+    emit({ kind: "state", sourceId: id, text: `${capital(furnitureName(decorationById.get(id)!))}: ${on ? "lit" : "goes out"}`, light: { id, on, by } });
   }
 
   /**
@@ -3337,6 +3372,16 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       hurtFurniture(null, f, "", { amount, type }, "");
       processPending(0);
       sweepEngaged();
+      return events;
+    },
+    lightOn(id) {
+      const light = lightState(id);
+      return light && light.on && !S.furniture.get(id)?.destroyed;
+    },
+    setLight(id, on, t) {
+      S.turn = t;
+      events = [];
+      switchLight(id, on, "host");
       return events;
     },
     bump(cell, t) {

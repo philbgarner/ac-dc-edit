@@ -7,6 +7,7 @@ import { isValidDice, rollDice } from "../../traps/dice";
 import { FACING_STEP } from "../../traps/simulate";
 import { droppedFurnitureOf, isSealPieceId, sealBlockIdOf } from "../../traps/sealPiece";
 import { Checkbox } from "../controls/Checkbox";
+import { DamageTypeChecks } from "../controls/DamageTypeChecks";
 import { Row } from "../controls/Panel";
 import { FloatInput, IntInput, TextInput } from "../controls/Inputs";
 import { PaletteColorPicker } from "../controls/PaletteColorPicker";
@@ -386,6 +387,8 @@ function PropsEditor({ o, levelId, overlay, store, onOverlay, tryDo }: {
 
 function PropInput({ p, value, onChange, store }: { p: ParamSchema; value: unknown; onChange: (v: unknown) => void; store: EditorStore }) {
   switch (p.type) {
+    case "damageTypes":
+      return <div className={base.grow}><DamageTypeChecks label="" title={p.help} options={p.options ?? []} value={value} onChange={onChange} /></div>;
     case "bool":
       return <Checkbox checked={value === undefined ? p.default === true : value === true} onChange={onChange} />;
     case "int":

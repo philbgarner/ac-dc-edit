@@ -31,8 +31,9 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   bottle and checkpoints (`src/runtime/throw.session.test.ts`), the hover fields (`src/runtime/hover.test.ts`) and the
   `poison`/`charm` particle presets (`src/runtime/trapFx.test.ts`);
 - gear: normalising and the totals, slots and resistance maths (`src/model/gear.test.ts`), keeping it through save and
-  level files, the pack's `equipped` state (`src/runtime/inventory.test.ts`), the simulator's resisted hits and, in a
-  session, equipping, combat, fluid resistance, dropping and checkpoints (`src/runtime/gear.session.test.ts`);
+  level files, the pack's `equipped` state (`src/runtime/inventory.test.ts`), the simulator's resisted hits, the party's
+  and a monster's (`damageResists`: trap hits, saves, party blows, thrown poison) and, in a session, equipping, combat,
+  fluid resistance, dropping and checkpoints (`src/runtime/gear.session.test.ts`);
 - quest tokens: the store, op maths, value and requirement parsing and starting tokens (`src/runtime/tokens.test.ts`),
   door `keyTokens` (`keys.test.ts`) and the setter's simulator events.
 - the palette check: tolerance clamping, option resolution and validation (`true` = `"level"`, `checkPaletteFor`), the
@@ -51,6 +52,18 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   `fluidchange`, the host fluid API and fluid in checkpoints (`src/runtime/fluidHazards.session.test.ts`) and the core
   look mapping and easing (`src/engine/fluidLook.test.ts`). The voxel surface itself (foam included) needs WebGL: it is
   checked by `scripts/fxcheck` (bands, flow frames, foam frames and pause, and a source's stream) and by eye.
+- corner shading: which corners of a floor, ceiling or wall darken (`src/engine/cornerShading.test.ts`), the clamp
+  (`src/model/ops.test.ts`), and the host methods and load option (`src/runtime/cornerShading.session.test.ts`). The
+  shader is checked by `scripts/fxcheck` and by eye.
+- placed lights: atomic-core's light map (`src/engine/cellLighting.test.ts`: walls, diagonal gaps, doors, shared
+  corners, falloff), a light's settings and the link actions (`src/model/lights.test.ts`), light state, links and
+  snapshots in the simulator (`src/traps/lights.test.ts`), and `setLight`, `getLights`, the `light` event, pushing,
+  destruction and checkpoints in a session (`src/runtime/lights.session.test.ts`). `scripts/fxcheck` checks the picture.
+- skies: clean-up, file names and matching (`src/model/sky.test.ts`), the autosave's separate record
+  (`src/model/persistence.test.ts`), save, level file, export and zip round trips (`src/model/serialize.test.ts`,
+  `src/model/levelFile.test.ts`, `src/export/exportGame.test.ts`, `src/export/gameZip.test.ts`,
+  `src/runtime/bundle.test.ts`), the store's edits (`src/model/store.test.ts`), and the cell data and sky wall paint
+  (`src/engine/liveLevel.test.ts`). Which image shows in which direction is checked by `scripts/fxcheck`.
 - floating numbers: the pure text, layout, curve and stagger queue (`src/engine/floatingText.test.ts`), the `numberFade`
   effect (`src/engine/billboardEffects.test.ts`), the driver's placement bookkeeping (`src/engine/liveLevel.test.ts`),
   the settings (`src/model/ops.test.ts`, `src/runtime/bundle.test.ts`), the credit (`src/export/exportGame.test.ts`) and
@@ -78,7 +91,7 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   (`src/export/exportGame.test.ts`)
 - level palettes: the palette helpers (`src/palette.test.ts`), the follow/snap pass (`src/model/paletteRemap.test.ts`),
   the store's palette edits and grouped undo (`src/model/store.test.ts`), save, level file and export round trips,
-  particle ramp snapping (`src/runtime/trapFx.test.ts`), checkpoint parsing, and `getPalette` / `setPalette` /
+  particle ramp matching (`src/runtime/trapFx.test.ts`), checkpoint parsing, and `getPalette` / `setPalette` /
   `levelchange.palette` in a session (`src/runtime/palette.session.test.ts`).
 - warding glyphs: the pure rules (`src/traps/ward.test.ts`), the registry type and monster param
   (`src/traps/registry.test.ts`), simulator movement, attacks, engagement, placement, shoves and snapshots
@@ -96,8 +109,10 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   block placement and Arrange (`src/model/dialogueLayout.test.ts`), what a dropped wire does
   (`src/components/dialogueFlow/flowDrop.test.ts`) and which block is under it
   (`src/components/dialogueFlow/dropPoint.test.ts`), flow → React Flow nodes, edges and ids
-  (`src/components/dialogueFlow/flowView.test.ts`), talks in a session with both forms
-  (`src/runtime/npcTalk.session.test.ts`), the load round trip (`src/model/serialize.test.ts`,
+  (`src/components/dialogueFlow/flowView.test.ts`), wire routing (routes, lanes, spreading shared lanes and clear routes
+  on hand-placed blocks in `src/components/dialogueFlow/wireRoute.test.ts`, the nodes and pins it reads in
+  `src/components/dialogueFlow/flowRoutes.test.ts`, and the wire type and arrowhead in `flowView.test.ts`), talks in a
+  session with both forms (`src/runtime/npcTalk.session.test.ts`), the load round trip (`src/model/serialize.test.ts`,
   `src/model/levelFile.test.ts`), and that nothing the runtime entry imports reaches `@xyflow`, React or
   `src/components` (`src/runtime/noEditorDeps.test.ts`);
 - quest token triggers: what one sees (`src/traps/tokenTrigger.test.ts`), its events, pair and gate input

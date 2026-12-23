@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyBrush, cellIndex, createProject, defaultBrush, rectCells } from "../model/ops";
-import { exportGame, GAME_EXPORT_VERSION, usesAsciiSprites, playerStartSpriteOf } from "./exportGame";
+import { exportGame, GAME_EXPORT_VERSION, skyFilesFor, usesAsciiSprites, playerStartSpriteOf } from "./exportGame";
 import { ASCII_CREDIT } from "../engine/asciiGlyphs";
 import { parseGameExport } from "../runtime/bundle";
 import { PALETTE } from "../palette";
@@ -54,7 +54,7 @@ describe("exportGame cell tops (v10)", () => {
     applyBrush(l, [{ x: 2, z: 2 }], { ...defaultBrush(), mode: "floor", topTile: { enabled: true, value: ["moss"] }, topRot: { enabled: true, value: 3 } }, p.tiles);
     applyBrush(l, [{ x: 1, z: 2 }], { ...defaultBrush(), mode: "wall", topTile: { enabled: true, value: null } }, p.tiles);
     const bundle = viaJson(await exportGame(p));
-    expect(bundle.version).toBe(10);
+    expect(bundle.version).toBe(GAME_EXPORT_VERSION);
     const paint = bundle.levels[0].dungeon.paintMap as Record<string, Record<string, unknown>>;
     expect(paint["2,2"]).toMatchObject({ top: ["lid", "moss"], topRotation: 1 });
     expect(paint["3,2"]).toMatchObject({ top: ["lid"] });
@@ -199,5 +199,39 @@ describe("party death effect in the export", () => {
     expect(playerStartSpriteOf({ sprite: "a", deathEffect: { type: "burn", durationMs: 99999 } })!.deathEffect)
       .toEqual({ type: "burn", durationMs: 5000, params: { colour: "#ff5555", edgeWidth: 0.1, direction: "up" } });
     for (const deathEffect of [{ type: "none" }, { type: "laser" }, "burn", 3]) expect(playerStartSpriteOf({ sprite: "a", deathEffect })).not.toHaveProperty("deathEffect");
+  });
+});
+
+describe("exportGame ambient light", () => {
+  it("is written only when set, 0 included", async () => {
+    const p = createProject();
+    expect((await exportGame(p)).levels[0].Roguelike).not.toHaveProperty("ambientLight");
+    p.levels[0].ambientLight = 0;
+    expect((await exportGame(p)).levels[0].Roguelike.ambientLight).toBe(0);
+  });
+});
+
+describe("exportGame skies (v11)", () => {
+  const PNG = "data:image/png;base64,";
+  it("writes the skies the levels show with file names, and skyFilesFor gives their bytes", async () => {
+    const p = createProject();
+    p.skies = [
+      { id: "unused", name: "Unused", faces: { px: `${PNG}AA==` } },
+      { id: "dusk", name: "Dusk", faces: { px: `${PNG}AQI=`, nz: `${PNG}Aw==` } },
+    ];
+    p.levels[0].skyId = "dusk";
+    p.levels[0].skyWalls = 2;
+    const game = viaJson(await exportGame(p));
+    expect(game.skies).toEqual([{ id: "dusk", name: "Dusk", faces: { px: "sky1_east.png", nz: "sky1_north.png" } }]);
+    expect(game.levels[0].Roguelike).toMatchObject({ skyId: "dusk", skyWalls: 2 });
+    expect([...skyFilesFor(p, game)].map(([n, b]) => [n, ...b])).toEqual([["sky1_east.png", 1, 2], ["sky1_north.png", 3]]);
+  });
+  it("without a sky, or with an unknown one, writes none of it", async () => {
+    const p = createProject();
+    p.levels[0].skyId = "gone";
+    const game = viaJson(await exportGame(p));
+    expect(game).not.toHaveProperty("skies");
+    for (const k of ["skyId", "skyWalls"]) expect(game.levels[0].Roguelike).not.toHaveProperty(k);
+    expect(skyFilesFor(p, game).size).toBe(0);
   });
 });

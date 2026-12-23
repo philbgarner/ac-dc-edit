@@ -7,8 +7,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyEdgeChanges, applyNodeChanges, Background, Controls, MiniMap, ReactFlow, ReactFlowProvider,
-  useReactFlow, useUpdateNodeInternals,
-  type Connection, type Edge, type EdgeChange, type Node, type NodeChange, type OnConnectEnd,
+  useReactFlow, useStore, useUpdateNodeInternals,
+  type Connection, type Edge, type EdgeChange, type Node, type NodeChange, type ReactFlowState, type OnConnectEnd,
 } from "@xyflow/react";
 import { useEditor, type EditorStore } from "../../model/store";
 import { dialogueProblemItems, MAX_DIALOGUE_LINES, normaliseDialogue, type DialogueFlow } from "../../model/dialogue";
@@ -22,7 +22,9 @@ import { ChoicesNode, CompareNode, GateNode, LineNode, StartNode } from "./Dialo
 import { DialogueSidePanel } from "./DialogueSidePanel";
 import { blockUnder, clientPoint } from "./dropPoint";
 import { dropWire, type DropTarget } from "./flowDrop";
+import { routeFlowWires } from "./flowRoutes";
 import { edgeToDisconnect, parseSource, parseTarget, toEdges, toNodes } from "./flowView";
+import { RoutedConnectionLine, RoutedEdge } from "./RoutedEdge";
 import { isTyping } from "../../runtime/isTyping";
 import base from "../../styles/base.module.css";
 import styles from "../../styles/dialogue.module.css";
@@ -38,6 +40,11 @@ interface Props {
 }
 
 const nodeTypes = { start: StartNode, line: LineNode, choices: ChoicesNode, compare: CompareNode, gate: GateNode };
+const edgeTypes = { routed: RoutedEdge };
+/** Where React Flow has measured every pin (relative to its block, so a drag doesn't change it). */
+const pinsKey = (s: ReactFlowState) => [...s.nodeLookup.values()]
+  .map((n) => [n.id, ...[...(n.internals.handleBounds?.source ?? []), ...(n.internals.handleBounds?.target ?? [])].map((h) => `${h.id}@${h.x},${h.y}`)].join(" "))
+  .join("|");
 /** The store's flag that turns the editor's global shortcuts off (a plain field, like SpritePicker sets). */
 const setModalOpen = (store: EditorStore, open: boolean) => { store.modalOpen = open; };
 
@@ -75,6 +82,17 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
     setNodes(seeded.map((n) => { const m = measured.get(n.id); return m ? { ...n, measured: m } : n; }));
   }
   if (seenEdges !== seededEdges) { setSeenEdges(seededEdges); setEdges(seededEdges); }
+  // Wire routes follow the blocks as they are drawn, drags included; they are never saved.
+  const pins = useStore(pinsKey);
+  const routes = useMemo(() => {
+    void pins; // read through rf below: a pin can appear or move without its block moving or changing size
+    return routeFlowWires(nodes, edges, (nodeId, handleId, side) => {
+      const bounds = rf.getInternalNode(nodeId)?.internals.handleBounds;
+      const list = side === "source" ? bounds?.source : bounds?.target;
+      return list?.find((h) => h.id === handleId);
+    });
+  }, [nodes, edges, rf, pins]);
+  const drawnEdges = useMemo(() => edges.map((e) => ({ ...e, data: { ...e.data, points: routes.get(e.id) } })), [edges, routes]);
   // A node's pins can change (choices added or removed): have React Flow re-read them.
   useEffect(() => { updateNodeInternals(seeded.map((n) => n.id)); }, [seeded, updateNodeInternals]);
 
@@ -163,8 +181,10 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
         <div className={styles.flowCanvas} ref={canvasRef}>
           <ReactFlow
             nodes={nodes}
-            edges={edges}
+            edges={drawnEdges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            connectionLineComponent={RoutedConnectionLine}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onNodeDragStop={(_e, _node, dragged) => commit(moveItems(flow, dragged.map((n) => ({ id: n.id, x: n.position.x, y: n.position.y }))))}

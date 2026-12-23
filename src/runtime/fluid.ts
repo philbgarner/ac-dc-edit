@@ -13,6 +13,7 @@ import { PIT_SINK_STEPS } from "../model/pitFall";
 import { staticFluidIds } from "../engine/fluidLook";
 import { DROWN_LEVEL, FLUID_LEVELS_PER_STEP } from "../model/fluids";
 import { CAP_CEILING_HEIGHT, CAP_STEP } from "../model/cellTops";
+import { SKY_CEIL } from "../model/sky";
 import { fluidFalls } from "./fluidFalls";
 import { floatsToBase64, type FluidSave, type ParsedFluidSave } from "./fluidSave";
 import { toBase64 } from "./snapshotCodec";
@@ -86,7 +87,8 @@ export type DrainMount = "billboard" | "floor" | "wall" | "ceiling";
  * height. Rounded down, never negative.
  */
 export function drainCapLevels(mount: string, elevation: number, ceilH: number): number {
-  const ceilingSteps = (CAP_CEILING_HEIGHT - (Number.isFinite(ceilH) ? ceilH : 0) * CAP_STEP) / CAP_STEP;
+  const h = Number.isFinite(ceilH) && ceilH !== SKY_CEIL ? ceilH : 0; // open sky counts as the normal ceiling height
+  const ceilingSteps = (CAP_CEILING_HEIGHT - h * CAP_STEP) / CAP_STEP;
   const height = Math.max(0, ceilingSteps - (Number.isFinite(elevation) ? elevation : 0));
   let levels = 0;
   if (mount === "ceiling") levels = Math.floor(height * FLUID_LEVELS_PER_STEP);

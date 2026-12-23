@@ -17,22 +17,24 @@
 - **Party attacks: bump, click and interact.** The party fights as one: one attack per turn, with the party's stats
   (from the player start, section 5; the session passes them as `TurnInput.party`). There is no separate attack action
   or key. In the session (section 11.5) an attack happens when the party **moves into** a hostile monster's cell (a
-  strafe or backstep into one first turns the party to face it, as one turn), **interacts** with a faced monster,
-  or **clicks** a monster in one of its four orthogonal neighbours (it turns to face it first). Moving into a monster
-  that isn't hostile is blocked instead ("The goblin is in the way", no turn); interact and click attack it on purpose.
+  strafe or backstep into one first turns the party to face it, as one turn), **interacts** with a faced monster, or
+  **clicks** a monster in one of its four orthogonal neighbours (it turns to face it first). Moving into a monster that
+  isn't hostile is blocked instead ("The goblin is in the way", no turn); interact and click attack it on purpose.
   Moving into a charmed monster swaps places with it. A click on a monster that is diagonal or farther away logs "Too
   far to attack" (no turn). The simulator side is `TurnInput.attack: CellRef`: one swing at the living, released monster
   on that cell (nothing for an empty cell, a dormant or dead monster, or a downed party), resolved before the monsters
   act, so a monster it kills never hits back. The roll is d20 + `attackBonus` ≥ 19 − the monster's `armourClass`
   (natural 20 always hits, natural 1 always misses); a hit deals the party's `damage` dice, at least 1, of the party's
   damage type (`Combatant.damageType`, default `slashing`). The party's gear (section 7.4) adds its `attackBonus` and
-  `damageBonus` here, and a wielded weapon sets the type. A thrown poison's impact and ticks (section 7.4) are
-  `poison`. The d20 is rolled first, then the damage on a hit only. Any attack makes the monster hostile, breaks a
-  charm, alerts it and (unless it is static) engages it. A hit emits `monster` ("You hit the goblin for 9 (20 vs 12)
-  (41/50 HP)", or "… — it dies!") with a `hit` particle burst; a miss emits `combat` with `hit: false` ("You miss the
-  goblin (5 vs 12)"). `CombatRoll.attacker` (and the roll's `skillcheck.sourceId`) is `"party"`. **Removed:** the
-  two-character combat menu (its actions, combos, all-in, passives), bleeding and staggered, knockback and shove,
-  monster aggro, and the monster `weakTo` / `resists` params (stale values in saved files are ignored).
+  `damageBonus` here, and a wielded weapon sets the type. A thrown poison's impact and ticks (section 7.4) are `poison`.
+  A monster whose `damageResists` has the type takes half (section 7.3), and `combat.amount` is the reduced number; a
+  poison-resistant monster takes half the impact and is still poisoned, and the 1-damage ticks are not reduced. The d20
+  is rolled first, then the damage on a hit only. Any attack makes the monster hostile, breaks a charm, alerts it and
+  (unless it is static) engages it. A hit emits `monster` ("You hit the goblin for 9 (20 vs 12) (41/50 HP)", or "… — it
+  dies!") with a `hit` particle burst; a miss emits `combat` with `hit: false` ("You miss the goblin (5 vs 12)").
+  `CombatRoll.attacker` (and the roll's `skillcheck.sourceId`) is `"party"`. **Removed:** the two-character combat menu
+  (its actions, combos, all-in, passives), bleeding and staggered, knockback and shove, monster aggro, and the monster
+  `weakTo` / `resists` params (stale values in saved files are ignored).
 - **Dormant monsters.** A monster whose `dormant` param is `absent` or `inert` starts with `MonsterState.dormant` true.
   While dormant it never acts (no moving, attacking or smashing), and it can't be hurt by traps or the party, attacked
   (it isn't `monsterAt`, so a bump into an inert one is just blocked), engaged, or spotted by the host's minimap memory.

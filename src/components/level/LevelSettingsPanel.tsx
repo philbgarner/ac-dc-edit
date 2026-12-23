@@ -12,6 +12,7 @@ import { Panel, Row } from "../controls/Panel";
 import { Section } from "../controls/Section";
 import { FluidLookFields } from "../project/FluidBandList";
 import DefaultTextureSelect from "./DefaultTextureSelect";
+import SkyPanel from "./SkyPanel";
 import base from "../../styles/base.module.css";
 
 /** The active level's own settings: depth, background, default textures and how the fluids look on it. */
@@ -39,6 +40,14 @@ export default function LevelSettingsPanel({ store, atlas }: { store: EditorStor
       <div className={base.help}>
         What the first-person view shows past the draw distance (also its clear colour). There is no fog: distant cells flatten to this colour. Applies to the preview, play and exports.
       </div>
+      <Row label="Ambient light (%)" title={`How bright "${level.name}" is without lights`}>
+        <IntInput value={Math.round((level.ambientLight ?? 1) * 100)} unset={level.ambientLight === undefined} min={0} max={100} onChange={(v) => store.setLevelAmbient(level.id, v / 100)} />
+        <button disabled={level.ambientLight === undefined} onClick={() => store.setLevelAmbient(level.id, undefined)} title="Back to 100%, fully lit">Reset</button>
+      </Row>
+      <div className={base.help}>
+        How bright the level is without lights. 100% = fully lit, as before. Lower it so furniture with Gives light shows.
+      </div>
+      <SkyPanel store={store} />
       {SURFACE_ROWS.map(({ key, label }) => (
         <DefaultTextureSelect
           key={key} surface={key} label={label} value={level.defaultTextures?.[key]} atlas={atlas}

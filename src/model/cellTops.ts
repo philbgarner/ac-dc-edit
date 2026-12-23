@@ -10,6 +10,7 @@
  */
 import type { Level } from "./types";
 import { tileIndex, tileLayers } from "./ops";
+import { SKY_CEIL } from "./sky";
 
 /** The cell `topTile` value for None (no cap, whatever the defaults say). */
 export const TOP_NONE = 255;
@@ -59,8 +60,9 @@ export function topIndexFor(tiles: string[][], layers: string[] | null): number 
   return layers === null ? TOP_NONE : topStackValue(tileIndex(tiles, layers));
 }
 
-/** World Y of an open cell's ceiling (atomic-core's ceilingTopY for the byte writeLevelToOutputs writes). */
+/** World Y of an open cell's ceiling (atomic-core's ceilingTopY for the byte writeLevelToOutputs writes); a sky cell counts as the base height. */
 function openCeilY(ceilH: number): number {
+  if (ceilH === SKY_CEIL) return CAP_CEILING_HEIGHT;
   const v = Math.max(1, Math.min(255, 128 + ceilH));
   return CAP_CEILING_HEIGHT - (v - 128) * CAP_STEP;
 }

@@ -123,6 +123,22 @@ describe("gear in combat", () => {
     s.destroy();
   });
 
+  it("a monster's resistance halves the party's blow and reaches the monster event", async () => {
+    for (const damageResists of [["fire"], []]) {
+      const { s, uid, on } = await setup(["sword"], [goblin({ behaviour: "static", damageResists })]);
+      await s.useItem(uid("sword"));
+      const hits = on("monster");
+      for (let i = 0; i < 20 && !hits.length; i++) await s.act("moveForward");
+      const hit = hits[0]!;
+      if (damageResists.length) {
+        expect(hit.resisted).toBeGreaterThan(0);
+        expect(hit.amount + hit.resisted!).toBeGreaterThanOrEqual(4);
+        expect(hit.text).toMatch(/\(resisted\)$/);
+      } else expect(hit).not.toHaveProperty("resisted");
+      s.destroy();
+    }
+  });
+
   it("halves a monster's typed blow", async () => {
     const { s, uid, on } = await setup(["cloak"], [goblin()]);
     await s.useItem(uid("cloak"));

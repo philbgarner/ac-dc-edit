@@ -2103,3 +2103,69 @@ describe("writeLevelToOutputs: generated room graph", () => {
     g.destroy();
   });
 });
+
+describe("open sky", () => {
+  const SKY = -128;
+  /** The carved room with sky at (3,3), a lowered roof at (4,3) and a raised one at (2,3). */
+  const outdoors = (skyWalls?: number) => {
+    const p = createProject();
+    const l = p.levels[0];
+    applyBrush(l, rectCells({ x: 2, z: 2 }, { x: 6, z: 5 }), defaultBrush());
+    l.cells.ceilH[cellIndex(l, 3, 3)] = SKY;
+    l.cells.ceilH[cellIndex(l, 4, 3)] = 2;
+    l.cells.ceilH[cellIndex(l, 2, 3)] = -2;
+    if (skyWalls) l.skyWalls = skyWalls;
+    return l;
+  };
+
+  it("writes ceiling byte 0 for a sky cell only, and the sky wall count where walls are drawn from", async () => {
+    const l = outdoors(3);
+    l.cells.ceilH[cellIndex(l, 6, 5)] = -127;
+    const g = await gameFor(l, 2, 2);
+    const t = g.dungeon.outputs!.textures;
+    const at = (tex: THREE.DataTexture | undefined, x: number, z: number) => (tex!.image.data as Uint8Array)[cellIndex(l, x, z)];
+    expect([[3, 3], [4, 3], [6, 5], [0, 0]].map(([x, z]) => at(t.ceilingHeightOffset, x, z))).toEqual([0, 130, 1, 128]);
+    expect([[3, 3], [4, 3], [2, 3], [3, 2], [0, 0]].map(([x, z]) => at(t.skyPanelCount, x, z))).toEqual([3, 3, 0, 0, 0]);
+    delete l.skyWalls;
+    writeLevelToOutputs(g.dungeon.outputs!, l);
+    expect(Math.max(...(t.skyPanelCount!.image.data as Uint8Array))).toBe(0);
+    g.destroy();
+  });
+
+  it("sky walls take the wall stack beside them: the cell's own, else the rock's, else the level default", () => {
+    const l = outdoors();
+    const tiles = [["brick", "moss"], ["wood"]];
+    l.cells.ceilH[cellIndex(l, 2, 2)] = SKY;
+    expect([...surfacePaintFor(l, tiles).values()].some((p) => "skyPanels" in p)).toBe(false); // no sky walls set
+    l.skyWalls = 2;
+    // Nothing painted and no default: atomic-core uses the pack's wall.
+    expect(surfacePaintFor(l, tiles).get("2,2")).toBeUndefined();
+    l.cells.wallTile[cellIndex(l, 2, 1)] = 1;
+    expect(surfacePaintFor(l, tiles).get("2,2")).toEqual({ wall: ["brick", "moss"], skyPanels: ["brick", "brick", "brick", "brick"] });
+    l.cells.wallTile[cellIndex(l, 2, 2)] = 2;
+    expect(surfacePaintFor(l, tiles).get("2,2")).toMatchObject({ wall: ["wood"], skyPanels: ["wood", "wood", "wood", "wood"] });
+    l.defaultTextures = { wallTile: "stone" };
+    expect(surfacePaintFor(l, tiles).get("4,3")?.skyPanels).toEqual(["stone", "stone", "stone", "stone"]); // a roofed neighbour of (3,3)
+    expect(surfacePaintFor(l, tiles).get("5,5")).not.toHaveProperty("skyPanels");
+    expect(samePaint({ skyPanels: ["a"] }, {})).toBe(false);
+  });
+
+  it("a ceiling decal and a blade's ceiling slot aren't drawn on a sky cell", () => {
+    const l = outdoors();
+    const lamp = (id: string, x: number): PlacedObject => ({ id, kind: "decoration", x, z: 3, props: { type: "urn", display: "ceiling" } });
+    l.objects = [lamp("a", 3), lamp("b", 4)];
+    expect([...decalFaces(l, "preview").ceil.keys()]).toEqual(["4,3"]);
+    l.objects = [];
+    const axe = (x: number): PlacedObject => ({ id: `axe${x}`, kind: "trap", trapType: "axe", x, z: 3, props: { anchor: "ceiling", sprite: "blade" } });
+    l.objects = [axe(3), axe(4)];
+    expect([...decalFaces(l, "preview").ceil.keys()].includes("3,3")).toBe(false);
+  });
+
+  it("tops skip a sky cell: capCells gives it no cap", () => {
+    const l = outdoors();
+    const off = Uint8Array.from(l.cells.ceilH, (h) => (h === SKY ? 0 : 128 + h));
+    const caps = capCells(l.width, l.height, l.cells.solid, off, () => true, CEILING_HEIGHT, TILE_SIZE * OFFSET_FACTOR);
+    expect(caps.open.some((c) => c.cx === 3 && c.cz === 3)).toBe(false);
+    for (const c of caps.solid) expect(capY(l, c.cx, c.cz)).toBeCloseTo(c.y, 6);
+  });
+});

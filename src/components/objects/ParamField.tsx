@@ -8,6 +8,7 @@ import { altLook, spriteForObject, spriteForPlacedItem, type AtlasBundle } from 
 import { FloatInput, IntInput, TextInput } from "../controls/Inputs";
 import { Row } from "../controls/Panel";
 import { Checkbox } from "../controls/Checkbox";
+import { DamageTypeChecks } from "../controls/DamageTypeChecks";
 import { SpritePicker, SpriteThumb } from "../controls/SpritePicker";
 import { PaletteColorPicker } from "../controls/PaletteColorPicker";
 import { normaliseHex } from "../controls/paletteColor";
@@ -38,6 +39,8 @@ export function ParamField({ param, value: rawValue, onChange, store, objectId, 
   const p = param;
   const value = mixed ? undefined : rawValue;
   switch (p.type) {
+    case "damageTypes":
+      return <DamageTypeChecks label={p.label} title={p.help} options={p.options ?? []} value={value} onChange={onChange} mixed={mixed} />;
     case "bool":
       return (
         <Row label={p.label} title={p.help}>

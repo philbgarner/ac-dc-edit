@@ -1,4 +1,5 @@
 import type { EditorStore } from "../../model/store";
+import { givesLight } from "../../model/lights";
 import { LINK_ACTIONS, LINK_EVENTS, type Facing, type Link, type LinkEvent, type PlacedObject } from "../../model/types";
 import { dormantOf, getTrapType, isDestructible, isRestPoint, isTriggerType, npcMovementOf, npcRoomOf, paramEdit, paramsFor } from "../../traps/registry";
 import { sealCantReopen } from "../../traps/sealPiece";
@@ -209,7 +210,7 @@ export default function Inspector({ store, atlas }: { store: EditorStore; atlas:
             Links out {o.kind !== "trap" || isTriggerType(def) ? "" : <span className={base.muted}>(effects can chain too)</span>}
           </div>
           {gate && <div className={base.help}>on links fire when it turns true, off links when it turns false; any fires on both.</div>}
-          {isDestructible(o) && <div className={base.help}>Fire when it is destroyed. Links into furniture do nothing; links into a dormant monster release it.</div>}
+          {isDestructible(o) && <div className={base.help}>Fire when it is destroyed. Of furniture, only a light (Gives light) reacts to links into it; links into a dormant monster release it.</div>}
           {(() => {
             const pair = pairOf(o);
             return pair && <div className={base.help}>{pair[0]} links count toward Fire once and Max activations; {pair[1]} links fire only after the {pair[0]} went off.</div>;
@@ -280,6 +281,18 @@ export default function Inspector({ store, atlas }: { store: EditorStore; atlas:
               </>
             )}
           </div>
+        </>
+      )}
+      {givesLight(o) && !isDestructible(o) && (
+        <>
+          <div className={base.palGroup}>Switched by</div>
+          {incoming.length === 0 && <div className={base.help}>Nothing. With the Link tool (K), drag from a lever, plate or other trigger onto it: activate and toggle switch it, enable, open and unlock light it, disable, close and lock put it out.</div>}
+          {incoming.map((l) => (
+            <div key={l.id} className={base.row}>
+              <span className={`${base.grow} ${base.listItem}`} onClick={() => store.selectObject(l.from)}>← {nameOf(l.from)} <span className={base.muted}>({linkLabel(l)})</span></span>
+              <button onClick={() => store.removeLink(l.id)} title="Remove link">✕</button>
+            </div>
+          ))}
         </>
       )}
       {o.kind === "monster" && (incoming.length > 0 || dormantOf(o) !== "no") && (

@@ -21,8 +21,20 @@ describe("palette", () => {
     expect(nearestPaletteColor("#010101")).toBe("#000000");
   });
 
-  it("every PAL role is a ROGUELIKE_32 entry", () => {
-    for (const c of Object.values(PAL)) expect(ROGUELIKE_32 as readonly string[]).toContain(c);
+  it("PAL roles are lowercase #rrggbb", () => {
+    for (const c of Object.values(PAL)) expect(c).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("PAL keeps its colours", () => {
+    expect(PAL).toEqual({
+      black: "#000000", uiBg: "#111122", uiPanel: "#665566", uiBorder: "#282859", uiAccent: "#4883ff",
+      uiText: "#bcd0fb", uiTextDim: "#8398a4", wall: "#4e4f4f", wallDark: "#6a646d", floor: "#8398a4",
+      floorDark: "#3f3c38", ceiling: "#2d1625", playerStart: "#4fac1c", stairs: "#44bfdc", decoration: "#ce894b",
+      monster: "#ce3d48", npc: "#2ed9a3", loot: "#faee20", item: "#cb60a7", trigger: "#faee20", trap: "#d55614",
+      gate: "#a97be0", trapTarget: "#971d1d", link: "#faee20", selection: "#4883ff", ghostDig: "#81dd36",
+      ghostWall: "#ce3d48", glyph: "#ffffff", ceilingFleck: "#5b2a70", lootOpen: "#767f31",
+      consumable: "#971d1d", junk: "#6a646d", bladeMid: "#971d1d", bladeFull: "#ffffff",
+    });
   });
 
   it("normaliseHex accepts #rgb and #rrggbb in any case", () => {

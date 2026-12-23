@@ -10,6 +10,7 @@ handed (section 11.3):
 | `<title>.game.json` | The game: every level, the items and the settings (below) |
 | `textures.png`, `textures.json` | The whole texture pack, in the format of **Export pack** (section 9.4) |
 | `textures.height.png` | The pack's heights, only when a tile has one (section 9.5) |
+| `sky1_north.png` … | The images of the skies the levels show: `sky<n>_` and `north`, `east`, `south`, `west`, `up` or `down` |
 
 The texture files are left out when the pack is empty. The built-in placeholder sprites and ASCII glyphs aren't in it
 (they are part of the runtime script), and neither are sound files.
@@ -19,7 +20,7 @@ The game JSON is implemented in `src/export/exportGame.ts`.
 ```ts
 interface GameExport {
   format: "Roguelike-game";
-  version: number;                         // GAME_EXPORT_VERSION (10)
+  version: number;                         // GAME_EXPORT_VERSION (11)
   exportedAt: string;                      // ISO 8601
   title: string;
   startLevelId: string;
@@ -38,7 +39,7 @@ interface GameExport {
     damageType?: DamageType;               // the party's melee damage type; readers clean it, an unknown word becoming "slashing" (absent = slashing)
   } | null;
   tiles: string[][];                       // Project.tiles (texture stacks)
-  graphics: { fogNear: number; fogFar: number; cameraPitch: number; cameraOffsetX?: number; cameraOffsetY?: number; cameraOffsetZ?: number; drawTops?: boolean; bumpAmount?: number }; // cells, cells, degrees down; camera offset in cells (right, up, back), readers default missing fields to 0 (optional, no version bump); drawTops (v10): draw cell tops in play, absent = true; bumpAmount: texture-pack height map strength 0..2, absent = 1 (optional, no version bump; older runtimes ignore it; the pack itself isn't in this JSON: it is beside it in the zip)
+  graphics: { fogNear: number; fogFar: number; cameraPitch: number; cameraOffsetX?: number; cameraOffsetY?: number; cameraOffsetZ?: number; drawTops?: boolean; bumpAmount?: number; cornerShading?: number }; // cells, cells, degrees down; camera offset in cells (right, up, back), readers default missing fields to 0 (optional, no version bump); drawTops (v10): draw cell tops in play, absent = true; bumpAmount: texture-pack height map strength 0..2, absent = 1 (optional, no version bump; older runtimes ignore it; the pack itself isn't in this JSON: it is beside it in the zip); cornerShading: 0..1, absent = 0 (optional, no version bump; older runtimes ignore it)
   textureRoles: { wallTile: string; floorTile: string; ceilTile: string; topTile?: string }; // active at export; topTile (v10) only when the pack has a Top role (absent = None: the runtime then ignores the pack's own Top role)
   fluids?: FluidTypeDef[];                 // the project's effective fluid types (section 3, "Fluids"); absent in older exports, where readers use the built-ins. Cleaned again on load
   gameplay: { mode?: "auto" | "realtime" | "turnBased"; realtime: boolean; tickMs: number; clickRange?: number; floatingNumbers?: false; floatingDamageColour?: string; floatingHealColour?: string; floatingNeutralColour?: string }; // added within v2; readers default it to { true, 250 }, and clickRange (1..12) to 3. The floating-number fields are optional, added within v9 with no version bump: absent means on with the default colours (#ff5555, #55ff55, #aaaaaa); readers keep `floatingNumbers` only when it is false and drop invalid colours
@@ -46,6 +47,7 @@ interface GameExport {
   // The editor keeps `realtime` in sync (true unless turn-based) for older runtimes.
   items: ItemDef[];                        // Project.items (added within v2; readers default it to [])
   levels: Array<DungeonMapFile & { Roguelike: RoguelikeLevelExt }>;
+  skies?: { id: string; name: string; faces: Partial<Record<"px" | "nx" | "py" | "ny" | "pz" | "nz", string>> }[]; // v11: the skies the levels show; each face is a PNG file name beside this JSON (px east, nx west, py up, ny down, pz south, nz north), never a path; absent when no level has one
   credits?: string[];                      // credit lines a host must show for built-in art the project uses (the ASCII glyph pack: VileR, CC BY-SA 4.0); written in every export (the runtime's floating numbers draw from the glyph pack), ignored by readers when not an array of strings; added within v9, no version bump
 }
 
@@ -60,6 +62,9 @@ interface RoguelikeLevelExt {
   links: Link[];
   depth?: number;            // item quality depth (the level's override, else its position); always written, added within v2
   graph?: LevelGraph;        // the generated room graph (Level.graph, section 3): editor room ids, rects in cells, connections; absent on hand-made levels and in older exports
+  ambientLight?: number;     // brightness without lights, 0..1; written only when below 1, no version bump. The lights are furniture props (section 5)
+  skyId?: string;            // v11: the sky shown over open sky cells (ceilH -128), an id in `skies`; absent = none
+  skyWalls?: number;         // v11: extra wall rows (1–4) above the ceiling line around open sky cells; absent = none
 }
 ```
 
@@ -104,16 +109,18 @@ paint is a turn has an entry with just the rotation key. From v10, solid and ope
 resolved top stack, bottom first: cell → level default → pack role, at most 4 layers) and `topRotation` (atomic-core
 1.0.29 or later). `top` is already resolved, so a host with its own renderer draws a cap exactly where `top` is present,
 and the export never sets atomic-core's `topTile` renderer option; a None cell has no `top`. An older atomic-core
-ignores both. Older bundles have no top layers, role or `drawTops`: no tops, drawn on. The `Roguelike` block may also
-carry `background?: string` (the level's first-person background, a hex colour, written only when set; absent =
-`#000000`). `rendererOptions.fogColor` is per level and follows it (default `#000000`). The block may carry
-`fluidLooks?: Record<string, Partial<FluidLook>>` (the level's fluid look overrides, section 3; written only when set,
-cleaned on load; older exports lack it). Fluid looks (these and the project's `fluids`) may carry `foam` (section 3); a
-host drawing fluids with atomic-core 1.0.29 or later can map it onto `VoxelFluidLook.foam` (colour to 0..1 RGB,
-`minDrop` stays on the host's side: it decides which falls it passes to `setFoam`), and an older atomic-core ignores it.
-The block always carries `palette?: string[]` (the level's colour palette, lowercase `#rrggbb`, 1–255 entries; absent in
-older exports, where readers use VGA 16). The colour is also the renderer's clear colour; there is no visible fog, so
-cells past the last light band and water blends flatten to it.
+ignores both. Older bundles have no top layers, role or `drawTops`: no tops, drawn on. With `skyWalls`, open sky cells
+and the open cells beside them carry `skyPanels` (the base texture of each extra wall row, from the wall texture beside
+the cell) and that same stack as `wall`. The `Roguelike` block may also carry `background?: string` (the level's
+first-person background, a hex colour, written only when set; absent = `#000000`). `rendererOptions.fogColor` is per
+level and follows it (default `#000000`). The block may carry `fluidLooks?: Record<string, Partial<FluidLook>>` (the
+level's fluid look overrides, section 3; written only when set, cleaned on load; older exports lack it). Fluid looks
+(these and the project's `fluids`) may carry `foam` (section 3); a host drawing fluids with atomic-core 1.0.29 or later
+can map it onto `VoxelFluidLook.foam` (colour to 0..1 RGB, `minDrop` stays on the host's side: it decides which falls it
+passes to `setFoam`), and an older atomic-core ignores it. The block always carries `palette?: string[]` (the level's
+colour palette, lowercase `#rrggbb`, 1–255 entries; absent in older exports, where readers use VGA 16). The colour is
+also the renderer's clear colour; there is no visible fog, so cells past the last light band and water blends flatten to
+it.
 
 `parseGameExport` also applies the unversioned gas trap fix (`legacyGasTrap`, section 10.1) to every level's
 `Roguelike.objects` of every export version (no `GAME_EXPORT_VERSION` bump): an older area gas trap loads as one cell
@@ -136,7 +143,8 @@ textures were written from the document. The files have the following properties
   - `regionId`: the room id on open cells, 0 elsewhere.
   - `floorHeightOffset`: `clamp(128 + floorH, 1, 255)` on open cells, 128 on solid cells. 0, meaning a pit, is never
     written.
-  - `ceilingHeightOffset`: `clamp(128 + ceilH, 1, 255)` on open cells. 0, meaning open sky, is never written.
+  - `ceilingHeightOffset`: `clamp(128 + ceilH, 1, 255)` on open cells; 0, meaning open sky, where `ceilH` is -128 (v11).
+  - `skyPanelCount`: the level's `skyWalls` on open sky cells and on roofed cells with a lowered ceiling, else 0.
   - `floorType` / `ceilingType`: 1 on open cells. `wallType`: 1 on solid cells.
 - **Rooms.** The room table is rebuilt from painted room ids, using bounding rectangles and `connections: []`. If no
   rooms exist, a whole-map pseudo-room with id 0 is written, so that `startRoomId` remains valid.
@@ -164,4 +172,4 @@ Version 2 added `cells`, `width`, `height`, `tiles`, `graphics` and `textureRole
 `Level` exactly. The runtime rejects version 1 bundles; re-export them.
 
 The bundle does **not** contain image data. Ship the atlas the game should use alongside it, for example the pack
-exported in section 9.4. Sprite names in the export must resolve in that atlas.
+exported in section 9.4, and the sky images named in `skies`. Sprite names in the export must resolve in that atlas.

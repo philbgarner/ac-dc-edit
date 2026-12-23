@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { EditorStore } from "../../model/store";
+import { SKY_CEIL } from "../../model/sky";
 import type { Brush, BrushMode } from "../../model/types";
 import { MAX_TEXTURE_LAYERS } from "../../model/ops";
 import { addLayer, setSurfaceMode, surfaceLabel, surfaceMode, type Surface, type SurfaceMode } from "../../model/brushSurface";
@@ -111,6 +112,7 @@ const SURFACE_ROT_TITLE = "Turns the texture clockwise as seen looking at it. Ra
 
 export default function BrushPanel({ store, atlas }: { store: EditorStore; atlas: AtlasBundle | null }) {
   const b = store.brush;
+  const openSky = b.ceilH.enabled && b.ceilH.value === SKY_CEIL;
   const rooms = Object.values(store.level.rooms);
   const [renaming, setRenaming] = useState<string | null>(null);
   const wallMode = b.mode === "wall";
@@ -158,10 +160,14 @@ export default function BrushPanel({ store, atlas }: { store: EditorStore; atlas
                 <IntInput value={b.floorH.value} unset={!b.floorH.enabled} min={-8} max={8} onChange={(v) => store.updateBrush({ floorH: { enabled: true, value: v } })} />
               </span>
               <span title="Ceiling height. Signed steps; + lowers the ceiling, - raises it. Unticked = leave it alone">
-                <Checkbox label="Ceiling" checked={b.ceilH.enabled} onChange={(on) => store.updateBrush({ ceilH: { ...b.ceilH, enabled: on } })} />
-                <IntInput value={b.ceilH.value} unset={!b.ceilH.enabled} min={-8} max={8} onChange={(v) => store.updateBrush({ ceilH: { enabled: true, value: v } })} />
+                <Checkbox label="Ceiling" checked={b.ceilH.enabled} onChange={(on) => store.updateBrush({ ceilH: { value: openSky ? 0 : b.ceilH.value, enabled: on } })} />
+                {!openSky && <IntInput value={b.ceilH.value} unset={!b.ceilH.enabled} min={-8} max={8} onChange={(v) => store.updateBrush({ ceilH: { enabled: true, value: v } })} />}
               </span>
             </div>
+            <Checkbox
+              label="Open sky" checked={openSky} title="No ceiling: the level's sky (Level tab) shows above the painted cells. Unticked = a normal ceiling"
+              onChange={(on) => store.updateBrush({ ceilH: { enabled: true, value: on ? SKY_CEIL : 0 } })}
+            />
           </>
         )}
         <div className={base.palGroup}>Textures and rotation</div>

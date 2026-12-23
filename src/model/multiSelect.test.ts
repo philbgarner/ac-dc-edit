@@ -96,6 +96,15 @@ describe("fieldValue", () => {
     expect(fieldValue([a, b], "itemIds")).toBe(MIXED);
   });
 
+  it("reads monsters' resistance lists, absent as none", () => {
+    const a = obj("a", "monster", 0, 0), b = obj("b", "monster", 1, 0);
+    b.props.damageResists = [];
+    expect(commonFields([a, b]).params.map((p) => p.key)).toContain("damageResists");
+    expect(fieldValue([a, b], "damageResists")).toEqual([]);
+    b.props.damageResists = ["fire"];
+    expect(fieldValue([a, b], "damageResists")).toBe(MIXED);
+  });
+
   it("a missing prop reads as its default", () => {
     const a = trap("a", "spikes", 0, 0), b = trap("b", "spikes", 1, 0);
     delete b.props.damage;

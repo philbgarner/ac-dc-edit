@@ -549,6 +549,19 @@ describe("bump amount (no version bump)", () => {
   });
 });
 
+describe("corner shading (no version bump)", () => {
+  it("an old project without cornerShading loads with 0", () => {
+    const raw = JSON.parse(projectToJson(createProject()));
+    delete raw.graphics.cornerShading;
+    expect(projectFromJson(JSON.stringify(raw)).graphics.cornerShading).toBe(0);
+  });
+  it("round-trips 0.5", () => {
+    const p = createProject();
+    p.graphics.cornerShading = 0.5;
+    expect(projectFromJson(projectToJson(p)).graphics.cornerShading).toBe(0.5);
+  });
+});
+
 describe("cell tops (no version bump)", () => {
   it("an old project (no layers, no drawTops, old brush) loads as zeros, on and disabled", () => {
     const p = createProject();
@@ -624,6 +637,22 @@ describe("level palette", () => {
     }
     raw.levels[0].palette = ["#ABCDEF", "#abcdef", "#FFF", 3];
     expect(projectFromJson(JSON.stringify(raw)).levels[0].palette).toEqual(["#abcdef", "#ffffff"]);
+  });
+});
+
+describe("level ambient light", () => {
+  it("round trips (0 included), clamps, and drops 1 and junk", () => {
+    const p = createProject();
+    p.levels[0].ambientLight = 0;
+    const raw = JSON.parse(projectToJson(p));
+    expect(projectFromJson(JSON.stringify(raw)).levels[0].ambientLight).toBe(0);
+    raw.levels[0].ambientLight = 0.256;
+    expect(projectFromJson(JSON.stringify(raw)).levels[0].ambientLight).toBe(0.26);
+    for (const bad of [1, 7, "0.5", null]) {
+      raw.levels[0].ambientLight = bad;
+      expect(projectFromJson(JSON.stringify(raw)).levels[0]).not.toHaveProperty("ambientLight");
+    }
+    expect(projectFromJson(projectToJson(createProject())).levels[0]).not.toHaveProperty("ambientLight");
   });
 });
 
@@ -913,9 +942,9 @@ describe("per-link trigger events migration", () => {
 });
 
 describe("player start party sprite (no migration)", () => {
-  it("a v14 project whose player start has no sprite props round-trips unchanged", () => {
+  it("a project whose player start has no sprite props round-trips unchanged", () => {
     const s = serializeProject(createProject());
-    expect(s.version).toBe(14);
+    expect(s.version).toBe(PROJECT_VERSION);
     const ps = { id: "ps", kind: "playerStart", x: 2, z: 2, facing: 1, props: { hp: 30, tokens: { met: true } } };
     s.levels[0].objects = [structuredClone(ps)] as never;
     const p = deserializeProject(s);
@@ -1158,5 +1187,31 @@ describe("gas clouds migration", () => {
     expect(b).toEqual({ id: "b", kind: "trap", trapType: "gas", x: 1, z: 1, props: {} });
     expect(c).toEqual(pit);
     expect(d).toBe(now);
+  });
+});
+
+describe("skies", () => {
+  const faces = { nz: "data:image/png;base64,AA==" };
+  it("round-trips the skies, a level's choice and walls, and sky cells", () => {
+    const p = createProject();
+    p.skies = [{ id: "a", name: "Dusk", faces }];
+    Object.assign(p.levels[0], { skyId: "a", skyWalls: 2 });
+    p.levels[0].cells.ceilH[0] = -128;
+    const back = projectFromJson(projectToJson(p));
+    expect(back.skies).toEqual(p.skies);
+    expect(back.levels[0]).toMatchObject({ skyId: "a", skyWalls: 2 });
+    expect(back.levels[0].cells.ceilH[0]).toBe(-128);
+  });
+  it("an older project has none; an unknown sky and bad values are dropped", () => {
+    const raw = JSON.parse(projectToJson(createProject()));
+    raw.version = 14;
+    const old = projectFromJson(JSON.stringify(raw));
+    expect(old).not.toHaveProperty("skies");
+    expect(old.version).toBe(PROJECT_VERSION);
+    Object.assign(raw.levels[0], { skyId: "gone", skyWalls: 0 });
+    raw.skies = [{ id: "a", name: "A", faces }];
+    const back = projectFromJson(JSON.stringify(raw));
+    expect(back.skies).toHaveLength(1);
+    for (const k of ["skyId", "skyWalls"]) expect(back.levels[0]).not.toHaveProperty(k);
   });
 });

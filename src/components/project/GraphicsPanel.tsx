@@ -1,7 +1,7 @@
 import { bandsFromFog } from "atomic-core";
 import type { EditorStore } from "../../model/store";
 import type { GraphicsSettings } from "../../model/types";
-import { clampBumpAmount, DEFAULT_GRAPHICS } from "../../model/ops";
+import { clampBumpAmount, clampCornerShading, DEFAULT_GRAPHICS } from "../../model/ops";
 import { firstPersonView, TILE_SIZE } from "../../engine/liveLevel";
 import { eyeFromOffset, MAX_OFFSET_SIDE_CELLS, MAX_OFFSET_Y_CELLS, MIN_OFFSET_Y_CELLS, offsetToTenths, tenthsToOffset } from "../../model/cameraOffset";
 import { Checkbox } from "../controls/Checkbox";
@@ -63,7 +63,7 @@ export default function GraphicsPanel({ store }: { store: EditorStore }) {
       <div className={base.help}>
         Bands: {bands.map((b, i) => `light${i} ≤ ${b}`).join(" · ")}. Applies to the preview (P) and game export.
       </div>
-      <Section title="Fine tuning" summary="6" open={isSectionOpen(store.layout, "project.fineTuning")} onToggle={(open) => store.setSectionOpen("project.fineTuning", open)}>
+      <Section title="Fine tuning" summary="7" open={isSectionOpen(store.layout, "project.fineTuning")} onToggle={(open) => store.setSectionOpen("project.fineTuning", open)}>
         <NumberRow
           label="Camera right" unit="tenths of a cell" title="Moves the first-person camera to the right of the party (negative is left). 0 is the normal view"
           value={offsetToTenths(g.cameraOffsetX)} min={-sideMax} max={sideMax} onChange={(v) => set({ cameraOffsetX: tenthsToOffset(v) })}
@@ -90,6 +90,10 @@ export default function GraphicsPanel({ store }: { store: EditorStore }) {
         <NumberRow
           label="Bump amount" unit="%" title="Strength of texture-pack height maps in the 3D views (100% = as painted, 0 = off)"
           value={Math.round((g.bumpAmount ?? 1) * 100)} min={0} max={200} onChange={(v) => set({ bumpAmount: clampBumpAmount(v / 100) })}
+        />
+        <NumberRow
+          label="Corner shading" unit="%" title="Darkens the corners where walls meet, in the preview and the exported game (0 = off)"
+          value={Math.round((g.cornerShading ?? 0) * 100)} min={0} max={100} onChange={(v) => set({ cornerShading: clampCornerShading(v / 100) })}
         />
       </Section>
     </Panel>

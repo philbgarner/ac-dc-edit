@@ -70,7 +70,8 @@ geometry is drawn into the renderer's scene:
   pass and never checked; rock caps, walls, floors, decals, tripwires and Tilt's billboards are. It is off by default
   (tolerance 0), is kept across level switches, and is never saved. Edges at non-integer zoom can show magenta where
   pixels blend; raise the tolerance or untick it. Art isn't recoloured to the level palette: the placeholder art is
-  drawn in the fixed `ROGUELIKE_32` colours, so placeholder sprites show magenta on a VGA 16 level; that is expected.
+  drawn in its own fixed colours (`PAL`), so placeholder sprites show magenta on most level palettes; that is
+  expected.
 
 Picking does not use atomic-core's mesh raycast. An all-solid level has no geometry to hit, so the editor intersects the
 camera ray with the plane at the cell's cap height (`capY`, a few passes settle which cell's cap the ray meets under

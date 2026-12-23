@@ -558,6 +558,25 @@ describe("cell tops in the store", () => {
   });
 });
 
+describe("level ambient light", () => {
+  it("sets, clears, undoes and redoes, and rebuilds the preview", () => {
+    const { store, level } = fresh();
+    const rev = store.revsOf(level.id).cells;
+    store.setLevelAmbient(level.id, 0);
+    expect(level.ambientLight).toBe(0);
+    expect(store.revsOf(level.id).cells).toBeGreaterThan(rev);
+    store.setLevelAmbient(level.id, 0); // no change: no undo step
+    store.undo();
+    expect(level).not.toHaveProperty("ambientLight");
+    store.redo();
+    expect(level.ambientLight).toBe(0);
+    store.setLevelAmbient(level.id, 1);
+    expect(level).not.toHaveProperty("ambientLight");
+    store.undo();
+    expect(level.ambientLight).toBe(0);
+  });
+});
+
 describe("level background", () => {
   it("sets, clears, undoes and redoes; no-ops when unchanged", () => {
     const { store, level } = fresh();
@@ -1521,5 +1540,64 @@ describe("addItems", () => {
     store.addItems([]);
     store.addItems([cup]);
     expect(calls).toBe(1);
+  });
+});
+
+describe("sky", () => {
+  it("setLevelSky picks and clears, undoes and redoes, and ignores no change", () => {
+    const { store, level } = fresh();
+    const id = store.addSky("Dusk");
+    store.setLevelSky(level.id, { skyId: id });
+    store.setLevelSky(level.id, { skyWalls: 9 });
+    expect(level).toMatchObject({ skyId: id, skyWalls: 4 });
+    const cells = store.revsOf(level.id).cells;
+    store.setLevelSky(level.id, { skyId: id, skyWalls: 4 });
+    expect(store.revsOf(level.id).cells).toBe(cells);
+    store.undo();
+    expect(level).toMatchObject({ skyId: id });
+    expect(level).not.toHaveProperty("skyWalls");
+    expect(store.revsOf(level.id).cells).toBeGreaterThan(cells);
+    store.undo();
+    expect(level).not.toHaveProperty("skyId");
+    expect(store.history.canUndo).toBe(false); // adding the sky isn't undoable
+    store.redo();
+    store.redo();
+    expect(level).toMatchObject({ skyId: id, skyWalls: 4 });
+    store.setLevelSky(level.id, { skyId: null, skyWalls: 0 });
+    for (const k of ["skyId", "skyWalls"]) expect(level).not.toHaveProperty(k);
+  });
+  it("setCeilingEverywhere is one undo step each way and leaves rock and other heights alone", () => {
+    const { store, level } = fresh();
+    level.cells.solid.fill(1);
+    for (const i of [5, 6, 7]) level.cells.solid[i] = 0;
+    level.cells.ceilH[6] = -2;
+    store.setCeilingEverywhere(true);
+    expect([...level.cells.ceilH.subarray(4, 9)]).toEqual([0, -128, -128, -128, 0]);
+    store.undo();
+    expect([...level.cells.ceilH.subarray(4, 9)]).toEqual([0, 0, -2, 0, 0]);
+    level.cells.ceilH[5] = -128;
+    level.cells.ceilH[8] = -128; // rock painted over a sky cell
+    store.setCeilingEverywhere(false);
+    expect([...level.cells.ceilH.subarray(4, 9)]).toEqual([0, 0, -2, 0, 0]);
+  });
+  it("addSky, updateSky and removeSky each make a new list", () => {
+    const { store } = fresh();
+    const lists: unknown[] = [store.project.skies];
+    const next = () => { expect(lists).not.toContain(store.project.skies); lists.push(store.project.skies); };
+    const a = store.addSky(" Dusk "); next();
+    const b = store.addSky(""); next();
+    expect(store.project.skies).toEqual([{ id: a, name: "Dusk", faces: {} }, { id: b, name: "Sky", faces: {} }]);
+    store.updateSky(a, { faces: { px: "x" } }); next();
+    store.updateSky(a, { name: "Dawn" }); next();
+    expect(store.project.skies![0]).toEqual({ id: a, name: "Dawn", faces: { px: "x" } });
+    store.removeSky(a); next();
+    store.removeSky(b);
+    expect(store.project).not.toHaveProperty("skies");
+  });
+  it("addSky stops at 16", () => {
+    const { store } = fresh();
+    for (let i = 0; i < 16; i++) expect(store.addSky("s")).not.toBe("");
+    expect(store.addSky("s")).toBe("");
+    expect(store.status).toMatch(/at most 16/);
   });
 });

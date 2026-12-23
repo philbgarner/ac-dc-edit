@@ -976,6 +976,61 @@ describe("party resistance (gear)", () => {
   });
 });
 
+describe("monster resistance", () => {
+  const monster = (props: Record<string, unknown> = {}): PlacedObject =>
+    ({ id: "g", kind: "monster", x: 5, z: 5, props: { type: "goblin", hitDice: "50", armourClass: 7, damage: "1", sightRange: 10, leash: 0, behaviour: "static", ...props } });
+  const away = { x: 1, z: 1 };
+  const burn = (monsterProps: Record<string, unknown>, trapProps: Record<string, unknown> = {}) => {
+    const sim = createSimulator(levelWith([trap("t", "flameWall", 5, 5, { damage: "8", saveVs: "none", ...trapProps }), monster(monsterProps)], []), makeRng(1));
+    return sim.fire("t", 1, away).find((e) => e.kind === "monster")!;
+  };
+  const resistsFire = { damageResists: ["fire"] };
+
+  it("halves a resisted type and says so; other types and other monsters are untouched", () => {
+    const e = burn(resistsFire);
+    expect(e).toMatchObject({ resisted: 4, damageType: "fire", monster: { amount: 4, lost: 4 } });
+    expect(e.text).toMatch(/\(resisted\)$/);
+    for (const other of [burn(resistsFire, { damageType: "piercing" }), burn({})]) {
+      expect(other.monster!.amount).toBe(8);
+      expect(other).not.toHaveProperty("resisted");
+    }
+  });
+
+  it("halves a save-for-half again; a failed save-or-die ignores it", () => {
+    expect(burn(resistsFire, { saveVs: "death", saveTarget: 1, onSave: "half" }).monster!.amount).toBe(2);
+    const doom = burn(resistsFire, { lethal: true, saveVs: "death", saveTarget: 21 });
+    expect(doom.monster).toMatchObject({ dead: true, hp: 0 });
+    expect(doom).not.toHaveProperty("resisted");
+  });
+
+  it("applies to the party's blows; a 1-damage hit stays 1 and says nothing", () => {
+    const swing = (damage: string) => {
+      const sim = createSimulator(levelWith([monster({ damageResists: ["slashing"] })], []), () => 0.99);
+      const party: Combatant = { ac: 9, attackBonus: 0, damage, down: false };
+      return sim.step({ turn: 1, player: { x: 4, z: 5 }, prev: { x: 4, z: 5 }, attack: { x: 5, z: 5 }, party }).find((e) => e.combat?.by === "party")!;
+    };
+    expect(swing("1d6")).toMatchObject({ resisted: 3, combat: { amount: 3 }, monster: { amount: 3 } });
+    const small = swing("1");
+    expect(small.monster!.amount).toBe(1);
+    expect(small).not.toHaveProperty("resisted");
+  });
+
+  it("halves thrown poison's impact but still poisons; the ticks are not reduced", () => {
+    const sim = createSimulator(levelWith([monster({ damageResists: ["poison"] })], []), () => 0.99);
+    const player = { x: 4, z: 5 };
+    const evs = sim.throwAt("g", "poison", 1, player);
+    expect(evs.find((e) => e.kind === "monster")).toMatchObject({ resisted: 2, monster: { amount: 2 } });
+    expect(sim.monsterState("g")!.poisoned).toBe(3);
+    const tick = sim.step({ turn: 2, player, prev: player }).find((e) => e.poison && e.kind === "monster")!;
+    expect(tick.monster!.amount).toBe(1);
+    expect(tick).not.toHaveProperty("resisted");
+  });
+
+  it("ignores stale resists props", () => {
+    for (const resists of [["fire"], "fire"]) expect(burn({ resists }).monster!.amount).toBe(8);
+  });
+});
+
 describe("gas clouds", () => {
   const monster = (id: string, x: number, z: number, props: Record<string, unknown> = {}): PlacedObject =>
     ({ id, kind: "monster", x, z, props: { type: "goblin", hitDice: "20", armourClass: 7, damage: "1", sightRange: 10, leash: 0, behaviour: "chase", ...props } });

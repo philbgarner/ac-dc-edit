@@ -41,13 +41,13 @@ TypeScript users also get the types `BlockedEvent`, `BlockedBy`, `Game`, `LoadOp
 a `HoverObject`, the union of `HoverSign`, `HoverDoor`, `HoverLever`, `HoverButton`, `HoverTripwire`, `HoverTrap`,
 `HoverMonster`, `HoverNpc` (`what: "npc"`, `canTalk`: talking now would play a line), `HoverStairs`, `HoverLoot` and
 `HoverDecoration`, which share `HoverObjectBase`), `ItemDef`, `ItemKind`, `ItemUse`, `ItemThrown`
-(`{ effect: "poison" | "charm"; text? }`), `ItemGear` (`ItemDef.gear`, section 3b), `GearTotals` (what `getGear`
-returns), `QualityId`, `QualityDef`, `ItemNameParts`, the pack's `InventoryEntry`,
-`InventoryOptions`, `Side`, `UseResult`, `ThrowResult` (what `throwItem` resolves) and `DropResult`, `DamageType` (one
-of `DAMAGE_TYPES`), `DoorOp`, `CombatRoll`, `MonsterState`, `PlayMode`, `InitiativeOptions`, `InitiativeEntity`,
-`InitiativeEntry`, `EncounterEvent` (the `encounter` event payload), `RestEvent` (the `rest` event payload) with
-`RestPhase`, `RestStopReason`, `RestRefusal` and `RestAmbusher`, `TalkEvent` (the `talk` event payload) with `TalkView`,
-`TalkChoiceView`, `TalkVia` and `TalkEndReason`, `DialogueFlow`, `DialogueLine`, `DialogueChoice`,
+(`{ effect: "poison" | "charm"; text? }`), `ItemGear` (`ItemDef.gear`, section 3b), `LightInfo` (one entry of
+`getLights()`), `GearTotals` (what `getGear` returns), `QualityId`, `QualityDef`, `ItemNameParts`, the pack's
+`InventoryEntry`, `InventoryOptions`, `Side`, `UseResult`, `ThrowResult` (what `throwItem` resolves) and `DropResult`,
+`DamageType` (one of `DAMAGE_TYPES`), `DoorOp`, `CombatRoll`, `MonsterState`, `PlayMode`, `InitiativeOptions`,
+`InitiativeEntity`, `InitiativeEntry`, `EncounterEvent` (the `encounter` event payload), `RestEvent` (the `rest` event
+payload) with `RestPhase`, `RestStopReason`, `RestRefusal` and `RestAmbusher`, `TalkEvent` (the `talk` event payload)
+with `TalkView`, `TalkChoiceView`, `TalkVia` and `TalkEndReason`, `DialogueFlow`, `DialogueLine`, `DialogueChoice`,
 `DialogueChoiceToken`, `DialogueConditionNode` and `DialogueCompareOp` (an NPC's `props.dialogue`, section 3),
 `PartyRemovedEvent` (the `partyremoved` event payload), `LogLine` (the `log` event payload), `CombatInitiativeData`,
 `CombatOverData`, `CombatOverMonster`, `CombatOverReason`, `RespawnResult` (`"checkpoint" | "restart"`, what `respawn()`

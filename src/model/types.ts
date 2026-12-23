@@ -1,13 +1,14 @@
 import type { DamageType } from "./damage";
 import type { RotationChoice } from "./cellRotation";
 import type { FluidLook, FluidTypeDef } from "./fluids";
+import type { SkyDef } from "./sky";
 import type { SpriteEffect } from "./spriteEffects";
 
-/** 4: item use effects. 5: the item-atlas catalogue replaces every non-atlas item (see migrateToAtlasItems). 13: per-cell texture rotation layers (floorRot, wallRot, ceilRot; absent = 0). The topTile / topRot layers, LevelDefaultTextures.topTile and GraphicsSettings.drawTops are optional additions with no version bump (absent = None / 0 / on). GraphicsSettings.bumpAmount is optional (absent = 1), no version bump. Level.graph is optional with no version bump (absent = not generated). */
-export const PROJECT_VERSION = 14;
+/** 4: item use effects. 5: the item-atlas catalogue replaces every non-atlas item (see migrateToAtlasItems). 13: per-cell texture rotation layers (floorRot, wallRot, ceilRot; absent = 0). The topTile / topRot layers, LevelDefaultTextures.topTile and GraphicsSettings.drawTops are optional additions with no version bump (absent = None / 0 / on). GraphicsSettings.bumpAmount is optional (absent = 1), no version bump. Level.graph is optional with no version bump (absent = not generated). 15: open sky cells (ceilH -128), skies, Level.skyId and skyWalls (all optional; an older build would draw a sky cell as a very tall shaft). */
+export const PROJECT_VERSION = 15;
 
-/** Version of the single-level export file (src/model/levelFile.ts). 8: per-cell texture rotation layers (absent = 0). */
-export const LEVEL_FILE_VERSION = 8;
+/** Version of the single-level export file (src/model/levelFile.ts). 8: per-cell texture rotation layers (absent = 0). 9: open sky cells, the level's sky and skyWalls (absent = none). */
+export const LEVEL_FILE_VERSION = 9;
 
 /**
  * Per-cell layers, stored as flat row-major typed arrays (index = z * width + x).
@@ -173,6 +174,8 @@ export interface Level {
    * normally one of the level's palette colours; absent = `#000000`.
    */
   background?: string;
+  /** Brightness of the level without lights in the first-person view, 0..1 (see src/model/lights.ts). Absent = 1, fully lit. */
+  ambientLight?: number;
   /**
    * This level's colour palette: 1..255 lowercase `#rrggbb`, unique, in the user's order.
    * Absent = `PALETTE` (VGA 16). Read it with `levelPalette(level)`.
@@ -186,6 +189,10 @@ export interface Level {
   fluidLooks?: Record<string, Partial<FluidLook>>;
   /** The generator's room graph, for levels made with "+ Level → Generate" (see src/model/roomGraph.ts). Absent on hand-made levels. Cleaned on load. */
   graph?: LevelGraph;
+  /** The sky shown where cells have no ceiling (ceilH = SKY_CEIL): an id in Project.skies. Absent or unknown = the background colour. */
+  skyId?: string;
+  /** Extra wall rows (1..4) above the ceiling line around sky cells. Absent = none. */
+  skyWalls?: number;
 }
 
 export interface LevelDefaultTextures {
@@ -279,6 +286,8 @@ export interface GraphicsSettings {
   drawTops?: boolean;
   /** Project bump amount 0..2 multiplying every tile's bump. Absent = 1. 0 = off. */
   bumpAmount?: number;
+  /** Corner shading 0..1: how dark inner corners get in first person. Absent = 0 (off). */
+  cornerShading?: number;
 }
 
 /**
@@ -419,4 +428,9 @@ export interface Project {
    * table. Read it with effectiveFluids(project). Cleaned on load.
    */
   fluids?: FluidTypeDef[];
+  /**
+   * Skyboxes the levels can show (Level.skyId), at most 16 (see src/model/sky.ts). Replaced as a whole
+   * on every change, never mutated: the autosave writes the images only when the array is a new one.
+   */
+  skies?: SkyDef[];
 }

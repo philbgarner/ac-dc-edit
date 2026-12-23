@@ -8,14 +8,16 @@
  */
 import * as THREE from "three";
 import { buildColliderFlags, createDungeonRenderer, createGame, createVoxelFluidSurface, registerBillboardEffect, spriteToUvRect, IS_BLOCKED, IS_LIGHT_PASSABLE, IS_WALKABLE } from "atomic-core";
-import type { BspDungeonOutputs, DoorRecord, DungeonOutputs, DungeonRenderer, FluidField, LayerHandle, LayerTarget, ObjectPlacement, SurfacePaintTarget, VoxelFluidSurfaceHandle, VoxelPour } from "atomic-core";
+import type { BspDungeonOutputs, CellLight, DoorRecord, DungeonOutputs, DungeonRenderer, FluidField, LayerHandle, LayerTarget, ObjectPlacement, SurfacePaintTarget, VoxelFluidSurfaceHandle, VoxelPour } from "atomic-core";
 import type { Facing, GraphicsSettings, Level, PlacedObject } from "../model/types";
 import { BLANK_SPRITE, FLIP_SUFFIX, swayTile, ITEM_BRUSHES, itemBrushesFor, rotatedSprite, spriteForItem, spriteForObject, TILE, TILE_VARIANT_PATTERN, type AtlasBundle, type SpriteRotation } from "./placeholderAtlas";
 import type { FloorItem, ItemFound } from "../traps/simulate";
 import { cleanItemLook } from "../model/items";
 import { tossAt, TOSS_MS, TOSS_STAGGER_MS } from "../runtime/toss";
 import { DEFAULT_BACKGROUND, PAL } from "../palette";
-import { DEFAULT_GRAPHICS, clampBumpAmount, tileLayers } from "../model/ops";
+import { MAX_SKY_WALLS, SKY_CEIL } from "../model/sky";
+import { buildSkyTexture, type SkyImages } from "./skyTexture";
+import { DEFAULT_GRAPHICS, clampBumpAmount, clampCornerShading, tileLayers } from "../model/ops";
 import { toAtomicRotation } from "../model/cellRotation";
 import { capY, rockCapCells, topStackAt } from "../model/cellTops";
 import { type ArtFacingOverride, artFacingOf, slideAnchorOf, slotQuarterTurnsOf, spriteQuarterTurnsOf, spriteRotationOf, displayOf, isBladeTrap, isShrine, slideDirectionOf, swayEnabled, swayHopsOf } from "../traps/registry";
@@ -80,6 +82,8 @@ export interface LiveLevelOptions {
   graphics?: GraphicsSettings;
   /** Edit view's bump amount. Preview reads `graphics.bumpAmount`. */
   bumpAmount?: number;
+  /** Preview only: the decoded images of the level's sky. Absent = the background colour shows. */
+  sky?: SkyImages;
   /** Fixed drawing-buffer size; the host sizes the canvas with CSS. Default: follow the container. */
   renderSize?: { width: number; height: number };
   /** Drawing-buffer pixel ratio. Default: window.devicePixelRatio. */
@@ -323,6 +327,10 @@ export interface LiveLevel {
   setTopsDrawn(on: boolean): void;
   /** Bump amount for the texture pack's height maps, 0..2; the renderer clamps. Both modes. */
   setBumpAmount(amount: number): void;
+  /** Preview: corner shading strength 0..1 (Graphics "Corner shading"). A no-op in the edit view. */
+  setCornerShading(amount: number): void;
+  /** Preview: the lights shining now, over the level's ambient light. Replaces the last list; pushed or switched lights need a new call. A no-op in the edit view. */
+  setLights(lights: readonly CellLight[]): void;
   /**
    * Preview: the party sprite's look (see LiveLevelOptions.partySprite). `before`: the look just
    * before death, which a dead party without a dead sprite keeps (default: the last non-dead look
@@ -457,13 +465,20 @@ export function writeLevelToOutputs(outputs: DungeonOutputs, level: Level): void
   const ft = data(t.floorType);
   const ct = data(t.ceilingType);
   const wt = data(t.wallType);
+  const sp = data(t.skyPanelCount);
+  const skyWalls = level.skyWalls ?? 0;
   const ov = [data(t.overlays), data(t.wallOverlays), data(t.ceilingOverlays)];
   for (let i = 0; i < n; i++) {
     const open = !solid[i];
     rd[i] = open ? roomId[i] : 0;
-    // floor 0 = pit and ceil 0 = open sky; neither is authored yet, so clamp to 1.
+    // Floor 0 would be a pit, which isn't authored, so clamp to 1. Ceiling 0 is open sky: only SKY_CEIL gives it.
     if (fd) fd[i] = open ? clampByte(128 + floorH[i], 1) : 128;
-    if (cd) cd[i] = open ? clampByte(128 + ceilH[i], 1) : 128;
+    if (cd) cd[i] = !open ? 128 : ceilH[i] === SKY_CEIL ? 0 : clampByte(128 + ceilH[i], 1);
+    // Extra wall rows around open sky (Level.skyWalls). A sky cell draws them on every side that isn't
+    // sky, from the ceiling line up. A roofed cell with a lowered ceiling draws its own toward the sky
+    // too, which closes the gap between that ceiling and the line; elsewhere they would only repeat the
+    // sky cell's.
+    if (sp) sp[i] = open && (ceilH[i] === SKY_CEIL || ceilH[i] > 0) ? skyWalls : 0;
     if (ft) ft[i] = open ? 1 : 0;
     if (ct) ct[i] = open ? 1 : 0;
     if (wt) wt[i] = open ? 0 : 1;
@@ -490,6 +505,10 @@ export function writeLevelToOutputs(outputs: DungeonOutputs, level: Level): void
  * short wall faces beside it). Floor skirts already follow the floor paint. Relies on atomic-core
  * 1.0.20 wiring: the ceiling-edge mesh reads slot 0 of the base override and overlays the rest in
  * order, like the ceiling face.
+ *
+ * Sky walls (Level.skyWalls): atomic-core draws them with the cell's `skyPanels` as the base texture
+ * and its `wall` paint over it, so a sky cell and its open neighbours get the wall stack of the
+ * walls beside them in both (see skyWallPaint).
  *
  * `opts.illusions` (the preview and the game export): each illusory wall's cell also gets its wall
  * texture (illusionTexture: its Sprite, else the level default) as wall paint, next to its
@@ -538,6 +557,7 @@ export function surfacePaintFor(level: Level, tiles: string[][], atlas?: AtlasBu
         ceilRotation: toAtomicRotation(ceilRot[i]),
         top,
         topRotation,
+        ...(level.skyWalls ? skyWallPaint(level, i, (v) => name(v, "wallTile")) : {}),
       };
     }
     // Drops empty stacks and zero turns (atomic-core treats a turn key set to undefined as a change it doesn't redraw).
@@ -564,9 +584,25 @@ export function surfacePaintFor(level: Level, tiles: string[][], atlas?: AtlasBu
   return out;
 }
 
+/**
+ * The paint of an open cell's extra sky wall rows, or nothing when the cell neither is nor touches
+ * open sky: the cell's own wall stack when it has one, else that of the first rock beside it with a
+ * wall texture (N, E, S, W), else the level's default. With none of those, atomic-core uses the
+ * pack's wall. `stackOf` gives a wallTile value's layers, bottom first, level default included.
+ */
+function skyWallPaint(level: Level, i: number, stackOf: (v: number) => string[] | undefined): Pick<SurfacePaintTarget, "skyPanels" | "wall"> {
+  const { solid, ceilH, wallTile } = level.cells;
+  const x = i % level.width, z = (i - x) / level.width;
+  const beside = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dz]) => ({ x: x + dx, z: z + dz })).filter((c) => inside(level, c.x, c.z)).map((c) => c.z * level.width + c.x);
+  if (![i, ...beside].some((j) => !solid[j] && ceilH[j] === SKY_CEIL)) return {};
+  const from = [i, ...beside.filter((j) => solid[j])].find((j) => wallTile[j] > 0) ?? i;
+  const wall = stackOf(wallTile[from]);
+  return wall ? { wall, skyPanels: Array<string>(MAX_SKY_WALLS).fill(wall[0]) } : {};
+}
+
 const sameLayers = (a: readonly (string | null)[] = [], b: readonly (string | null)[] = []) => a.length === b.length && a.every((n, i) => n === b[i]);
 
-/** Do two cells carry the same surface paint (floor, wall, ceiling, ceiling-skirt base and top, and the four turns; absent turn = 0)? */
+/** Do two cells carry the same surface paint (floor, wall, ceiling, ceiling-skirt base, sky walls and top, and the four turns; absent turn = 0)? */
 export function samePaint(a: SurfacePaintTarget, b: SurfacePaintTarget): boolean {
   return (
     sameLayers(a.floor, b.floor) &&
@@ -574,6 +610,7 @@ export function samePaint(a: SurfacePaintTarget, b: SurfacePaintTarget): boolean
     sameLayers(a.ceil, b.ceil) &&
     sameLayers(a.ceilSkirtBase, b.ceilSkirtBase) &&
     sameLayers(a.top, b.top) &&
+    sameLayers(a.skyPanels, b.skyPanels) &&
     (a.topRotation ?? 0) === (b.topRotation ?? 0) &&
     (a.floorRotation ?? 0) === (b.floorRotation ?? 0) &&
     (a.wallRotation ?? 0) === (b.wallRotation ?? 0) &&
@@ -1621,6 +1658,10 @@ export function decalFaces(level: Level, mode: LiveMode, showHidden = false, loo
     if (list) list.push(face);
     else map.set(key, [face]);
   };
+  // A sky cell has no ceiling to paint on.
+  const pushCeil = (x: number, z: number, face: DecalFace) => {
+    if (level.cells.ceilH[z * level.width + x] !== SKY_CEIL) push(out.ceil, `${x},${z}`, face);
+  };
   for (const o of level.objects) {
     const display = effectiveDisplay(level, o);
     if (!isShown(o, mode, showHidden)) continue;
@@ -1630,14 +1671,17 @@ export function decalFaces(level: Level, mode: LiveMode, showHidden = false, loo
       // out of, so it shows while the blade is tucked away (never `looks`: those are its frames).
       const slot = slotFace(o);
       const tile = slot && spriteForObject(o, undefined, undefined, { editor: mode === "edit" });
-      if (slot && tile && tile !== BLANK_SPRITE) push(out[slot.surface], slot.key, { tile, rotation: (decalWall(o) + slotQuarterTurnsOf(o)) % 4, ...tint });
+      if (slot && tile && tile !== BLANK_SPRITE && !(slot.surface === "ceil" && level.cells.ceilH[o.z * level.width + o.x] === SKY_CEIL)) push(out[slot.surface], slot.key, { tile, rotation: (decalWall(o) + slotQuarterTurnsOf(o)) % 4, ...tint });
       continue;
     }
     const tile = looks.has(o.id) ? looks.get(o.id) : spriteForObject(o, undefined, undefined, { editor: mode === "edit" });
     if (!tile) continue; // no sprite: draws nothing
     const face: DecalFace = { tile, rotation: surfaceRotation(display === "wall" ? "wall" : display === "floor" ? "floor" : "ceil", o.facing ?? 0, spriteRotationOf(o)), ...tint };
     if (display === "wall") push(out.wall, `${o.x},${o.z},${WALL_DIRS[decalWall(o)]}`, face);
-    else for (const c of footprintCells(o)) push(display === "floor" ? out.floor : out.ceil, `${c.x},${c.z}`, face);
+    else for (const c of footprintCells(o)) {
+      if (display === "floor") push(out.floor, `${c.x},${c.z}`, face);
+      else pushCeil(c.x, c.z, face);
+    }
   }
   return out;
 }
@@ -2008,6 +2052,8 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     // Bump lighting from the texture pack's heights (null = no normal mapping, the unchanged shader).
     // No bumpLightRise: atomic-core's default of half a tile above the camera is the raised torch.
     normalAtlas: atlas.normals,
+    // The extra walls around open sky are lit like the wall below them (atomic-core's default is 1.3).
+    outsideLight: { brightness: 1 },
     bumpAmount: clampBumpAmount(opts.bumpAmount ?? opts.graphics?.bumpAmount ?? 1),
     ...(mode === "edit"
       ? {
@@ -2018,6 +2064,8 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
         }
       : {
           cameraMode: "firstPerson" as const, ...firstPersonView(opts.graphics, itemBrushesFor(atlas), opts.level.background),
+          // Only real inner corners darken. A strength of 0 still builds the corner data, for setCornerShading.
+          ambientOcclusionMode: "corners" as const, ambientOcclusion: clampCornerShading(opts.graphics?.cornerShading),
           // While dispatchHover probes, the pick is only recorded: nothing is clicked.
           ...(opts.onClick
             ? {
@@ -2030,6 +2078,9 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
             : {}),
         }),
   });
+  // The sky shows wherever nothing is drawn: past open-sky cells. atomic-core doesn't own a texture it is given.
+  const skyTexture = mode === "preview" && opts.sky ? buildSkyTexture(opts.sky, level.background ?? DEFAULT_BACKGROUND) : null;
+  if (skyTexture) void renderer.setSkybox({ faces: skyTexture });
   // Billboard click targets are one-sided in atomic-core. A camera-facing billboard always shows its
   // front, but a pinned one (Fixed facing furniture, the axe, a tripwire) seen from behind lets the
   // click straight through to the cell beyond ("Out of reach"). Make them two-sided after every rebuild.
@@ -2040,6 +2091,10 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
   // The renderer only snaps its camera into place (and builds geometry) on a
   // 'turn' event, and generate()'s own turn fired before it existed — replay one.
   await game.events.emit("turn", { turn: 0 });
+  const setLights = (lights: readonly CellLight[]) => {
+    if (mode === "preview") renderer.setCellLighting({ ambient: level.ambientLight ?? 1, lights: [...lights] });
+  };
+  setLights([]); // the ambient light applies from the first frame
   renderer.rebuild();
   syncBillboardPicks(renderer.scene, noPick);
 
@@ -3122,6 +3177,10 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     setBumpAmount(amount) {
       renderer.setBumpAmount(clampBumpAmount(amount));
     },
+    setCornerShading(amount) {
+      if (mode === "preview") renderer.setAmbientOcclusion(clampCornerShading(amount));
+    },
+    setLights,
     setPartyLook(state, before) {
       if (state !== "normal" && state !== "hurt" && state !== "dead") return;
       if (partyGone || deaths.has(PARTY_SPRITE_ID)) return; // hidden or dying: the look is kept until cancelPartyDeath
@@ -3241,6 +3300,7 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       caps?.dispose();
       flat?.dispose();
       renderer.destroy();
+      skyTexture?.dispose();
       game.destroy();
     },
   };

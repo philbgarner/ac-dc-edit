@@ -40,7 +40,8 @@ code dependency.
 From the editor, export:
 
 - **Export for game** → `mygame.game.zip`, one file with the game and its texture pack (section 10.2). Give it to
-  `load` as it is. Or unpack it, host the files yourself, and pass the `.game.json` with the textures as `texturePack`.
+  `load` as it is. Or unpack it, host the files yourself, and pass the `.game.json` with the textures as `texturePack`
+  and the folder of the sky images, if any, as `skyBase`.
 - Any sound files your Broadcast traps reference (for example `alarm.ogg`), copied into a folder of your choice.
 
 A typical host project layout:
