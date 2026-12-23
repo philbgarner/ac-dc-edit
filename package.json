@@ -4,7 +4,7 @@
   "description": "Level editor and game runtime for atomic-core dungeon crawlers",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/philbgarner/ac-dc-edit.git" },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
