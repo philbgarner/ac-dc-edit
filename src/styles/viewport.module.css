@@ -1,0 +1,95 @@
+/* The map and the strip above it (src/components/viewport). */
+
+/* The strip above the map, 2 grid cells tall. It must not clip the Show menu, which opens over the map. */
+.viewStrip {
+  position: relative;
+  z-index: 5;
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: calc(var(--ui-cell) * 2);
+  padding: 0 6px;
+  background: #323c39;
+  border-bottom: 1px solid #3f3f74;
+  white-space: nowrap;
+  flex: none;
+}
+
+.viewStrip > * {
+  flex: none;
+}
+
+/* The level's name and size: the first thing to shrink. */
+.viewStrip > .viewLevel {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  color: #9badb7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.showMenu {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px 6px;
+}
+
+[data-ui="editor"] button.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: var(--ui-cell);
+  padding: 0 4px;
+  line-height: var(--ui-cell);
+}
+
+[data-ui="editor"] button.chipOff {
+  background: transparent;
+  color: #9badb7;
+  text-decoration: line-through;
+}
+
+.chipSwatch {
+  display: inline-block;
+  width: calc(var(--ui-cell) / 2);
+  height: calc(var(--ui-cell) / 2);
+  border: 1px solid #000000;
+  flex: none;
+}
+
+.chipOff .chipSwatch {
+  opacity: 0.35;
+}
+
+.viewport {
+  position: absolute;
+  inset: 0;
+}
+
+.viewport canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.viewHint {
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  padding: 2px 6px;
+  background: rgba(34, 32, 52, 0.85);
+  border: 1px solid #3f3f74;
+  pointer-events: none;
+}

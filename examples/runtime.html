@@ -1,0 +1,95 @@
+<!doctype html>
+<!--
+  Roguelike runtime demo. Build the runtime first (npm run build:runtime),
+  then serve the repo root (npm run dev, or npx serve .) and open
+  /examples/runtime.html. Pick a ".game.json" from the editor's
+  "Export for game" (and optionally the texture pack's .png + .json).
+
+  Everything outside the 320x200 view (HUD, the broadcast "cutscene",
+  game over) is this page's own UI, driven by runtime events.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Roguelike runtime demo</title>
+  <style>
+    body { margin: 0; background: #111; color: #ddd; font: 14px system-ui, sans-serif; }
+    header { padding: 8px 12px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; background: #1b1b24; }
+    #wrap { position: relative; height: calc(100vh - 140px); }
+    #game { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #hud { padding: 6px 12px; display: flex; gap: 16px; }
+    #log { padding: 0 12px; height: 60px; overflow: hidden; font: 12px monospace; color: #9ab; }
+    .overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: #000c; flex-direction: column; gap: 12px; font-size: 20px; }
+    .overlay.show { display: flex; }
+  </style>
+</head>
+<body>
+  <header>
+    <label>Game export <input id="gameFile" type="file" accept=".json" /></label>
+    <label>Pack .png <input id="packPng" type="file" accept="image/png" /></label>
+    <label>Pack .json <input id="packJson" type="file" accept=".json" /></label>
+    <button id="start">Start</button>
+    <span>|</span>
+    <input id="channel" placeholder="channel" size="10" />
+    <button id="send">Send to receivers</button>
+  </header>
+  <div id="hud"><span id="hp">HP –</span><span id="level"></span><span id="turn"></span></div>
+  <div id="log"></div>
+  <div id="wrap">
+    <div id="game"></div>
+    <div id="cutscene" class="overlay"><div id="cutsceneText"></div><button id="continue">Continue</button></div>
+    <div id="gameover" class="overlay"><div>YOU DIED</div><button id="restart">Restart</button></div>
+  </div>
+
+  <script src="../dist-runtime/Roguelike-runtime.iife.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const url = (input) => input.files[0] ? URL.createObjectURL(input.files[0]) : null;
+    let game = null;
+
+    function log(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      $("log").prepend(div);
+      while ($("log").childElementCount > 4) $("log").lastChild.remove();
+    }
+
+    $("start").onclick = async () => {
+      if (!$("gameFile").files[0]) return alert("Pick a .game.json first");
+      game?.destroy();
+      const bundle = JSON.parse(await $("gameFile").files[0].text());
+      const png = url($("packPng")), json = url($("packJson"));
+      try {
+        game = await Roguelike.load(bundle, {
+          container: $("game"),
+          texturePack: png && json ? { image: png, json } : undefined,
+          sfxBase: "../public/sfx/",
+          on: {
+            levelchange: (e) => { $("level").textContent = e.name; },
+            hp: (e) => { $("hp").textContent = `HP ${e.hp}/${e.maxHp}`; },
+          },
+        });
+      } catch (e) {
+        return alert(e.message);
+      }
+      document.activeElement?.blur(); // so Space/Enter play the game rather than re-click buttons
+      const s = game.getState();
+      $("hp").textContent = `HP ${s.hp}/${s.maxHp}`;
+      game.on("log", (e) => log(e.text));
+      game.on("turn", (e) => { $("turn").textContent = `T${e.turn}`; });
+      // A broadcast with a message plays as a "cutscene": the game pauses until Continue.
+      game.on("broadcast", (e) => {
+        if (!e.message) return;
+        game.pause();
+        $("cutsceneText").textContent = `[${e.channel}] ${e.message}`;
+        $("cutscene").classList.add("show");
+      });
+      game.on("death", () => $("gameover").classList.add("show"));
+    };
+
+    $("continue").onclick = () => { $("cutscene").classList.remove("show"); game?.resume(); };
+    $("restart").onclick = () => { $("gameover").classList.remove("show"); game?.restart(); };
+    $("send").onclick = () => game?.send($("channel").value);
+  </script>
+</body>
+</html>

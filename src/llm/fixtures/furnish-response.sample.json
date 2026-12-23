@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "plan": {
+    "format": "barrow.furnish-plan",
+    "version": 1,
+    "seed": 42,
+    "people": "hunters who sleep close to the fire",
+    "materials": "hide, bone, flint",
+    "fill": [
+      { "role": "rest", "form": "heap", "name": "pile of furs", "count": 2, "colour": "#8b5a2b", "effects": [] },
+      { "role": "storage", "form": "container", "name": "hide pouch", "count": 1, "colour": "#a0764e", "effects": [] },
+      { "role": "light", "form": "lamp", "name": "torch", "count": 2, "colour": "#e07b20", "effects": ["glow"] },
+      { "role": "heat", "form": "fire", "name": "stone hearth", "count": 1, "colour": "#8a8d8f", "effects": ["glow"] },
+      { "role": "seating", "form": "seat", "name": "log stool", "count": 3, "colour": "#c19a6b", "effects": [] },
+      { "role": "wall", "form": "hanging", "name": "painted hide", "count": 1, "colour": "#722f37", "effects": [] }
+    ]
+  },
+  "warnings": [],
+  "meta": { "request_id": "sample", "model": "main", "seconds": 7.4, "prompt_tokens": 620, "reply_tokens": 190, "rate": 27.0, "thinking_chars": 0, "done_reason": "stop", "attempts": 1 }
+}

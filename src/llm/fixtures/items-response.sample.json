@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "plan": {
+    "format": "barrow.item-ideas",
+    "version": 1,
+    "seed": 42,
+    "people": "monks who buried their dead in the dry years, before the water rose",
+    "materials": "bone, tarnished silver, wax, waterlogged wood",
+    "items": [
+      { "kind": "treasure", "name": "silver burial mask", "worth": "valuable", "size": "small", "room": "vault", "colour": "#c0c0c0", "effects": [] },
+      { "kind": "treasure", "name": "pearl prayer beads", "worth": "modest", "size": "small", "room": "nave", "colour": "#f0ead6", "effects": [] },
+      { "kind": "treasure", "name": "bronze censer", "worth": "modest", "size": "bulky", "room": "nave", "colour": "#8c6a3f", "effects": [] },
+      { "kind": "treasure", "name": "drowned saint's lantern", "worth": "trivial", "size": "small", "room": "ossuary", "colour": "#7fd4c1", "effects": ["glow"] },
+      { "kind": "consumable", "does": "heal", "name": "eel broth flask", "worth": "trivial", "size": "small", "room": "vault", "colour": "#6b4423", "effects": [] },
+      { "kind": "consumable", "does": "detect magic", "name": "blessed candle stub", "worth": "modest", "size": "small", "room": "nave", "colour": "#efe6c0", "effects": ["glow"] },
+      { "kind": "consumable", "does": "poison", "name": "jar of grave mould", "worth": "trivial", "size": "small", "room": "ossuary", "colour": "#5a7d3a", "effects": [] },
+      { "kind": "junk", "name": "waterlogged hymnal", "size": "small", "room": "nave", "colour": "#5b4a3a", "effects": [] }
+    ],
+    "key": { "name": "bone key", "colour": "#e3dac9" }
+  },
+  "warnings": [],
+  "meta": { "request_id": "sample", "model": "main", "seconds": 16.2, "prompt_tokens": 940, "reply_tokens": 364, "rate": 26.0, "thinking_chars": 0, "done_reason": "stop", "attempts": 1 }
+}

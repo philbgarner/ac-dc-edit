@@ -151,3 +151,42 @@ export function paintLine(
 
   ctx.putImageData(imageData, minX, minY);
 }
+
+/**
+ * Snap every opaque pixel to the nearest palette colour (squared RGB
+ * distance); semi-transparent pixels become fully opaque or clear at 50%.
+ * Handy after pasting art made outside the Roguelike palette.
+ */
+export function quantizeToPalette(ctx: CanvasRenderingContext2D, palette: string[]): void {
+  if (!palette.length) return;
+  const { width, height } = ctx.canvas;
+  const pal = palette.map((h) => hexToRgba(h));
+  const img = ctx.getImageData(0, 0, width, height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 128) { d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0; continue; }
+    let best = pal[0], bestD = Infinity;
+    for (const p of pal) {
+      const dr = d[i] - p.r, dg = d[i + 1] - p.g, db = d[i + 2] - p.b;
+      const dist = dr * dr + dg * dg + db * db;
+      if (dist < bestD) { bestD = dist; best = p; }
+    }
+    d[i] = best.r; d[i + 1] = best.g; d[i + 2] = best.b; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+/** Mirror the canvas in place. */
+export function flipCanvas(ctx: CanvasRenderingContext2D, axis: "h" | "v"): void {
+  const { width, height } = ctx.canvas;
+  const copy = document.createElement("canvas");
+  copy.width = width;
+  copy.height = height;
+  copy.getContext("2d")!.drawImage(ctx.canvas, 0, 0);
+  ctx.save();
+  ctx.clearRect(0, 0, width, height);
+  if (axis === "h") { ctx.translate(width, 0); ctx.scale(-1, 1); }
+  else { ctx.translate(0, height); ctx.scale(1, -1); }
+  ctx.drawImage(copy, 0, 0);
+  ctx.restore();
+}

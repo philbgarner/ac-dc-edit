@@ -1,0 +1,254 @@
+// Public TypeScript contract for the standalone game runtime (dist-runtime/Roguelike-runtime.js).
+// A subset of the exports of src/runtime/index.ts (all of them: DOCUMENTATION.md section 11); keep what is
+// here in sync with them. Host projects copy this file next to
+// the built runtime.
+
+export type ItemKind = 'treasure' | 'consumable' | 'key' | 'junk'
+
+/** What using a catalogue item does (consumables). */
+export interface ItemUse {
+  /** HP points added to the party's pool when used (integer 1-99), capped at maxHp. */
+  heal?: number
+  /** Catalogue id of the item left in the pack slot when used up (an empty bottle). */
+  empty?: string
+  /** The log line when used; blank = "You use the <name>.". */
+  text?: string
+  /** Using it detects magic (radius 4). */
+  detectMagic?: boolean
+}
+
+/** What throwing a catalogue item at the faced monster does. */
+export interface ItemThrown {
+  effect: 'poison' | 'charm'
+  /** The log line when thrown; blank = "You throw the <name>.". */
+  text?: string
+}
+
+export type SpriteEffectType = 'outline' | 'flicker' | 'wobble' | 'glow' | 'dissolve'
+
+/** One entry of a sprite effect stack. */
+export interface SpriteEffect {
+  id: string
+  type: SpriteEffectType
+  enabled: boolean
+  params: Record<string, number | string | boolean>
+}
+
+/** A catalogue item (Project.items). Loot containers reference these by id and roll each into an ItemFound. */
+export interface ItemDef {
+  id: string
+  name: string
+  /** Atlas sprite name; "" = the host falls back by kind. */
+  sprite: string
+  kind: ItemKind
+  /** Player-facing value hint, 0 (junk) .. 5 (priceless). */
+  valueTier: 0 | 1 | 2 | 3 | 4 | 5
+  /** Inventory slots, integer 1..4 (2 = bulky). */
+  slots: number
+  /** Exact gp value (hidden from the player); absent = derived from the tier at roll time. */
+  value?: number
+  notes?: string
+  /** What using it does (consumables only); absent = it can't be used. */
+  use?: ItemUse
+  /** What throwing it at the faced monster does; absent = it can't be thrown. */
+  thrown?: ItemThrown
+  /** Rolls a quality when an instance spawns; deeper levels roll better ones. */
+  variableQuality?: boolean
+  /** Absent = automatic "a"/"an"; "" = no article; anything else is used as written. */
+  article?: string
+  /** Sprite tint (lowercase #rrggbb), copied onto each instance. */
+  tint?: string
+  /** Tint strength in (0, 1]; only with tint. */
+  tintStrength?: number
+  /** Sprite effect stack, copied onto each instance. */
+  effects?: SpriteEffect[]
+}
+
+/** One rolled item instance: a catalogue item, coins, gems or an ad-hoc text item. */
+export interface ItemFound {
+  /** Unique per instance for the session. */
+  uid: string
+  /** Catalogue id, or null for coins, gems and ad-hoc items. */
+  defId: string | null
+  /** Full display name: article, quality word and quality symbols included. Coins: "50 gp". */
+  name: string
+  /** The name without its article or quality. Absent on coins. */
+  baseName?: string
+  article?: string
+  quality?: string
+  qualityWord?: string
+  qualitySymbol?: string
+  sprite: string
+  kind: string
+  valueTier: number
+  /** Exact gp value (hidden from the player). */
+  value: number
+  slots: number
+  /** Coins only: the gp amount. */
+  amount?: number
+  noSprite?: boolean
+  tint?: string
+  tintStrength?: number
+  effects?: SpriteEffect[]
+}
+
+/** An item lying on a level's floor; x/z are continuous cell units. */
+export interface FloorItem {
+  item: ItemFound
+  x: number
+  z: number
+  /** The container or destroyed furniture it came out of (absent for dropped items). */
+  sourceId?: string
+}
+
+export type Side = 'left' | 'right'
+
+/** One entry in the party's pack. Even slots are left, odd slots are right. */
+export interface InventoryEntry extends ItemFound {
+  /** 0..size-1. */
+  slot: number
+  side: Side
+  /** Math.floor(slot / 2): the row within its side, top first. */
+  row: number
+}
+
+/** The runtime's `inventory` load option. */
+export interface InventoryOptions {
+  /** Slots on each side, a whole number 1..32. Default 8 (16 slots). */
+  slotsPerSide?: number
+  /** Most gp one coin slot holds, a whole number of at least 1. Default 1000. */
+  coinSlotMax?: number
+}
+
+export interface MagicFound {
+  id: string
+  kind: 'wall' | 'trap' | 'illusion'
+  trapType: string
+  name: string
+  x: number
+  z: number
+}
+
+/** What a Detect magic item revealed; absent on other items. */
+export type UseResult =
+  | { ok: true; text: string; found?: MagicFound[] }
+  | { ok: false; reason: 'missing' | 'notUsable' | 'unhurt' | 'busy' }
+
+export type ThrowResult =
+  | { ok: true; text: string; target: string; effect: ItemThrown['effect']; empty: FloorItem | null }
+  | { ok: false; reason: 'missing' | 'notThrowable' | 'noTarget' | 'alreadyCharmed' | 'busy' }
+
+/** dropItem()'s result. "key": keys can't be dropped. "busy": paused, busy, dead or loading. */
+export type DropResult = 'ok' | 'missing' | 'key' | 'busy'
+
+export type InventoryReason = 'pickup' | 'use' | 'drop' | 'throw' | 'restart' | 'checkpoint'
+
+/** A player action for `Game.act`. */
+export type Action =
+  | 'moveForward' | 'moveBackward' | 'strafeLeft' | 'strafeRight'
+  | 'turnLeft' | 'turnRight' | 'interact' | 'wait'
+
+/** What kind of thing is in the party's way. */
+export type BlockedBy = 'furniture' | 'chest' | 'monster' | 'npc'
+
+/**
+ * The party tried to move into a cell something is standing in, and stayed put. Fires on every
+ * attempt; not for walls, doors, attacks or talks.
+ */
+export interface BlockedEvent {
+  levelId: string
+  /** The turn count before any turn the bump spends. */
+  turn: number
+  /** The object in the way (or a falling block's piece). */
+  id: string
+  name: string
+  kind: BlockedBy
+  /** The cell it holds. */
+  x: number
+  z: number
+  /** True for a pushable that couldn't be shoved. */
+  pushable: boolean
+  /** The log line for it, e.g. "The table is in the way". */
+  text: string
+}
+
+export interface Game {
+  /**
+   * Perform a player action; resolves true if it happened (false while paused, dead or loading).
+   * One action can wait while another resolves: a newer one replaces it, and the replaced one
+   * resolves false. Throws on an unknown name.
+   */
+  act(action: Action): Promise<boolean>
+  /** Subscribe to an event; returns the unsubscribe function. */
+  on<K extends keyof GameEvents>(type: K, handler: (event: GameEvents[K]) => void): () => void
+  pause(): void
+  resume(): void
+  restart(): Promise<void>
+  destroy(): void
+  getState(): {
+    hp: number
+    maxHp: number
+    dead: boolean
+    levelName: string | null
+    /** hp and maxHp first, then the party's stats (ac, attackBonus, damageDice, damageDie, damageBonus, ...). */
+    stats: Record<string, number>
+    /** The pack (copies, sorted by slot). */
+    inventory: InventoryEntry[]
+  }
+  readonly items: readonly ItemDef[]
+
+  /** Pick items up off the current level's floor into the pack, by uid. Does not check reach; no turn passes. */
+  pickUp(uids: string[]): ItemFound[]
+  /** Drop items on the floor in front of the player. No turn passes; works while paused. */
+  dropItems(items: ItemFound[]): FloorItem[]
+  /** The pack: every entry (copies) with its slot, side and row, sorted by slot. */
+  inventory(): InventoryEntry[]
+  /** How many slots are empty. */
+  freeSlots(): number
+  /** Would the pack take this item (a floor item's uid on the current level, or an ItemFound)? */
+  canFit(item: string | ItemFound): boolean
+  /** Use a pack item (consumable with Heal or Detect magic); passes a turn. */
+  useItem(uid: string): Promise<UseResult>
+  /** Throw a pack potion (an item with Thrown set) at the monster in the faced cell; passes a turn. */
+  throwItem(uid: string): Promise<ThrowResult>
+  /** Drop a pack item in front of the player, passing a turn. Keys can't be dropped. */
+  dropItem(uid: string, amount?: number): Promise<DropResult>
+  /** The items on the current level's floor (all, or only `reachable` ones), oldest first. */
+  floorItems(opts?: { reachable?: boolean }): (FloorItem & { reachable: boolean })[]
+
+  /** Set any party stat: "hp", "maxHp", a melee stat or a host-defined name. */
+  setStat(stat: string, value: number): void
+  /** The party's stats (a copy): { hp, maxHp, ...stats }. */
+  getStats(): Record<string, number>
+}
+
+export interface GameEvents {
+  hp: { hp: number; maxHp: number }
+  stat: { stat: string; value: number; prev: number | undefined }
+  levelchange: { name: string }
+  log: { kind: string; text: string }
+  blocked: BlockedEvent
+  itemclick: { levelId: string; turn: number; uid: string; item: ItemFound; x: number; z: number; sourceId?: string; reachable: boolean }
+  floor: { levelId: string; turn: number; added: FloorItem[]; removed: string[] }
+  inventory: {
+    levelId: string
+    turn: number
+    items: InventoryEntry[]
+    added: InventoryEntry[]
+    removed: InventoryEntry[]
+    changed: InventoryEntry[]
+    reason: InventoryReason
+  }
+  partyremoved: object
+  error: { error: unknown }
+}
+
+export interface LoadOptions {
+  canvas: HTMLCanvasElement
+  sound?: boolean
+  texturePack?: { image: string; json: string; height?: string }
+  on?: { [K in keyof GameEvents]?: (event: GameEvents[K]) => void }
+}
+
+/** `source`: the URL of a level exported from dc-edit, or its parsed JSON. */
+export function load(source: string | object, options: LoadOptions): Promise<Game>

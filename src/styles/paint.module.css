@@ -1,0 +1,43 @@
+/* Brush panel (src/components/paint). */
+
+/* Brush panel. Not .row: its 92 px label rule would apply. */
+.brushHeights {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.brushHeights > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.brushSurface {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.brushSurface > label {
+  flex: none;
+  width: 64px;
+  color: #9badb7;
+}
+
+.brushSurface > button {
+  flex: none;
+}
+
+.brushRotation {
+  flex: none;
+  width: 72px;
+}
+
+.brushLayers {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-left: 8px;
+}

@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { allTransparent, emptyPack, frameBump, greyHeights, uniqueName } from "./texturePack";
+import { packShelves } from "./packing";
+import { spriteForObject } from "../engine/placeholderAtlas";
+import { PALETTE } from "../palette";
+import type { TileDraft } from "./types";
+
+const tile = (name: string): TileDraft => ({ id: name, name, width: 16, height: 16, canvas: {} as HTMLCanvasElement, attributes: [] });
+
+describe("texture pack helpers", () => {
+  it("new packs default to VGA 16 with placeholder roles, or use the given palette", () => {
+    const p = emptyPack();
+    expect(p.palette).toEqual([...PALETTE]);
+    expect(p.roles).toEqual({ wallTile: "", floorTile: "", ceilTile: "", topTile: "" });
+    const given = ["#123456", "#abcdef"];
+    const q = emptyPack(given);
+    expect(q.palette).toEqual(given);
+    expect(q.palette).not.toBe(given);
+  });
+
+  it("uniqueName strips extensions/odd chars and avoids collisions", () => {
+    const p = { ...emptyPack(), tiles: [tile("pasted"), tile("pasted-2"), tile("brick")] };
+    expect(uniqueName(p, "pasted")).toBe("pasted-3");
+    expect(uniqueName(p, "brick.png")).toBe("brick-2");
+    expect(uniqueName(p, "my wall!.PNG")).toBe("my_wall_");
+    expect(uniqueName(p, "")).toBe("tile");
+  });
+
+  it("shelf packing keeps tiles from overlapping", () => {
+    const { rects } = packShelves([16, 32, 8, 16, 64].map((s, i) => ({ id: String(i), width: s, height: s })));
+    for (const a of rects)
+      for (const b of rects)
+        if (a !== b) expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+  });
+
+  it("objects use an explicit atlas sprite when set, else their placeholder", () => {
+    expect(spriteForObject({ id: "m", kind: "monster", x: 0, z: 0, props: {} })).toBe("SB_MONSTER");
+    expect(spriteForObject({ id: "m", kind: "monster", x: 0, z: 0, props: { sprite: "goblin_1" } })).toBe("goblin_1");
+    expect(spriteForObject({ id: "t", kind: "trap", trapType: "darts", x: 0, z: 0, props: {} })).toBe("SB_TRAP_darts");
+  });
+});
+
+describe("texture pack heights (pure parts)", () => {
+  it("frameBump reads a numeric bump, clamped; anything else is undefined", () => {
+    expect(frameBump({ bump: 2 })).toBe(2);
+    expect(frameBump({ bump: 0.3 })).toBe(0.25);
+    expect(frameBump({ bump: 9 })).toBe(4);
+    expect(frameBump({ bump: NaN })).toBe(1);
+    expect(frameBump({ bump: "2" })).toBeUndefined();
+    expect(frameBump({})).toBeUndefined();
+    expect(frameBump(null)).toBeUndefined();
+  });
+
+  it("allTransparent is true only when every alpha is 0", () => {
+    expect(allTransparent([255, 255, 255, 0, 9, 9, 9, 0])).toBe(true);
+    expect(allTransparent([0, 0, 0, 0, 0, 0, 0, 1])).toBe(false);
+  });
+
+  it("greyHeights turns pixels grey with binary alpha", () => {
+    const d = new Uint8ClampedArray([255, 0, 0, 200, 0, 255, 0, 127, 10, 20, 30, 128]);
+    greyHeights(d);
+    expect(Array.from(d)).toEqual([76, 76, 76, 255, 150, 150, 150, 0, 18, 18, 18, 255]);
+  });
+});

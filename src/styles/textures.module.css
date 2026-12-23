@@ -1,0 +1,48 @@
+/* Texture pack editor (src/components/textures). */
+
+.modalBody {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 250px 1fr 270px;
+  min-height: 0;
+}
+
+.modalCol {
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.modalCol + .modalCol {
+  border-left: 1px solid #3f3f74;
+}
+
+.modalCenter {
+  align-items: center;
+}
+
+.pixelFrame {
+  padding: 8px;
+  background: #000000;
+  border: 1px solid #3f3f74;
+}
+
+.thumb {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  background: #000000;
+  flex: none;
+}
+
+.swatchSecondary {
+  outline: 2px dashed #df7126;
+  outline-offset: 1px;
+}
+
+.error {
+  color: #d95763;
+}

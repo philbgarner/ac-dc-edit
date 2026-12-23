@@ -1,0 +1,75 @@
+/* Inspector, Place and the cell stack (src/components/objects). */
+
+/* Multi-select Inspector: the per-type summary, one 16px row per type. */
+.summaryItem {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: var(--ui-cell);
+  line-height: var(--ui-cell);
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.summaryItem:hover {
+  background: #3f3f74;
+  color: #ffffff;
+}
+
+/* One link under its target's header in the Inspector's Links out. */
+.linkRow {
+  padding-left: var(--ui-cell, 16px);
+}
+
+.palBtn {
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.palIcon {
+  display: inline-block;
+  width: 16px;
+  text-align: center;
+}
+
+/* Stacked cell picker (Inspector) and the map's x-N badge. Row heights are multiples of the UI cell. */
+.stackList {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-bottom: var(--ui-cell);
+}
+
+.stackRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: calc(2 * var(--ui-cell));
+  padding: 0 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.stackRow:hover {
+  border-color: #3f3f74;
+}
+
+.stackIcon {
+  flex: none;
+  width: var(--ui-cell);
+  height: var(--ui-cell);
+  border: 1px solid #000000;
+  box-sizing: border-box;
+}
+
+[data-ui="editor"] button.stackBtn {
+  flex: none;
+  height: calc(1.5 * var(--ui-cell));
+  padding: 0 4px;
+  line-height: 1;
+}

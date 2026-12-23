@@ -1,0 +1,282 @@
+/**
+ * The user's texture pack: a set of editable pixel-art tiles (same draft
+ * model as ac-dc-edit's atlas editor), persisted in IndexedDB and composited
+ * into an atomic-core atlas source on top of the placeholder sprites.
+ */
+import type { AtlasSource, TextureAtlasJson } from "atomic-core";
+import { compositeAtlasDraft } from "./compositeAtlas";
+import { clampTileBump } from "./normalMap";
+import { attributesFromRecord, type AtlasDraft, type TileAttribute, type TileDraft } from "./types";
+import { decodeRawImage } from "../engine/rawImage";
+import { loadRecord, saveRecord, downloadBlob, downloadText } from "../model/persistence";
+import { createAtlasBundle, type AtlasBundle, type RotationNeed } from "../engine/placeholderAtlas";
+import type { HeightSource } from "../engine/normalAtlas";
+import { PALETTE } from "../palette";
+
+const PACK_KEY = "texturePack";
+export const MAX_TILE = 512;
+
+interface StoredTile {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  pngBlob: Blob;
+  attributes: TileAttribute[];
+  /** The tile's height layer (absent = flat). */
+  heightMapBlob?: Blob;
+  /** Bump strength (absent = 1). */
+  bump?: number;
+}
+
+interface StoredPack {
+  id: string;
+  name: string;
+  palette: string[];
+  roles: AtlasDraft["roles"];
+  tiles: StoredTile[];
+}
+
+export function newId(): string {
+  return crypto.randomUUID();
+}
+
+/** A new, empty pack whose swatches are `palette` (the caller passes the active level's palette). */
+export function emptyPack(palette: readonly string[] = PALETTE): AtlasDraft {
+  return { id: newId(), name: "Roguelike-tiles", tiles: [], palette: [...palette], roles: { wallTile: "", floorTile: "", ceilTile: "", topTile: "" } };
+}
+
+export function createBlankCanvas(width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+export function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob failed"))), "image/png");
+  });
+}
+
+/** A blank (all transparent = flat) height canvas of the tile's size. */
+export function newHeightCanvas(t: TileDraft): HTMLCanvasElement {
+  return createBlankCanvas(t.width, t.height);
+}
+
+/**
+ * A height canvas for `t` from an image: drawn at 0,0 clipped to the tile size, every pixel turned
+ * grey (v = round(0.299r + 0.587g + 0.114b)), alpha 255 where the source alpha is ≥ 128, else 0.
+ */
+export function heightFromImage(t: TileDraft, img: CanvasImageSource & { width: number; height: number }): HTMLCanvasElement {
+  const canvas = newHeightCanvas(t);
+  const ctx = canvas.getContext("2d")!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0);
+  const data = ctx.getImageData(0, 0, t.width, t.height);
+  greyHeights(data.data);
+  ctx.putImageData(data, 0, 0);
+  return canvas;
+}
+
+/** In place: RGBA → grey heights with binary alpha (see `heightFromImage`). */
+export function greyHeights(d: Uint8ClampedArray): void {
+  for (let i = 0; i < d.length; i += 4) {
+    const v = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    d[i] = v;
+    d[i + 1] = v;
+    d[i + 2] = v;
+    d[i + 3] = d[i + 3] >= 128 ? 255 : 0;
+  }
+}
+
+/** A frame's `bump` (our export's non-standard field), clamped; undefined when it isn't a number. */
+export function frameBump(f: unknown): number | undefined {
+  const b = (f as { bump?: unknown } | null)?.bump;
+  return typeof b === "number" ? clampTileBump(b) : undefined;
+}
+
+/** True when every pixel's alpha is 0. */
+export function allTransparent(d: ArrayLike<number>): boolean {
+  for (let i = 3; i < d.length; i += 4) if (d[i] !== 0) return false;
+  return true;
+}
+
+/** New tile whose pixels come from an image (clipped to MAX_TILE). */
+export function tileFromImage(name: string, img: CanvasImageSource & { width: number; height: number }): TileDraft {
+  const width = Math.max(1, Math.min(MAX_TILE, img.width));
+  const height = Math.max(1, Math.min(MAX_TILE, img.height));
+  const canvas = createBlankCanvas(width, height);
+  const ctx = canvas.getContext("2d")!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0);
+  return { id: newId(), name, width, height, canvas, attributes: [] };
+}
+
+export async function savePack(draft: AtlasDraft): Promise<void> {
+  const tiles: StoredTile[] = await Promise.all(
+    draft.tiles.map(async (t) => ({
+      id: t.id,
+      name: t.name,
+      width: t.width,
+      height: t.height,
+      pngBlob: await canvasToBlob(t.canvas),
+      attributes: t.attributes,
+      ...(t.heightMap ? { heightMapBlob: await canvasToBlob(t.heightMap) } : {}),
+      ...(t.bump !== undefined ? { bump: t.bump } : {}),
+    })),
+  );
+  const stored: StoredPack = { id: draft.id, name: draft.name, palette: draft.palette, roles: draft.roles, tiles };
+  await saveRecord(PACK_KEY, stored);
+}
+
+/** The saved pack, or null. Its swatches are `palette` (the active level's); the stored palette is ignored. */
+export async function loadPack(palette: readonly string[] = PALETTE): Promise<AtlasDraft | null> {
+  const s = await loadRecord<StoredPack>(PACK_KEY);
+  if (!s) return null;
+  const tiles = await Promise.all(
+    s.tiles.map(async (t) => {
+      const bitmap = await decodeRawImage(t.pngBlob);
+      const tile = tileFromImage(t.name, bitmap);
+      const out: TileDraft = { ...tile, id: t.id, width: t.width, height: t.height, attributes: t.attributes };
+      // A height that won't decode costs only that tile its height: a rejection here would fail the
+      // whole pack, and the editor's next autosave would write the empty fallback over the stored one.
+      const hb = t.heightMapBlob
+        ? await decodeRawImage(t.heightMapBlob).catch((err: unknown) => {
+            console.warn(`Texture pack: tile "${t.name}" has a height image that can't be read; loading it without one`, err);
+            return null;
+          })
+        : null;
+      if (hb) {
+        try {
+          const hc = createBlankCanvas(t.width, t.height);
+          const hctx = hc.getContext("2d")!;
+          hctx.imageSmoothingEnabled = false;
+          hctx.drawImage(hb, 0, 0);
+          out.heightMap = hc;
+        } finally {
+          hb.close();
+        }
+      }
+      if (t.bump !== undefined) out.bump = clampTileBump(t.bump);
+      return out;
+    }),
+  );
+  return { id: s.id, name: s.name, palette: [...palette], roles: s.roles ?? emptyPack().roles, tiles };
+}
+
+export type { HeightSource };
+
+/**
+ * Composite the pack into an atlas source atomic-core can load (null if empty), plus its heights
+ * in the same frame layout (null when no tile has a height).
+ */
+export function packToSource(draft: AtlasDraft): { source: AtlasSource; heights: HeightSource | null } | null {
+  if (!draft.tiles.length) return null;
+  const { canvas, json, heightMap } = compositeAtlasDraft(draft);
+  return {
+    source: { imageUrl: canvas.toDataURL("image/png"), atlasJson: json },
+    heights: heightMap ? { imageUrl: heightMap.toDataURL("image/png"), frames: json.frames } : null,
+  };
+}
+
+export function bundleForPack(draft: AtlasDraft | null, needs: readonly RotationNeed[] = []): Promise<AtlasBundle> {
+  const src = draft ? packToSource(draft) : null;
+  return createAtlasBundle(src ? [src.source] : [], draft?.roles, needs, src?.heights ?? null);
+}
+
+/**
+ * Download the pack as a TexturePacker-style PNG + JSON pair (tile attributes ride along in each
+ * frame), plus `<name>.height.png` in the same layout when any tile has a height.
+ */
+export async function exportPack(draft: AtlasDraft): Promise<void> {
+  const { canvas, json, heightMap } = compositeAtlasDraft(draft);
+  downloadBlob(`${draft.name}.png`, await canvasToBlob(canvas));
+  if (heightMap) downloadBlob(`${draft.name}.height.png`, await canvasToBlob(heightMap));
+  const withRoles = {
+    ...json,
+    meta: { ...json.meta, RoguelikeRoles: draft.roles, ...(heightMap ? { RoguelikeHeight: `${draft.name}.height.png` } : {}) },
+  };
+  downloadText(`${draft.name}.json`, JSON.stringify(withRoles, null, 2));
+}
+
+/**
+ * Split an atlas PNG + JSON (TexturePacker / our own export) into editable tiles. With `heightPng`
+ * (our `<name>.height.png`), each frame's rect is cut from it into the tile's height layer; a tile
+ * whose height rect is entirely transparent gets none. A frame's numeric `bump` is read too.
+ */
+export async function tilesFromAtlas(png: File, jsonText: string, heightPng?: File): Promise<{ tiles: TileDraft[]; roles?: AtlasDraft["roles"] }> {
+  const json = JSON.parse(jsonText) as TextureAtlasJson & { meta?: { RoguelikeRoles?: AtlasDraft["roles"] } };
+  if (!json.frames || typeof json.frames !== "object") throw new Error("JSON has no 'frames' object");
+  const img = await decodeRawImage(png);
+  const himg = heightPng ? await decodeRawImage(heightPng).catch((e: unknown) => { img.close(); throw e; }) : null;
+  try {
+    const tiles: TileDraft[] = [];
+    for (const [name, f] of Object.entries(json.frames)) {
+      const { x, y, w, h } = f.frame;
+      const canvas = createBlankCanvas(Math.min(MAX_TILE, w), Math.min(MAX_TILE, h));
+      const ctx = canvas.getContext("2d")!;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, x, y, w, h, 0, 0, w, h);
+      const attrs = (f as unknown as { attributes?: Record<string, unknown> }).attributes;
+      const tile: TileDraft = { id: newId(), name, width: canvas.width, height: canvas.height, canvas, attributes: attributesFromRecord(attrs) };
+      const bump = frameBump(f);
+      if (bump !== undefined) tile.bump = bump;
+      if (himg) {
+        const hc = createBlankCanvas(canvas.width, canvas.height);
+        const hctx = hc.getContext("2d")!;
+        hctx.imageSmoothingEnabled = false;
+        hctx.drawImage(himg, x, y, w, h, 0, 0, w, h);
+        if (!allTransparent(hctx.getImageData(0, 0, hc.width, hc.height).data)) tile.heightMap = hc;
+      }
+      tiles.push(tile);
+    }
+    return { tiles, roles: json.meta?.RoguelikeRoles };
+  } finally {
+    img.close();
+    himg?.close();
+  }
+}
+
+/** Find an unused tile name like "pasted-3". */
+export function uniqueName(draft: AtlasDraft, base: string): string {
+  const clean = base.replace(/\.[a-z0-9]+$/i, "").replace(/[^\w-]+/g, "_") || "tile";
+  const taken = new Set(draft.tiles.map((t) => t.name));
+  if (!taken.has(clean)) return clean;
+  for (let i = 2; ; i++) if (!taken.has(`${clean}-${i}`)) return `${clean}-${i}`;
+}
+
+// ── System clipboard ───────────────────────────────────────────────────────────
+
+/** Image from a paste event (Ctrl+V), if it carries one. */
+export async function imageFromPasteEvent(e: ClipboardEvent): Promise<ImageBitmap | null> {
+  for (const item of Array.from(e.clipboardData?.items ?? [])) {
+    if (item.kind === "file" && item.type.startsWith("image/")) {
+      const file = item.getAsFile();
+      if (file) return decodeRawImage(file);
+    }
+  }
+  return null;
+}
+
+/** Image via the async Clipboard API (button-triggered paste). Throws with a readable message on failure. */
+export async function imageFromClipboard(): Promise<ImageBitmap> {
+  if (!navigator.clipboard?.read) throw new Error("This browser can't read images from the clipboard here — use Ctrl+V instead");
+  const items = await navigator.clipboard.read();
+  for (const item of items) {
+    const type = item.types.find((t) => t.startsWith("image/"));
+    if (type) return decodeRawImage(await item.getType(type));
+  }
+  throw new Error("No image on the clipboard");
+}
+
+export async function copyCanvasToClipboard(canvas: HTMLCanvasElement): Promise<void> {
+  if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("Clipboard image writing isn't supported in this browser");
+  const blob = await canvasToBlob(canvas);
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+}
+
+/** Load an image file into a bitmap (for "Import image as tile"). */
+export async function imageFromFile(file: File): Promise<ImageBitmap> {
+  return decodeRawImage(file);
+}

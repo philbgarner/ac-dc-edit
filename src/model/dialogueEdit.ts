@@ -1,0 +1,149 @@
+/**
+ * The flow chart editor's edit operations on an NPC's DialogueFlow. Pure: each returns a new flow and
+ * never mutates its input; null (where marked) means "refused, change nothing".
+ */
+import {
+  MAX_DIALOGUE_LINES, newDialogueLine, type DialogueFlow, type DialogueLine,
+} from "./dialogue";
+import {
+  dependsOn, freeNodeId, MAX_CONDITION_NODES, MAX_GATE_INPUTS,
+  type DialogueCompareOp, type DialogueConditionNode, type DialogueGateNode,
+} from "./dialogueCondition";
+import type { TokenValue } from "../runtime/tokens";
+
+/** Where a wire ends: a line's enter or condition ("when") pin, the End node, or a gate's input. */
+export type FlowEnd = { kind: "line"; lineId: string; pin: "enter" | "when" } | { kind: "end" } | { kind: "gate"; nodeId: string };
+/** Where a wire starts: a line's choice, or a condition node's output. */
+export type FlowSource = { kind: "choice"; lineId: string; index: number } | { kind: "cond"; nodeId: string };
+
+const mapLine = (flow: DialogueFlow, lineId: string, f: (l: DialogueLine) => DialogueLine): DialogueFlow =>
+  ({ ...flow, lines: flow.lines.map((l) => (l.id === lineId ? f(l) : l)) });
+const mapNode = (flow: DialogueFlow, nodeId: string, f: (n: DialogueConditionNode) => DialogueConditionNode): DialogueFlow =>
+  ({ ...flow, nodes: flow.nodes.map((n) => (n.id === nodeId ? f(n) : n)) });
+const setGoto = (flow: DialogueFlow, lineId: string, index: number, goto: string | null): DialogueFlow =>
+  mapLine(flow, lineId, (l) => ({ ...l, choices: l.choices.map((c, j) => (j === index ? { ...c, goto } : c)) }));
+
+/** Wire `from` to `to`, or null when that wire isn't allowed (missing items, wrong pin kinds, a loop, a full gate). */
+export function connect(flow: DialogueFlow, from: FlowSource, to: FlowEnd): DialogueFlow | null {
+  if (from.kind === "choice") {
+    const line = flow.lines.find((l) => l.id === from.lineId);
+    if (!line || !Number.isInteger(from.index) || from.index < 0 || from.index >= line.choices.length) return null;
+    if (to.kind === "end") return setGoto(flow, from.lineId, from.index, null);
+    if (to.kind === "line" && to.pin === "enter") {
+      if (!flow.lines.some((l) => l.id === to.lineId)) return null;
+      return setGoto(flow, from.lineId, from.index, to.lineId);
+    }
+    return null;
+  }
+  if (!flow.nodes.some((n) => n.id === from.nodeId)) return null;
+  if (to.kind === "line" && to.pin === "when") {
+    if (!flow.lines.some((l) => l.id === to.lineId)) return null;
+    return mapLine(flow, to.lineId, (l) => ({ ...l, when: from.nodeId }));
+  }
+  if (to.kind === "gate") {
+    const gate = flow.nodes.find((n) => n.id === to.nodeId);
+    if (!gate || gate.kind === "compare" || from.nodeId === to.nodeId) return null;
+    if (gate.inputs.includes(from.nodeId) || gate.inputs.length >= MAX_GATE_INPUTS) return null;
+    if (dependsOn(flow.nodes, from.nodeId, to.nodeId)) return null;
+    return mapNode(flow, to.nodeId, (n) => ({ ...n, inputs: [...(n as DialogueGateNode).inputs, from.nodeId] }) as DialogueGateNode);
+  }
+  return null;
+}
+
+/** The choice ends the talk. */
+export function disconnectChoice(flow: DialogueFlow, lineId: string, index: number): DialogueFlow {
+  return setGoto(flow, lineId, index, null);
+}
+
+/** The line always matches. */
+export function disconnectWhen(flow: DialogueFlow, lineId: string): DialogueFlow {
+  return mapLine(flow, lineId, (l) => ({ ...l, when: null }));
+}
+
+export function disconnectInput(flow: DialogueFlow, gateId: string, inputId: string): DialogueFlow {
+  return mapNode(flow, gateId, (n) => (n.kind === "compare" ? n : { ...n, inputs: n.inputs.filter((i) => i !== inputId) }));
+}
+
+/** Drop a line; choices that jumped to it end the talk instead. */
+export function removeLine(flow: DialogueFlow, lineId: string): DialogueFlow {
+  return {
+    ...flow,
+    lines: flow.lines
+      .filter((l) => l.id !== lineId)
+      .map((l) => (l.choices.some((c) => c.goto === lineId) ? { ...l, choices: l.choices.map((c) => (c.goto === lineId ? { ...c, goto: null } : c)) } : l)),
+  };
+}
+
+/** Drop a condition node; it leaves every gate's inputs, and lines it was wired into always match. */
+export function removeNode(flow: DialogueFlow, nodeId: string): DialogueFlow {
+  return {
+    ...flow,
+    nodes: flow.nodes
+      .filter((n) => n.id !== nodeId)
+      .map((n) => (n.kind !== "compare" && n.inputs.includes(nodeId) ? { ...n, inputs: n.inputs.filter((i) => i !== nodeId) } : n)),
+    lines: flow.lines.map((l) => (l.when === nodeId ? { ...l, when: null } : l)),
+  };
+}
+
+/** Move flow items (`start`, `end`, `line:<id>`, `cond:<id>`) to rounded positions; unknown ids are ignored. */
+export function moveItems(flow: DialogueFlow, moves: readonly { id: string; x: number; y: number }[]): DialogueFlow {
+  const at = new Map<string, { x: number; y: number }>();
+  for (const m of moves) if (Number.isFinite(m.x) && Number.isFinite(m.y)) at.set(m.id, { x: Math.round(m.x), y: Math.round(m.y) });
+  return {
+    ...flow,
+    start: at.get("start") ?? flow.start,
+    end: at.get("end") ?? flow.end,
+    lines: flow.lines.map((l) => { const p = at.get(`line:${l.id}`); return p ? { ...l, ...p } : l; }),
+    nodes: flow.nodes.map((n) => { const p = at.get(`cond:${n.id}`); return p ? { ...n, ...p } : n; }),
+  };
+}
+
+/** Swap a line with its neighbour in priority order; null at either end (or for a missing line). */
+export function moveLine(flow: DialogueFlow, lineId: string, d: -1 | 1): DialogueFlow | null {
+  const i = flow.lines.findIndex((l) => l.id === lineId);
+  const j = i + d;
+  if (i < 0 || j < 0 || j >= flow.lines.length) return null;
+  const lines = [...flow.lines];
+  [lines[i], lines[j]] = [lines[j], lines[i]];
+  return { ...flow, lines };
+}
+
+/** Add a blank line at `at` (last in priority); null at MAX_DIALOGUE_LINES. */
+export function addLine(flow: DialogueFlow, at: { x: number; y: number }): DialogueFlow | null {
+  if (flow.lines.length >= MAX_DIALOGUE_LINES) return null;
+  return { ...flow, lines: [...flow.lines, newDialogueLine(flow.lines, at)] };
+}
+
+/** Add a blank comparator or an input-less gate at `at`; null at MAX_CONDITION_NODES. */
+export function addCondition(flow: DialogueFlow, kind: DialogueConditionNode["kind"], at: { x: number; y: number }): DialogueFlow | null {
+  if (flow.nodes.length >= MAX_CONDITION_NODES) return null;
+  const id = freeNodeId(new Set(flow.nodes.map((n) => n.id)));
+  const pos = { x: Math.round(at.x), y: Math.round(at.y) };
+  const node: DialogueConditionNode = kind === "compare"
+    ? { id, kind, key: "", op: "set", value: null, ...pos }
+    : { id, kind, inputs: [], ...pos };
+  return { ...flow, nodes: [...flow.nodes, node] };
+}
+
+export function updateLine(flow: DialogueFlow, lineId: string, patch: Partial<Pick<DialogueLine, "pages" | "once" | "choices">>): DialogueFlow {
+  return mapLine(flow, lineId, (l) => ({ ...l, ...patch }));
+}
+
+export type ConditionPatch = { key?: string; op?: DialogueCompareOp; value?: TokenValue | null } | { kind: "and" | "or" | "not" };
+
+/** Comparator: key / op / value (op set or unset clears the value). Gate: its kind, keeping the inputs. Mismatched patches change nothing. */
+export function updateCondition(flow: DialogueFlow, nodeId: string, patch: ConditionPatch): DialogueFlow {
+  return mapNode(flow, nodeId, (n) => {
+    if (n.kind === "compare") {
+      if ("kind" in patch) return n;
+      const next = { ...n };
+      if (patch.key !== undefined) next.key = patch.key.trim();
+      if (patch.op !== undefined) next.op = patch.op;
+      if (patch.value !== undefined) next.value = patch.value;
+      if (next.op === "set" || next.op === "unset") next.value = null;
+      return next;
+    }
+    if (!("kind" in patch)) return n;
+    return { ...n, kind: patch.kind };
+  });
+}

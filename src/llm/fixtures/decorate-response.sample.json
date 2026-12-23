@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "plan": {
+    "format": "barrow.decoration-plan",
+    "version": 1,
+    "seed": 42,
+    "rooms": [
+      { "id": 1, "name": "The Gatekeeper's Hall", "type": "hall", "description": "Gnawed bones crunch underfoot." },
+      { "id": 3, "name": "Flooded Ossuary", "type": "crypt", "description": "Black water laps at stacked skulls." }
+    ],
+    "additions": [
+      { "room": 1, "kind": "monster", "id": "goblin", "hint": "near:@1", "count": 2, "note": "Grull's guards" },
+      { "room": 1, "kind": "monster", "id": "rat", "hint": "corner", "count": 2 },
+      { "room": 1, "kind": "loot", "id": "chest", "hint": "near:@1", "items": ["item_abc"], "note": "Grull's hoard" },
+      { "room": 2, "kind": "recipe", "id": "plate-fires-gas-vent", "hint": "doorway", "strength": 2 },
+      { "room": 2, "kind": "monster", "id": "skeleton", "hint": "wall" },
+      { "room": 3, "kind": "loot", "id": "sarcophagus", "hint": "center" },
+      { "room": 3, "kind": "recipe", "id": "treasure-tamper-gas", "hint": "corner", "strength": 1 }
+    ],
+    "notes": "Grull's guards stand by him; the hoard sits behind him."
+  },
+  "warnings": [],
+  "meta": { "request_id": "sample", "model": "main", "seconds": 9.2, "prompt_tokens": 1400, "reply_tokens": 260, "rate": 27.0, "thinking_chars": 0, "done_reason": "stop", "attempts": 1 }
+}

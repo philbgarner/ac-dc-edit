@@ -1,0 +1,86 @@
+[Documentation index](../../DOCUMENTATION.md)
+
+## 9 Texture pack and pixel editor
+
+The pack's wall, floor and ceiling roles are the fallback for every level that has no default of its own
+(`Level.defaultTextures`, section 4.6); brush stacks layer over the level default, which layers over nothing else.
+Skirts take the same textures as the cell they are attached to.
+
+**Textures…** opens the texture pack editor. Its tile, canvas, palette and attribute functionality is ported from
+ac-dc-edit's atlas editor.
+
+## 9.2 Editing
+
+- **Tools:**
+  - **Pencil** (B): left button paints the primary colour, right button the secondary.
+  - **Eraser** (E).
+  - **Rectangle fill** (R).
+  - **Flood fill** (F).
+  - **Colour swap** (X): swaps primary and secondary (in the Height view, the height pair).
+  - **Colour / Height** (H): toggles the Colour and Height views (section 9.5).
+- **Tiles:** create (1–512 px per side), rename, resize (anchored top-left), duplicate, delete, flip horizontally or
+  vertically, clear. Resize, duplicate and flip keep the tile's height layer (section 9.5) in step; Clear, Snap to
+  palette and colour paste only touch the colours.
+- **Snap to palette:** replaces each pixel with the nearest swatch colour (the level palette) by squared RGB distance.
+  Alpha is thresholded at 128.
+- **Undo/redo:** per tile, 50 steps, Ctrl+Z / Ctrl+Y. A step covers the colours and the height layer.
+- **Palette:** the active level's colour palette (section 4.6), taken when the pack loads and each time the editor
+  opens; the pack's stored palette is ignored. **Level palette** resets the swatches to the active level's palette. The
+  default primary and secondary colours are the palette's last and first colours.
+- **Attributes:** typed key/value pairs per tile (`string`, `number`, `boolean`), written to the atlas JSON. One name is
+  read by the engine: `facing` (`string`, `"left"` or `"right"`) says which way a billboard sprite's art looks, for idle
+  sway's sprite flip (section 8 / 9.1) — leave it unset for art that already faces right.
+
+## 9.3 System clipboard
+
+- **Paste into the tile.** Ctrl+V draws a clipboard image into the selected tile at (0, 0), clipped to the tile's size.
+  In the Height view it is drawn into the height layer, turned grey (section 9.5).
+- **Paste as a new tile.** Shift+Ctrl+V creates a tile sized to the image, at most 512 px per side.
+- **Buttons.** The Paste buttons use `navigator.clipboard.read()`, which may require permission.
+- **Copy.** Ctrl+C or **Copy** writes the tile to the clipboard as `image/png`.
+
+## 9.4 Import and export
+
+- **Import images…** creates one tile per image file.
+- **Import atlas…** accepts a PNG and its TexturePacker-style JSON, selected together, plus optionally the pack's
+  `<pack>.height.png` (any PNG whose name ends in `.height.png`). Each frame becomes a tile, and `frames[*].attributes`,
+  `frames[*].bump` and `meta.RoguelikeRoles` are restored. With a height PNG, each frame's rect is cut from it into the
+  tile's height layer; a tile whose height rect is entirely transparent gets none.
+- **Export pack** downloads `<pack>.png` and `<pack>.json`. The JSON is a TexturePacker hash. Each frame carries an
+  extra `attributes` object, and `meta.RoguelikeRoles` records the surface roles. Tiles are shelf-packed with 2 px
+  padding. When any tile has a height layer it also downloads `<pack>.height.png` (the heights in the same frame layout;
+  tiles without one are transparent), each such tile's frame carries `bump`, and `meta.RoguelikeHeight` names the height
+  file (informational). A pack without heights exports exactly as before.
+
+Changes autosave to IndexedDB. **Apply**, or closing the modal with unapplied changes, rebuilds the atlas and every live
+view.
+
+## 9.5 Height maps (bump lighting)
+
+Each pack tile can have an optional greyscale **height** layer, the same size as the tile: white = high, black or
+transparent (alpha < 128) = low. The editor turns heights into normals (a Sobel filter that wraps at the tile's edges, 2
+texels of rise from black to white at bump 1) and atomic-core lights every atlas surface with them from a torch half a
+tile above the camera: walls, floors, ceilings, skirts, cell tops, doors and wall/floor/ceiling decals. Billboards,
+fluid surfaces and parallax are never bumped. Tiles without a height stay flat and look exactly as before; a pack with
+no heights renders with the unchanged shader.
+
+- **Views.** Three buttons above the canvas: **Colour** (paint the colours), **Height** (paint the height with the same
+  tools; the swatches become eight greys from black to white, with their own primary/secondary pair, default
+  white/black) and **Lit** (read only: the colour tile shaded by its normals as a head-on wall lit from above; "No
+  height: flat" without one). H toggles Colour and Height.
+- **First stroke.** A tile has no height until the first stroke, fill, paste or import in the Height view; undo removes
+  it again.
+- **Import height…** (Height view) makes the tile's height from an image: drawn at (0, 0) clipped to the tile, each
+  pixel turned grey (0.299 R + 0.587 G + 0.114 B) with alpha 255 where the image's alpha is at least 128,
+  else 0. **Clear height** removes the height (with undo).
+- **Bump** (right column, 0–4 in steps of 0.25, default 1; disabled until the tile has a height): how strongly this
+  tile's height tilts its normals. It is baked into the normals, and multiplied by the project's **Bump amount**
+  (Graphics panel, section 8).
+- **Built-in tiles.** Heights exist only on pack tiles. To bump a built-in sheet tile (for example
+  `tiles/light0/brick_wall_stone`), import it into the pack: a pack tile of the same name overrides the built-in, and
+  its normals land on the same place.
+- **Persistence.** The height layer (`heightMapBlob`) and `bump` are saved with each tile in IndexedDB; older packs load
+  with no heights.
+- **Overlays and decals.** A painted overlay stack blends its normals by each overlay's alpha, like its colour. A decal
+  is its own face, so its pixels show its own bump (flat without a height), hiding the surface's bump under its opaque
+  pixels. A door pane's normals flip from behind.

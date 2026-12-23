@@ -1,0 +1,359 @@
+/* The preview, its HUD and the debugger (src/components/preview). The .preview root and its bare buttons are in base. */
+
+.previewArea {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.previewSizer {
+  position: relative;
+  overflow: hidden;
+  outline: 1px solid #222034;
+}
+
+.previewStage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: top left;
+}
+
+.previewStage canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  image-rendering: pixelated;
+}
+
+/* HUD is laid out in native 320x200 pixels and scaled with the stage. */
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font: 8px/9px ui-monospace, Menlo, Consolas, monospace; /* font-grid-exempt: preview HUD */
+  color: #ffffff;
+  text-shadow: 1px 1px 0 #000000;
+  -webkit-font-smoothing: none;
+}
+
+.hudTop {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 2px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.hudLog {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 2px;
+}
+
+.hudDamage {
+  color: #d95763;
+}
+
+.hudTrigger {
+  color: #fbf236;
+}
+
+.hudState {
+  color: #5fcde4;
+}
+
+.hudMessage {
+  color: #eec39a;
+}
+
+.hudDead {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(172, 50, 50, 0.45);
+  font-size: 12px; /* font-grid-exempt: preview overlay */
+}
+
+.previewHelp {
+  position: absolute;
+  bottom: 8px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: #847e87;
+}
+
+.previewButtons {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+}
+
+.hudPaused {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 4px;
+  color: #fbf236;
+  background: rgba(34, 32, 52, 0.7);
+}
+
+/* A read sign's text, centred over the view; fades out over the end of SIGN_OVERLAY_MS (4 s). */
+.hudSign {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  max-width: 240px;
+  padding: 3px 6px;
+  text-align: center;
+  white-space: pre-wrap;
+  color: #eec39a;
+  background: rgba(34, 32, 52, 0.8);
+  animation: hudSignFade 4s linear forwards;
+}
+
+@keyframes hudSignFade {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* The sign under the pointer: its text and a "Click to read" hint. */
+/* NPC talk overlay: a box over the bottom of the view; only the box takes the pointer. */
+.hudTalk {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  padding: 3px 5px;
+  pointer-events: auto;
+  color: #eec39a;
+  background: rgba(34, 32, 52, 0.92);
+  border: 1px solid #595652;
+}
+
+.hudTalkHead {
+  display: flex;
+  justify-content: space-between;
+  color: #99e550;
+}
+
+.hudTalkText {
+  margin: 2px 0;
+  white-space: pre-wrap;
+}
+
+.hudTalkButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+[data-ui="preview"] button.hudTalkBtn,
+.hudTalkBtn {
+  font: inherit;
+  padding: 0 3px;
+}
+
+.hudTooltip {
+  position: absolute;
+  max-width: 140px;
+  padding: 1px 3px;
+  background: rgba(34, 32, 52, 0.85);
+  color: #eec39a;
+}
+
+.hudTooltipHint {
+  color: #99e550;
+}
+
+.hudTooltipMuted {
+  color: #847e87;
+}
+
+/* ── Preview debugger ─────────────────────────────────────────────────────── */
+
+.debugDock {
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.debugPane {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  background: #222034;
+  border: 1px solid #3f3f74;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+}
+
+.debugHead,
+.debugControls,
+.debugButtons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.debugSections {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.debugSectionHead {
+  cursor: pointer;
+  user-select: none;
+}
+
+.debugCard {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #3f3f74;
+}
+
+.debugErr {
+  color: #d95763;
+  background: #45283c;
+  padding: 2px 4px;
+}
+
+.debugChanged {
+  border-left: 2px solid #fbf236;
+  padding-left: 3px;
+}
+
+.debugLog {
+  max-height: 260px;
+  overflow: auto;
+  background: #000000;
+  border: 1px solid #3f3f74;
+  padding: 2px 4px;
+}
+
+.debugLogLine {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.debugLink {
+  cursor: pointer;
+}
+
+.debugLink:hover {
+  background: #3f3f74;
+}
+
+.stateChip {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid #3f3f74;
+  color: #9badb7;
+  font-size: var(--ui-text);
+}
+
+.stateChipOn {
+  color: #99e550;
+  border-color: #37946e;
+}
+
+.stateChipWarn {
+  color: #df7126;
+  border-color: #8f563b;
+}
+
+.stateChipDead {
+  color: #d95763;
+  border-color: #ac3232;
+}
+
+.splitter {
+  flex: none;
+  background: #3f3f74;
+  touch-action: none;
+}
+
+.splitter:hover {
+  background: #5b6ee1;
+}
+
+.splitterV {
+  width: 5px;
+  cursor: col-resize;
+}
+
+.splitterH {
+  height: 5px;
+  cursor: row-resize;
+}
+
+/* The preview's minimap: the runtime's 32x32 canvas at 2x, in the top-left of the letterbox
+   (outside .previewStage, so its "canvas fills the stage" rule doesn't stretch it). */
+.previewMinimap {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* The preview's pack overlay: two columns of slots (even = left, odd = right), one line per row. */
+
+.hudPack {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 12px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.hudPackLeft,
+.hudPackRight {
+  max-width: 45%;
+}
+
+.hudPackRight {
+  text-align: right;
+}
+
+.hudPackItem {
+  pointer-events: auto;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #eec39a;
+}
+
+.hudPackItem:hover {
+  color: #fbf236;
+}
+
+.hudPackEmpty {
+  color: #847e87;
+}

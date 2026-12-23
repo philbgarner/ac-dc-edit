@@ -1,0 +1,65 @@
+{
+  "prompt": "the ogre's lair: his guards and his hoard",
+  "seed": 42,
+  "model": "main",
+  "options": { "temperature": 0.7, "max_tokens": 900, "think": false },
+  "theme": { "mood": "drowned crypt, recently flooded", "tags": [], "avoid": ["fire", "bright magic"] },
+  "limits": {
+    "density": "moderate", "difficulty": 2, "max_placements": 12,
+    "preserve_existing": true, "allow_new_traps": true, "allow_texture_changes": false
+  },
+  "level": {
+    "name": "Level 2", "width": 48, "height": 48,
+    "rooms": [
+      { "id": 2, "name": "Guardroom", "type": "hall", "description": "Spears rust in a rack by the door.", "cells": 36,
+        "connections": [3], "text_editable": false,
+        "hints": ["center", "corner", "wall", "doorway", "floor"] },
+      { "id": 3, "name": "Room 3", "type": "none", "description": "", "cells": 42,
+        "connections": [2, 5], "text_editable": true,
+        "hints": ["center", "corner", "wall", "doorway", "floor", "near:obj_k2j3"] },
+      { "id": 5, "name": "Room 5", "type": "none", "description": "", "cells": 30,
+        "connections": [3], "text_editable": true,
+        "hints": ["center", "corner", "wall", "floor"] }
+    ],
+    "objects": [
+      { "id": "obj_k2j3", "kind": "monster", "type": "ogre", "name": "",
+        "notes": "Grull the Gatekeeper, the level boss", "room": 3, "fixed": true },
+      { "id": "obj_m81q", "kind": "decoration", "type": "table", "name": "", "notes": "", "room": 2, "fixed": true },
+      { "id": "obj_s0ap", "kind": "stairs", "type": "", "name": "", "notes": "", "room": 5, "fixed": true }
+    ]
+  },
+  "catalog": {
+    "room_types": ["hall", "corridor", "bedroom", "workshop", "storage", "kitchen", "library", "shrine", "crypt", "treasury", "prison", "cave"],
+    "decorations": [],
+    "monsters": [
+      { "id": "rat", "tags": ["beast", "animal", "vermin"] },
+      { "id": "snake", "tags": ["beast", "animal", "poison"] },
+      { "id": "goblin", "tags": ["humanoid", "goblin"] },
+      { "id": "skeleton", "tags": ["undead"] },
+      { "id": "zombie", "tags": ["undead"] },
+      { "id": "orc", "tags": ["humanoid", "orc"] },
+      { "id": "spider", "tags": ["beast", "insect", "poison"] },
+      { "id": "ogre", "tags": ["giant", "humanoid"] }
+    ],
+    "loot": [
+      { "id": "chest", "tags": ["container", "treasure"] },
+      { "id": "coffer", "tags": ["container", "treasure"] },
+      { "id": "sack", "tags": ["container"] },
+      { "id": "urn", "tags": ["container", "grave"] },
+      { "id": "coin pile", "tags": ["treasure", "gold"] },
+      { "id": "sarcophagus", "tags": ["grave", "container", "stone"] }
+    ],
+    "items": [
+      { "id": "item_abc", "name": "Gold key", "kind": "key" },
+      { "id": "item_p01", "name": "Potion of healing", "kind": "consumable" }
+    ],
+    "recipes": [
+      { "id": "plate-drops-falling-block", "description": "A pressure plate drops a falling block on its victim.", "tags": ["plate", "falling", "block"] },
+      { "id": "tile-spike-trap", "description": "A hidden floor spike trap strikes whoever steps on it.", "tags": ["spikes", "floor"] },
+      { "id": "treasure-tamper-gas", "description": "Opening a chest or sarcophagus releases a gas cloud.", "tags": ["tamper", "gas", "poison", "treasure"] },
+      { "id": "plate-opens-pit", "description": "A pressure plate opens a pit trap under the party.", "tags": ["plate", "pit"] },
+      { "id": "plate-opens-portcullis", "description": "A pressure plate opens a door or portcullis.", "tags": ["plate", "door", "portcullis"] },
+      { "id": "lever-toggles-portcullis", "description": "A wall lever opens or closes a door or portcullis.", "tags": ["lever", "door", "portcullis"] }
+    ]
+  }
+}

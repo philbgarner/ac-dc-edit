@@ -1,0 +1,15 @@
+{
+  "frames": {
+  },
+  "meta": {
+    "app": "http://free-tex-packer.com",
+    "version": "0.6.7",
+    "image": "tileAtlas.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1068,
+      "h": 1091
+    },
+    "scale": 1
+  }
+}

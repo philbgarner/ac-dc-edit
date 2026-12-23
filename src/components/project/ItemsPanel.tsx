@@ -1,0 +1,170 @@
+import { useState } from "react";
+import type { EditorStore } from "../../model/store";
+import type { ItemDef, ItemKind } from "../../model/types";
+import type { AtlasBundle } from "../../engine/placeholderAtlas";
+import { ITEM_KINDS, MAX_ARTICLE, MAX_HEAL, MAX_SLOTS, TIER_LABELS, TIER_VALUES, type ValueTier } from "../../model/items";
+import { autoArticle, itemDisplayName } from "../../model/quality";
+import { Checkbox } from "../controls/Checkbox";
+import { Row } from "../controls/Panel";
+import { FloatInput, IntInput, TextInput } from "../controls/Inputs";
+import { EffectStackList } from "../objects/EffectStackEditor";
+import { PaletteColorPicker } from "../controls/PaletteColorPicker";
+import { SpritePicker, SpriteThumb } from "../controls/SpritePicker";
+import { Select } from "../controls/Select";
+import { NumberRow } from "../controls/NumberRow";
+import { Section } from "../controls/Section";
+import { isSectionOpen } from "../../model/layoutPrefs";
+import base from "../../styles/base.module.css";
+
+const TIERS: ValueTier[] = [0, 1, 2, 3, 4, 5];
+
+/** The project's item catalogue (Project.items); loot containers pick from it by id. */
+export default function ItemsPanel({ store, atlas }: { store: EditorStore; atlas: AtlasBundle | null }) {
+  const items = store.project.items;
+  const [selId, setSelId] = useState<string | null>(null);
+  const sel = items.find((i) => i.id === selId) ?? null;
+  const missingAtlas = store.missingAtlasItems().length;
+  const set = (patch: Partial<ItemDef>) => sel && store.updateItem(sel.id, patch);
+  const used = sel ? store.itemUsage(sel.id) : 0;
+
+  return (
+    <Section
+      title="Items" summary={items.length} open={isSectionOpen(store.layout, "project.items")} onToggle={(open) => store.setSectionOpen("project.items", open)}
+      extra={
+        <>
+          <button onClick={() => { setSelId(store.addItem().id); store.setSectionOpen("project.items", true); }} title="Add a new item">Add</button>
+          <button
+            disabled={!missingAtlas}
+            onClick={() => store.addAtlasItems()}
+            title={missingAtlas
+              ? `Add the ${missingAtlas} item-atlas item${missingAtlas === 1 ? "" : "s"} the catalogue doesn't have yet (matched by sprite and id)`
+              : "Every item-atlas item is already in the catalogue"}
+          >Atlas items</button>
+        </>
+      }
+    >
+      {!items.length && <div className={base.help}>No items yet. Add some, then pick them in a loot container's Items list.</div>}
+      <div className={base.list}>
+        {items.map((i) => (
+          <div key={i.id} className={`${base.listItem} ${i.id === selId ? base.listItemActive : ""}`} onClick={() => setSelId(i.id)}>
+            <SpriteThumb atlas={atlas} name={i.sprite} size={24} />
+            <span className={base.grow}>{i.name}</span>
+            <span className={base.muted}>{i.variableQuality ? "{v} · " : ""}{i.kind} · T{i.valueTier} · {i.slots}sl</span>
+          </div>
+        ))}
+      </div>
+      {sel && (
+        <>
+          <Row label="Name"><TextInput value={sel.name} onChange={(v) => set({ name: v })} /></Row>
+          <Row label="Article" title="Automatic = &quot;a&quot; or &quot;an&quot; from the next word; None for plural or mass names (&quot;gold bars&quot;); Custom is used as written (&quot;some&quot;, &quot;a pair of&quot;)">
+            <Select
+              className={base.grow}
+              value={sel.article === undefined ? "auto" : sel.article === "" ? "none" : "custom"}
+              options={[{ value: "auto", label: "Automatic (a / an)" }, { value: "none", label: "None" }, { value: "custom", label: "Custom" }]}
+              onChange={(k) => set({ article: k === "auto" ? undefined : k === "none" ? "" : autoArticle(sel.name) })}
+            />
+            {sel.article !== undefined && sel.article !== "" && (
+              <TextInput value={sel.article} validate={(v) => v.trim().length > 0 && v.trim().length <= MAX_ARTICLE} onChange={(v) => set({ article: v })} />
+            )}
+          </Row>
+          <Row label="Variable quality" title="Rolls a quality when it spawns; deeper levels roll better ones">
+            <Checkbox checked={!!sel.variableQuality} onChange={(on) => set({ variableQuality: on })} />
+          </Row>
+          <div className={base.help}>
+            {itemDisplayName({ baseName: sel.name, article: sel.article })}
+            {sel.variableQuality && ` · ${itemDisplayName({ baseName: sel.name, article: sel.article, quality: "masterful" })}`}
+          </div>
+          <Row label="Sprite" title="Atlas sprite (blank = the game's fallback by kind)">
+            <SpritePicker
+              store={store} atlas={atlas} names={atlas?.spriteNames ?? []} value={sel.sprite} onChange={(v) => set({ sprite: v })}
+              blankLabel="(none)" blankSprite="" title="Item sprite"
+            />
+          </Row>
+          <Row label="Tint" title="Multiplies the sprite's colours; copied onto every instance (floor, spilled loot, the host's inventory payload). A placed Item's own tint replaces it">
+            <PaletteColorPicker
+              value={sel.tint} onChange={(h) => set(h === undefined ? { tint: undefined, tintStrength: undefined } : { tint: h })}
+              palette={store.activePalette} allowNone noneLabel="None"
+            />
+          </Row>
+          {sel.tint && (
+            <Row label="Tint strength" title="0 to 1: how far the sprite's colours move to the tint (1 = full)">
+              <FloatInput value={sel.tintStrength ?? 1} min={0} max={1} step={0.05} onChange={(v) => set({ tintStrength: v })} />
+            </Row>
+          )}
+          <EffectStackList palette={store.activePalette} stack={sel.effects ?? []} onWrite={(clean) => set({ effects: clean.length ? clean : undefined })} />
+          <div className={base.help}>The host decides what it can draw: an inventory icon may show only the tint. Edits show in play after restarting the level.</div>
+          <Row label="Kind">
+            <Select<ItemKind> className={base.grow} value={sel.kind} options={ITEM_KINDS.map((k) => ({ value: k, label: k }))} onChange={(kind) => set({ kind })} />
+          </Row>
+          {sel.kind === "consumable" && (
+            <>
+              <NumberRow
+                label="Heal" title="Using it adds this many HP to the party's pool, capped at max HP (0 = no healing; with no Detect magic either, it can't be used)" unit="HP"
+                value={sel.use?.heal ?? 0} min={0} max={MAX_HEAL} onChange={(v) => set({ use: { ...sel.use, heal: v } })}
+              />
+              <Row label="Becomes" title="What's left in the pack when it is used up (an empty bottle). Blank = nothing">
+                <Select
+                  className={base.grow} value={sel.use?.empty ?? ""} onChange={(id) => set({ use: { ...sel.use, empty: id || undefined } })}
+                  options={[
+                    { value: "", label: "(nothing)" },
+                    ...[...items].filter((i) => i.id !== sel.id).sort((a, b) => Number(b.kind === "junk") - Number(a.kind === "junk")).map((i) => ({ value: i.id, label: i.name })),
+                    ...(sel.use?.empty && !items.some((i) => i.id === sel.use?.empty) ? [{ value: sel.use.empty, label: `${sel.use.empty} (missing)` }] : []),
+                  ]}
+                />
+              </Row>
+              <Row label="Detect magic" title="Using it detects magic within 4 cells in sight: opens illusory walls revealed by detect magic, spots hidden magical traps and sees through magical illusory monsters">
+                <Checkbox checked={sel.use?.detectMagic === true} onChange={(on) => set({ use: { ...sel.use, detectMagic: on } })} />
+              </Row>
+              <Row label="Use text" title="The log line when it's used (blank = &quot;You use the <name>.&quot;)">
+                <TextInput value={sel.use?.text ?? ""} placeholder={`You use the ${sel.name}.`} onChange={(v) => set({ use: { ...sel.use, text: v } })} />
+              </Row>
+              <Row label="Thrown" title="Throwing it at the faced monster: Poison (1d4, then 1 a turn for 3 of its turns) or Charm (it follows the party for good and never attacks). Becomes is what lands on the floor">
+                <Select<"" | "poison" | "charm">
+                  className={base.grow}
+                  value={sel.thrown?.effect ?? ""}
+                  options={[{ value: "", label: "None" }, { value: "poison", label: "Poison" }, { value: "charm", label: "Charm" }]}
+                  onChange={(effect) => set({ thrown: effect ? { ...sel.thrown, effect } : undefined })}
+                />
+              </Row>
+              {sel.thrown && (
+                <Row label="Throw text" title="The log line when it's thrown (blank = &quot;You throw the <name>.&quot;)">
+                  <TextInput value={sel.thrown.text ?? ""} placeholder={`You throw the ${sel.name}.`} onChange={(v) => sel.thrown && set({ thrown: { ...sel.thrown, text: v } })} />
+                </Row>
+              )}
+            </>
+          )}
+          <Row label="Value tier" title="The player-facing value hint">
+            <Select<ValueTier> className={base.grow} value={sel.valueTier} options={TIERS.map((t) => ({ value: t, label: `${t} - ${TIER_LABELS[t]}` }))} onChange={(valueTier) => set({ valueTier })} />
+          </Row>
+          <Row label="Slots" title="Inventory slots; 2 = bulky">
+            <IntInput value={sel.slots} min={1} max={MAX_SLOTS} onChange={(v) => set({ slots: v })} />
+          </Row>
+          <Row label="Exact value" title="Hidden from the player. Blank = derived from the tier when rolled">
+            <TextInput
+              value={sel.value === undefined ? "" : String(sel.value)}
+              placeholder={`~${TIER_VALUES[sel.valueTier]} gp (from tier)`}
+              validate={(v) => v.trim() === "" || (/^\d+$/.test(v.trim()))}
+              onChange={(v) => set({ value: v.trim() === "" ? undefined : parseInt(v, 10) })}
+            />
+            <span className={base.muted}>gp</span>
+          </Row>
+          <Row label="Notes"><TextInput value={sel.notes ?? ""} onChange={(v) => set({ notes: v })} /></Row>
+          <div className={base.help}>
+            Used {used} time{used === 1 ? "" : "s"} (loot containers and placed items).
+            {used > 0 && " Deleting it leaves a \"missing item\" warning there, and placed copies vanish from play."}
+          </div>
+          <div className={base.row}>
+            <button onClick={() => { const d = store.duplicateItem(sel.id); if (d) setSelId(d.id); }}>Duplicate</button>
+            <button
+              onClick={() => {
+                if (used > 0 && !window.confirm(`"${sel.name}" is used ${used} time(s) by loot or placed items. Delete anyway?`)) return;
+                store.removeItem(sel.id);
+                setSelId(null);
+              }}
+            >Delete</button>
+          </div>
+        </>
+      )}
+    </Section>
+  );
+}

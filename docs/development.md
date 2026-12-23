@@ -1,0 +1,90 @@
+[Documentation index](../DOCUMENTATION.md)
+
+## 12 Persistence
+
+IndexedDB database `Roguelike-dc-edit`, object store `projects`:
+
+| Key | Content | Written |
+| --- | --- | --- |
+| `autosave` | Serialised project JSON string | 800 ms after the last change |
+| `texturePack` | Pack name, palette (ignored on load: the swatches are the active level's palette), roles, and tiles as PNG blobs with attributes (plus an optional height PNG blob and `bump` per tile, section 9.5) | 400 ms after the last change, and on Apply |
+
+The autosave is restored on load. Persistence is per browser profile. Use project files and pack exports to move work
+between machines or collaborators.
+
+## 13a Development
+
+```bash
+npm run dev      # Vite dev server
+npm run build    # tsc -b && vite build && npm run build:runtime
+npm run build:runtime  # runtime only → dist-runtime/, then refreshes examples/ (scripts/build-examples.mjs)
+npm test         # vitest run
+npm run fxcheck  # death-effect, floating-number, voxel-water and bump-lighting shader smoke test in a running headless Chromium (below)
+```
+
+**Shader smoke test (`scripts/fxcheck/`).** vitest can't compile GLSL, so every new billboard effect shader is checked
+in a real (headless) browser:
+1. `npm run build:runtime` (refreshes `examples/Roguelike-runtime.iife.js`).
+2. Start a headless Chromium with remote debugging, e.g. Playwright's headless shell:
+   `chrome-headless-shell --no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --allow-file-access-from-files --remote-debugging-port=9333 about:blank`.
+3. `npm run fxcheck`: `fixture.mjs` writes `scripts/fxcheck/dungeon.js` (gitignored) from `examples/dungeon.json` plus
+   seven static, peaceful monsters on the start level, one per death effect, and a destructible barrel with a 3000 ms
+   shatter and an `ascii/219` destroyed sprite in the next free column west of the number monsters (blank sprite: the
+   `SB_MONSTER` placeholder; `FXCHECK_SPRITE=<name>` uses an atlas sprite, checked against `src/assets/tileAtlas.json`).
+   `cdp.mjs` then opens `check.html` over the DevTools protocol (Node's own WebSocket; real time, since
+   `--virtual-time-budget` never lets the game finish loading): the page hooks `compileShader` / `linkProgram`, loads
+   the runtime, and for each monster teleports the party two cells north of it facing south, kills it with
+   `patchMonster(id, { hp: 0 })`, waits half its duration and pauses (freezing the animation) while `cdp.mjs` saves
+   `scripts/fxcheck/shot_<i>_<type>.png` (gitignored). After the death effects the page checks the floating numbers:
+   `showFloatingText` twice on a living monster (snapped mid-fade as `shot_7_numbers.png`), then on a monster killed
+   with a 400 ms dissolve, snapped after its removal (`shot_8_dying.png`: its number must still be on screen). The
+   fixture puts those two monsters in free columns west of the death row. Then the barrel: `applyDamage` destroys it and
+   the page snaps it mid-shatter (`shot_16_furniture.png`: the intact barrel shattering, no debris yet); it fails unless
+   `furnituredestroyed` fires and `furnitureremoved` fires only after the effect, with `effect: "shatter"` and
+   `interrupted: false`. Last, the page destroys that game and loads a second one from the same export with the camera
+   back and up (`cameraOffsetY` 1.5, `cameraOffsetZ` 1) and the player start given the `ascii/064` sprite and a 1200 ms
+   dissolve, takes the party to 0 HP with `setHp(0)` and snaps the party sprite mid-effect (`shot_9_party.png`); it
+   fails unless `partyremoved` fires with `effect: "dissolve"` and `interrupted: false`. Then a third game pours water
+   into a walled basin with a sunken middle (`addFluid`, half a floor step per cell on each of two turns; water with a
+   pale-blue solid-block band from level 1 and cyan DF-style wave glyphs cycling every 250 ms from level 7, over a
+   dark-blue shade, and white `ascii/176`–`178` foam cycling every 250 ms): after the first turn, while the water pours
+   into the pit, it snaps three times unpaused (`shot_17_foamA` … `19_foamC`; `cdp.mjs` fails unless the pit shows the
+   foam, neutral grey pixels that the settled water shot lacks, and its frames change between some pair) and twice
+   paused 300 ms apart (`shot_20_foamPauseA`, `shot_21_foamPauseB`; they must match). Then it pauses mid-ease and snaps
+   twice 300 ms apart (`shot_11_pauseA.png`, `shot_12_pauseB.png`; `cdp.mjs` fails unless the game area matches, i.e.
+   the easing and flow froze), snaps the settled water (`shot_10_water.png`; a rim pixel and a deep pixel must differ:
+   two level bands), then snaps three times unpaused (`shot_13_flowA` … `15_flowC`; the deep water must change between
+   some pair: the flow frames swap). Look at `shot_10_water.png`: flat tops, the texture switch on cell edges, plain
+   cliff sides. Last, a fourth game checks bump lighting (section 9.5): `fixture.mjs` also writes `FXCHECK_BUMP_GAME`,
+   the start level with the same walled box (no water) whose walls all use the Wall role, renamed `fx_bump_wall`; the
+   page builds a texture pack of that one 16x16 brick tile with a height (white bricks, black mortar) as data/blob URLs
+   and passes it as `texturePack: { image, json, height }`. The party faces the box's north wall at distance 1: it snaps
+   `shot_22_bumpOn`, calls `setBumpAmount(0)` and snaps `shot_23_bumpOff`; `cdp.mjs` fails unless the two differ inside
+   the `BUMPPX` box and a `NORMAL_MAP` atlas shader (with `uBumpAmount`) compiled. Before it, a pour game checks Water
+   source streams: `fixture.mjs` also writes `FXCHECK_POUR_GAME`, the start level with the same walled box, flat (floor
+   and ceiling 0), holding a hidden Water source set to Display as ceiling (one level a turn, the water game's foam
+   look) at the box's third row, and the camera level (pitch 0). The party stands two cells south of it facing north:
+   the page snaps `shot_24_pourNone`, takes a turn, then snaps `shot_25_pourA` and `shot_26_pourB` unpaused; `cdp.mjs`
+   fails unless `pourNone` and `pourA` differ in over 300 pixels inside the `POURPX` box (the stream's upper part, above
+   the water on the floor: "no stream from the ceiling source") and `pourA` and `pourB` in over 20 there ("the stream
+   doesn't animate"), or when a snap is missing. Look at `shot_25_pourA.png`: a foam stream from the ceiling to the
+   water. The run fails on any shader compile or link failure, no effect shader compiled, the `numberFade` shader never
+   compiled, `showFloatingText` returning false for a live monster or true for an unknown target, or fewer than seven
+   `monsterremoved` events, or the voxel water shader (`uVoxelShade`) never compiled. Look at the screenshots: each must
+   show its effect mid-play. The palette check is off (`#…check` turns it on; it paints off-palette pixels magenta).
+   SwiftShader is slow: allow a minute or two.
+
+## 13c Engine dependency
+
+atomic-core is installed from GitHub (`github:philbgarner/atomic-core#v1.0.31`, which has
+`VoxelFluidSurfaceHandle.setPours` (Water source streams), and has the billboard effects API (`registerBillboardEffect`,
+`ObjectPlacement.effects` / `tint` / `tintStrength`, the `effectClock` renderer option) used for sprite effects and
+tint, a 256-colour palette check, `renderer.getCameraPosition()` (the camera's tweened base position and yaw) used to
+place the party sprite, the `firstPersonOffset` renderer option and `setFirstPersonOffset()` used for the camera offset,
+the door panes lit from the side they are seen from, the per-cell `floorRotation` / `wallRotation` / `ceilRotation`
+surface paint used for cell texture rotation, and the `cameraPitch`, `renderSize` and `canvas` renderer options and the
+palette check pass: the `paletteCheck` option, `renderer.setPaletteCheck(palette | null, tolerance?)` and
+`renderer.overlayScene` for unchecked editor overlays, used through `src/engine/paletteCheck.ts` and
+`LiveLevel.setPaletteCheck`; the session runs atomic-core turn-based and keeps its own realtime idle clock in
+`src/runtime/clock.ts`). `vite.config.js` aliases it to the ESM build, because the package's `browser` export condition
+resolves to an IIFE bundle.

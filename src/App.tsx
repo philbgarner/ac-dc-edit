@@ -1,28 +1,293 @@
-import { useState } from 'react'
-import DungeonView from './components/DungeonView'
-import Toolbar from './components/Toolbar'
-import Minimap from './components/Minimap'
-import PaintToolbar from './components/PaintToolbar'
-import CellDetailsModal from './components/CellDetailsModal'
-import MultiCellDetailsModal from './components/MultiCellDetailsModal'
-import TopDownEditorModal from './components/TopDownEditorModal'
-import { useData } from './DataContext'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { EditorStore, useEditor } from "./model/store";
+import { loadAutosave, saveAutosave, downloadText, pickTextFile, safeFilename } from "./model/persistence";
+import { projectFromJson, projectToJson } from "./model/serialize";
+import { rotatedNamesNeeded, type AtlasBundle, type RotationNeed } from "./engine/placeholderAtlas";
+import { bundleForPack, emptyPack, loadPack, savePack } from "./pixelEditor/texturePack";
+import type { AtlasDraft } from "./pixelEditor/types";
+import { exportGame } from "./export/exportGame";
+import EditorViewport from "./components/viewport/EditorViewport";
+import TopBar from "./components/shell/TopBar";
+import Workspaces from "./components/shell/Workspaces";
+import ViewStrip from "./components/viewport/ViewStrip";
+import ToolBar, { TOOLS } from "./components/shell/ToolBar";
+import Inspector from "./components/objects/Inspector";
+import LevelTabs from "./components/level/LevelTabs";
+import PreviewMode from "./components/preview/PreviewMode";
+import TexturePackModal from "./components/textures/TexturePackModal";
+import NewGameModal from "./components/project/NewGameModal";
+import { isTyping } from "./runtime/isTyping";
+import base from "./styles/base.module.css";
+import styles from "./styles/shell.module.css";
+import { rotationStatus } from "./model/cellRotation";
+import { topStatus } from "./model/cellTops";
+import { readUiFont, uiFontAttribute, writeUiFont, type UiFont } from "./ui/uiFontPreference";
+
+const AUTOSAVE_MS = 800;
+/** How long object edits settle before the atlas is rebuilt for newly rotated sprites. */
+const ROTATION_BAKE_MS = 400;
+
+const needKey = (n: RotationNeed) => `${n.name}\0${n.deg}`;
+const projectNeeds = (store: EditorStore) => rotatedNamesNeeded(store.project.levels.flatMap((l) => l.objects));
+/** Every rotated sprite the project needs plus those already baked; remembered as baked. */
+function wantedNeeds(store: EditorStore, baked: Map<string, RotationNeed>): RotationNeed[] {
+  for (const n of projectNeeds(store)) baked.set(needKey(n), n);
+  return [...baked.values()];
+}
 
 export default function App() {
-  const { selectedCell, setSelectedCell, selectedCells, setSelectedCells, setActiveTool } = useData()
-  const [showMapEditor, setShowMapEditor] = useState(false)
+  // useState, not useMemo: Fast Refresh discards memoized values on hot reload,
+  // which would leave long-lived effects (e.g. the viewport overlay) on a stale store.
+  const [store] = useState(() => new EditorStore());
+  useEditor(store);
+  const [uiFont, setUiFont] = useState<UiFont>(() => readUiFont());
+  // Layout effect so the first paint already has the right font.
+  useLayoutEffect(() => { document.documentElement.dataset.uiFont = uiFontAttribute(uiFont); }, [uiFont]);
+  const changeUiFont = useCallback((v: UiFont) => { writeUiFont(v); setUiFont(v); }, []);
+  const [atlas, setAtlas] = useState<AtlasBundle | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pack, setPack] = useState<AtlasDraft | null>(null);
+  const [showTextures, setShowTextures] = useState(false);
+  const [showNewGame, setShowNewGame] = useState(false);
+  const packSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Rotated billboard copies the current atlas has (grows as objects get a Rotate; see rotatedNamesNeeded).
+  const bakedNeeds = useRef(new Map<string, RotationNeed>());
+  const bakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const buildGen = useRef(0);
+
+  /**
+   * Build the atlas for a pack plus every rotated copy wanted. Only the newest build is applied (an
+   * older one finishing late would bring back a previous pack), and a failed build forgets the needs
+   * it added, so the next edit retries them.
+   */
+  const buildAtlas = useCallback(async (p: AtlasDraft | null) => {
+    const gen = ++buildGen.current;
+    const before = new Map(bakedNeeds.current);
+    try {
+      const bundle = await bundleForPack(p, wantedNeeds(store, bakedNeeds.current));
+      if (gen === buildGen.current) setAtlas(bundle);
+    } catch (e) {
+      bakedNeeds.current = before;
+      throw e;
+    }
+  }, [store]);
+
+  // Texture pack → atlas, and autosave restore.
+  useEffect(() => {
+    loadPack(store.activePalette)
+      .catch((e) => {
+        console.warn("Texture pack restore failed:", e);
+        return null;
+      })
+      .then(async (p) => {
+        setPack(p ?? emptyPack(store.activePalette));
+        await buildAtlas(p);
+      });
+    loadAutosave()
+      .then((p) => {
+        if (p) {
+          store.replaceProject(p);
+          store.setStatus("Restored autosave");
+        }
+      })
+      .catch((e) => {
+        console.warn("Autosave restore failed:", e);
+        store.setStatus("Couldn't restore autosave — starting fresh");
+      })
+      .finally(() => setLoaded(true));
+  }, [store, buildAtlas]);
+
+  // Debounced autosave on any change (after the initial restore, so we never clobber it).
+  useEffect(() => {
+    if (!loaded) return;
+    return store.subscribe(() => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(() => {
+        saveAutosave(store.project).catch((e) => console.warn("Autosave failed:", e));
+      }, AUTOSAVE_MS);
+    });
+  }, [loaded, store]);
+
+  // On-demand rotated sprite copies: when an edit makes an object draw a sprite at a new Rotate,
+  // rebuild the atlas (debounced) with the copy baked. Until it lands the sprite shows unrotated.
+  useEffect(() => {
+    if (!loaded || !atlas || !pack) return;
+    const check = () => {
+      const fresh = projectNeeds(store).some((n) => !bakedNeeds.current.has(needKey(n)));
+      if (!fresh) return;
+      buildAtlas(pack).catch((e) => console.warn("Atlas rebuild failed:", e));
+    };
+    check();
+    const unsub = store.subscribe(() => {
+      if (bakeTimer.current) clearTimeout(bakeTimer.current);
+      bakeTimer.current = setTimeout(check, ROTATION_BAKE_MS);
+    });
+    return () => { unsub(); if (bakeTimer.current) clearTimeout(bakeTimer.current); };
+  }, [loaded, atlas, pack, store, buildAtlas]);
+
+  // Global shortcuts.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (store.preview || store.modalOpen || isTyping(e.target)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod) {
+        switch (e.code) {
+          case "KeyZ": e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); return;
+          case "KeyY": e.preventDefault(); store.redo(); return;
+          case "KeyC": e.preventDefault(); store.copy(); return;
+          case "KeyX": e.preventDefault(); store.cut(); return;
+          case "KeyV": e.preventDefault(); store.startPaste(); return;
+          case "KeyS": e.preventDefault(); saveFile(); return;
+          case "KeyA": e.preventDefault(); selectAll(); return;
+        }
+        return;
+      }
+      if (e.code === "Escape") {
+        if (store.pickTarget) store.cancelPick();
+        else if (store.pasting) { store.pasting = false; store.changed(); }
+        else if (store.selection.length) store.setSelection([]);
+        else store.selectObject(null);
+        return;
+      }
+      if (e.code === "Delete" || e.code === "Backspace") {
+        e.preventDefault();
+        if (store.selection.length) store.deleteSelection();
+        else if (store.selectedObjectIds.length) store.deleteObjects(store.selectedObjectIds);
+        return;
+      }
+      if (e.code === "KeyP") { store.startPreview(e.shiftKey && store.hover ? store.hover : undefined); return; }
+      if (e.code === "KeyT") { store.tilt = !store.tilt; store.changed(); return; }
+      if (e.code === "KeyU") { store.showTops = !store.showTops; store.changed(); return; }
+      if (e.code === "KeyG") { store.showRooms = !store.showRooms; store.changed(); return; }
+      if (e.code === "KeyN") { store.showTargets = !store.showTargets; store.changed(); return; }
+      if (e.code === "BracketLeft") { store.updateBrush({ size: Math.max(1, store.brush.size - 1) }); return; }
+      if (e.code === "BracketRight") { store.updateBrush({ size: Math.min(9, store.brush.size + 1) }); return; }
+      if (e.code === "Digit1") { store.updateBrush({ mode: "dig" }); return; }
+      if (e.code === "Digit2") { store.updateBrush({ mode: "wall" }); return; }
+      if (e.code === "Digit3") { store.updateBrush({ mode: "floor" }); return; }
+      if (e.code === "KeyR" && e.shiftKey && store.selectedObjectIds.length) { store.rotateObjects(store.selectedObjectIds); return; }
+      const tool = TOOLS.find((t) => t.key === e.code);
+      if (tool) store.setTool(tool.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store]);
+
+  function changePack(p: AtlasDraft) {
+    setPack(p);
+    if (packSaveTimer.current) clearTimeout(packSaveTimer.current);
+    packSaveTimer.current = setTimeout(() => {
+      savePack(p).catch((e) => console.warn("Texture pack save failed:", e));
+    }, 400);
+  }
+
+  async function applyPack(p: AtlasDraft) {
+    if (packSaveTimer.current) clearTimeout(packSaveTimer.current);
+    await savePack(p);
+    await buildAtlas(p);
+  }
+
+  function openTextures() {
+    store.modalOpen = true;
+    // The swatches are the active level's palette (the pack's stored palette isn't used).
+    setPack((p) => (p ? { ...p, palette: [...store.activePalette] } : p));
+    setShowTextures(true);
+  }
+
+  function closeTextures() {
+    store.modalOpen = false;
+    setShowTextures(false);
+  }
+
+  function openNewGame() {
+    store.modalOpen = true;
+    setShowNewGame(true);
+  }
+
+  function closeNewGame() {
+    store.modalOpen = false;
+    setShowNewGame(false);
+  }
+
+  function selectAll() {
+    const l = store.level;
+    const cells = [];
+    for (let z = 0; z < l.height; z++) for (let x = 0; x < l.width; x++) cells.push({ x, z });
+    store.setSelection(cells);
+  }
+
+  function saveFile() {
+    downloadText(`${safeFilename(store.project.meta.title)}.Roguelike.json`, projectToJson(store.project));
+    store.setStatus("Project saved");
+  }
+
+  async function openFile() {
+    const text = await pickTextFile();
+    if (!text) return;
+    try {
+      store.replaceProject(projectFromJson(text));
+      store.setStatus("Project opened");
+    } catch (e) {
+      alert(`Couldn't open project: ${(e as Error).message}`);
+    }
+  }
+
+  async function exportForGame() {
+    try {
+      store.setStatus("Exporting…");
+      const bundle = await exportGame(store.project, atlas ?? undefined);
+      downloadText(`${safeFilename(store.project.meta.title)}.game.json`, JSON.stringify(bundle));
+      store.setStatus(`Exported ${bundle.levels.length} level(s)${bundle.playerStart ? "" : " — warning: no player start"}`);
+    } catch (e) {
+      console.error(e);
+      store.setStatus(`Export failed: ${(e as Error).message}`);
+    }
+  }
+
+  const h = store.hover;
+  const lv = store.level;
+  const hoverText = (() => {
+    if (!h || h.x < 0 || h.z < 0 || h.x >= lv.width || h.z >= lv.height) return "";
+    const i = h.z * lv.width + h.x;
+    const solid = lv.cells.solid[i];
+    const room = lv.cells.roomId[i];
+    return `(${h.x}, ${h.z}) ${solid ? "rock" : "floor"}${room ? ` · room ${room} ${lv.rooms[room]?.name ?? ""}` : ""}${solid ? "" : ` · floor ${lv.cells.floorH[i]} ceil ${lv.cells.ceilH[i]}`}${topStatus(lv, store.project.tiles, i)}${rotationStatus(lv, i)}`;
+  })();
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-      <DungeonView />
-      <Minimap />
-      <PaintToolbar />
-      <Toolbar onOpenMapEditor={() => setShowMapEditor(true)} />
-      {selectedCells.length > 0
-        ? <MultiCellDetailsModal onClose={() => { setSelectedCells([]); setActiveTool(null) }} />
-        : selectedCell && <CellDetailsModal onClose={() => setSelectedCell(null)} />
-      }
-      {showMapEditor && <TopDownEditorModal onClose={() => setShowMapEditor(false)} />}
+    <div className={base.app} data-ui="editor">
+      <TopBar
+        store={store} uiFont={uiFont} onUiFont={changeUiFont} canOpenTextures={!!pack}
+        onNew={openNewGame} onOpen={() => void openFile()} onSave={saveFile} onExport={() => void exportForGame()} onTextures={openTextures}
+      />
+
+      <ToolBar store={store} />
+
+      <Workspaces store={store} atlas={atlas} />
+
+      <div className={styles.view}>
+        <ViewStrip store={store} />
+        <div className={styles.viewMain}>{atlas && loaded && <EditorViewport store={store} atlas={atlas} uiFont={uiFont} />}</div>
+      </div>
+
+      <div className={styles.right}>
+        <Inspector store={store} atlas={atlas} />
+      </div>
+
+      <div className={styles.bottom}>
+        <LevelTabs store={store} atlas={atlas} />
+        <span className={styles.status}>
+          {hoverText}
+          {hoverText && store.status ? " · " : ""}
+          {store.status}
+        </span>
+      </div>
+
+      {store.preview && atlas && <PreviewMode store={store} atlas={atlas} />}
+      {showTextures && pack && <TexturePackModal pack={pack} palette={store.activePalette} onChange={changePack} onApply={applyPack} onClose={closeTextures} />}
+      {showNewGame && <NewGameModal store={store} atlas={atlas} onSave={saveFile} onClose={closeNewGame} />}
     </div>
-  )
+  );
 }

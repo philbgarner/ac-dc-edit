@@ -1,0 +1,77 @@
+import type { EditorStore } from "../../model/store";
+import type { AtlasBundle } from "../../engine/placeholderAtlas";
+import { levelFluidLook, mergeFluidLook } from "../../model/fluids";
+import { SURFACE_ROWS } from "../../model/levelSettings";
+import { isSectionOpen } from "../../model/layoutPrefs";
+import { DEFAULT_BACKGROUND, levelDepth, MAX_LEVEL_DEPTH } from "../../model/ops";
+import { levelPalette } from "../../palette";
+import { Checkbox } from "../controls/Checkbox";
+import { IntInput } from "../controls/Inputs";
+import { PaletteColorPicker } from "../controls/PaletteColorPicker";
+import { Panel, Row } from "../controls/Panel";
+import { Section } from "../controls/Section";
+import { FluidLookFields } from "../project/FluidBandList";
+import DefaultTextureSelect from "./DefaultTextureSelect";
+import base from "../../styles/base.module.css";
+
+/** The active level's own settings: depth, background, default textures and how the fluids look on it. */
+export default function LevelSettingsPanel({ store, atlas }: { store: EditorStore; atlas: AtlasBundle | null }) {
+  const level = store.level;
+  const autoDepth = store.project.levels.findIndex((l) => l.id === level.id) + 1 || 1;
+  const depth = levelDepth(store.project.levels, level.id);
+  const changedLooks = store.fluids.filter((t) => levelFluidLook(level, t.id)).length;
+
+  return (
+    <Panel title={level.name}>
+      <Row label="Level depth" title={`Depth of "${level.name}" (the current level) for item quality rolls`}>
+        <IntInput value={depth} unset={level.depth === undefined} min={1} max={MAX_LEVEL_DEPTH} onChange={(v) => store.setLevelDepth(level.id, v)} />
+        <button disabled={level.depth === undefined} onClick={() => store.setLevelDepth(level.id, undefined)} title="Use the level's position in the level list">Reset to auto</button>
+      </Row>
+      <div className={base.help}>
+        Deeper levels roll better item qualities. Auto = its position ({autoDepth}){level.depth === undefined ? "" : `; set to ${level.depth}`}.
+      </div>
+      <Row label="Background colour" title={`First-person background for "${level.name}": what shows past the draw distance`}>
+        <PaletteColorPicker
+          value={level.background} palette={levelPalette(level)} allowNone noneLabel={`Default (${DEFAULT_BACKGROUND})`}
+          onChange={(h) => store.setLevelBackground(level.id, h)}
+        />
+      </Row>
+      <div className={base.help}>
+        What the first-person view shows past the draw distance (also its clear colour). There is no fog: distant cells flatten to this colour. Applies to the preview, play and exports.
+      </div>
+      {SURFACE_ROWS.map(({ key, label }) => (
+        <DefaultTextureSelect
+          key={key} surface={key} label={label} value={level.defaultTextures?.[key]} atlas={atlas}
+          title={key === "topTile"
+            ? `Default top texture for "${level.name}": the cap seen from above, on rock and on the outside of ceilings (cells with no top of their own). None = no caps`
+            : `Default ${label.toLowerCase()} texture for "${level.name}" (cells with no texture of their own)`}
+          onChange={(v) => store.setLevelDefaultTexture(level.id, key, v)}
+        />
+      ))}
+      <div className={base.help}>
+        This level's default surfaces, for cells without a brush texture. Painted cells keep their own texture (layered over this one). Top is the cap seen from above (on rock in the edit view, and in play with a raised camera); None draws no caps.
+      </div>
+      <Section title="Fluid looks (this level)" summary={`${changedLooks} changed`} open={isSectionOpen(store.layout, "level.fluidLooks")} onToggle={(open) => store.setSectionOpen("level.fluidLooks", open)}>
+        {store.fluids.map((t) => {
+          const over = levelFluidLook(level, t.id);
+          const look = mergeFluidLook(t, over);
+          return (
+            <div key={t.id}>
+              <Row label={t.name} title={`Override how ${t.name} looks on "${level.name}" (surface textures, shade colour and opacity, flow speed, foam). Flows and damage stay project-wide`}>
+                <Checkbox checked={!!over} onChange={(on) => store.setLevelFluidLook(t.id, on ? look : null)} label="override" />
+              </Row>
+              {over && (
+                <div style={{ paddingLeft: 12 }}>
+                  <FluidLookFields store={store} atlas={atlas} look={look} flows={t.flows} onChange={(patch) => store.setLevelFluidLook(t.id, { ...look, ...patch })} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div className={base.help}>
+          Overrides replace the project's look (from the Fluids panel) on this level only; an overridden texture list replaces the whole list, and so does the foam (unticking it turns foam off on this level).
+        </div>
+      </Section>
+    </Panel>
+  );
+}

@@ -1,0 +1,272 @@
+/*
+ * Shared rules: the app and preview roots, bare buttons and inputs, and every class more than one domain uses
+ * (CSS modules rename classes per file, so a shared class must exist once). It must load first: many domain
+ * rules have the same specificity as the bare ones here. main.tsx imports it at the top. Other files write
+ * [data-ui="editor"] where a rule here would say .app; the two have the same specificity.
+ */
+
+/* Editor chrome — Roguelike palette colours only (see src/palette.ts). */
+
+.app {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  grid-template-columns: 44px 320px 1fr 380px;
+  grid-template-areas:
+    "top top top top"
+    "tools left view right"
+    "bottom bottom bottom bottom";
+  background: #222034;
+  color: #cbdbfc;
+  font: var(--ui-text)/var(--ui-line) var(--ui-font);
+  user-select: none;
+}
+
+.panel {
+  border: 1px solid #3f3f74;
+  background: #323c39;
+}
+
+.panelHead {
+  padding: 3px 6px;
+  background: #3f3f74;
+  color: #ffffff;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A long title never runs under the header's buttons. */
+.panelHead > .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panelBody {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* A collapsible group (controls/Section). Inside a panel it drops its frame, to save width. */
+.panelBody .section {
+  border: none;
+}
+
+.panelBody .section .panelBody {
+  padding: 5px 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+}
+
+/* A field that doesn't apply right now (ParamSchema.enabledWhen): dim its label and input together. */
+.row:has(> select:disabled) {
+  opacity: 0.4;
+}
+
+.row > select:disabled {
+  cursor: default;
+}
+
+.row > label:first-child,
+.label {
+  width: 92px;
+  flex: none;
+  color: #9badb7;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.listItem {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.listItem:hover {
+  border-color: #3f3f74;
+}
+
+.listItemActive {
+  border-color: #639bff;
+  background: #3f3f74;
+}
+
+.muted {
+  color: #847e87;
+}
+
+.warn {
+  color: #df7126;
+}
+
+.invalid {
+  border-color: #ac3232 !important;
+  background: #45283c !important;
+}
+
+.app button,
+.preview button {
+  font: inherit;
+  color: #cbdbfc;
+  background: #3f3f74;
+  border: 1px solid #5b6ee1;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+
+.app button:hover:not(:disabled) {
+  background: #5b6ee1;
+  color: #ffffff;
+}
+
+.app button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Tiny square action button sitting after a field (e.g. "use this sprite on every <type>"). */
+.app button.miniBtn {
+  flex: none;
+  min-width: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  line-height: 1;
+}
+
+.app button.active {
+  background: #639bff;
+  color: #000000;
+  border-color: #cbdbfc;
+}
+
+.app input,
+.app select,
+.app textarea,
+.preview input,
+.preview select,
+.preview textarea {
+  font: inherit;
+  color: #cbdbfc;
+  background: #222034;
+  border: 1px solid #3f3f74;
+  padding: 1px 4px;
+  min-width: 0;
+}
+
+.app input[type="checkbox"],
+.preview input[type="checkbox"] {
+  width: auto;
+}
+
+.app input[type="number"],
+.preview input[type="number"] {
+  width: 56px;
+}
+
+.palGroup {
+  color: #9badb7;
+  margin-top: 4px;
+}
+
+/* Sprite effect stack (EffectStackEditor): one entry per effect, settings folded out under it. */
+.fxEntry {
+  border-left: 2px solid #3f3f74;
+  padding-left: 4px;
+  margin: 2px 0;
+}
+
+.fxSettings {
+  padding-left: var(--ui-cell, 16px);
+}
+
+.help {
+  color: #847e87;
+  font-size: var(--ui-text);
+}
+
+/* ── Preview ──────────────────────────────────────────────────────────────── */
+
+.preview {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #000000;
+  /* The stage area plus the docked debugger; PreviewMode sets row (left/right) or column (top/bottom). */
+  display: flex;
+  align-items: stretch;
+  font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; /* font-grid-exempt: preview keeps its own font */
+  color: #cbdbfc;
+  /* The editor's pixel-font rendering hints do not apply to the preview. */
+  text-rendering: auto;
+  -webkit-font-smoothing: auto;
+}
+
+.preview button:hover:not(:disabled) {
+  background: #5b6ee1;
+  color: #ffffff;
+}
+
+.preview button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.preview button.active {
+  background: #639bff;
+  color: #000000;
+  border-color: #cbdbfc;
+}
+
+.debugCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.paletteGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.paletteSwatch {
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  border: 1px solid #000000;
+}
+
+.swatchPrimary {
+  outline: 2px solid #ffffff;
+  outline-offset: 1px;
+}

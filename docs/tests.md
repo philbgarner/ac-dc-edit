@@ -1,0 +1,103 @@
+[Documentation index](../DOCUMENTATION.md)
+
+## 13b What the unit tests cover
+
+Unit tests (`src/**/*.test.ts`, Node environment) cover:
+- brush application, the history stack, serialisation, and clipboard round-trips including lasso masks and link
+  remapping;
+- selection confinement;
+- dice parsing and rolling;
+- simulator chains, re-arm, link actions, saves, cycle cut-off and host-sent broadcasts;
+- game export → runtime level decoding, version checks and start location (`src/runtime/bundle.test.ts`);
+- the runtime event emitter;
+- the party model: the one HP pool, damage and lethal damage, healing, clamping, stat events, reset, snapshots and
+  validation (`src/runtime/party.test.ts`), and in a session the pool, death and revive, the removed per-character API
+  and the load options (`src/runtime/partyHp.session.test.ts`);
+- melee: the party attack and monster blows in the simulator (`src/traps/simulate.test.ts`, "party attack"), click kinds
+  (`src/runtime/clickTarget.test.ts`) and bump, strafe, interact and click attacks in a session
+  (`src/runtime/bumpCombat.session.test.ts`);
+- monster engagement and initiative order in the simulator, the encounter tracker's initiative rules
+  (`src/runtime/encounter.test.ts`) and the idle-clock rule per play mode (`src/runtime/clock.test.ts`);
+- the texture-pack helpers;
+- door keys: `keyItemIds` matching (`src/runtime/keys.test.ts`);
+- the pack: even/odd slots, holes, capacity, coin merging and the coin cap, `takeCoins`, `holds`, use effects and change
+  diffs (`src/runtime/inventory.test.ts`); coin sprites and item `use` normalising (`src/model/items.test.ts`); placed
+  items in the simulator; item-sheet light-band brushes (`src/engine/placeholderAtlas.test.ts`);
+- throwable potions: `normaliseThrown` and `thrown` on items (`src/model/items.test.ts`), the atlas poison and philter
+  with their empty bottles and `applyAtlasThrown` (`src/model/quality.test.ts`), the version 14 migration for them
+  (`src/model/serialize.test.ts`), `itemThrowEffect` (`src/runtime/inventory.test.ts`), the simulator's poison impact
+  and ticks, charm, following, swapping, breaking the charm, snapshots and patches (`src/traps/simulate.test.ts`,
+  "thrown potions"), `throwItem` refusals, event order, a throw in a fight, the encounter ending, swapping, the dropped
+  bottle and checkpoints (`src/runtime/throw.session.test.ts`), the hover fields (`src/runtime/hover.test.ts`) and the
+  `poison`/`charm` particle presets (`src/runtime/trapFx.test.ts`);
+- quest tokens: the store, op maths, value and requirement parsing and starting tokens (`src/runtime/tokens.test.ts`),
+  door `keyTokens` (`keys.test.ts`) and the setter's simulator events.
+- the palette check: tolerance clamping, option resolution and validation (`true` = `"level"`, `checkPaletteFor`), the
+  CPU reference of the match rule and the palettes (`src/engine/paletteCheck.test.ts`), the `load` option errors, and
+  that every level the session rebuilds gets the current check (`src/runtime/paletteCheckSession.test.ts`, with
+  `createLiveLevel` mocked).
+- sprite effects: the model, schema and clean-up (`src/model/spriteEffects.test.ts`), palette follow
+  (`src/model/paletteRemap.test.ts`), save, level file and export round trips, the core param mapping and margins
+  (`src/engine/billboardEffects.test.ts`), placements (`src/engine/liveLevel.test.ts`), checkpoint parsing, and the
+  seven host methods in a session (`src/runtime/effects.session.test.ts`). The GLSL is checked by eye only.
+- water: the fluid types, bands, looks and migration (`src/model/fluids.test.ts`), save and export round trips
+  (`src/model/serialize.test.ts`, `src/runtime/bundle.test.ts`), the fluid world, host add/remove, hazards and save
+  encoding (`src/runtime/fluid.test.ts`), checkpoint fluid parsing (`src/runtime/checkpoint.test.ts`), the fall detector
+  behind the foam (`src/runtime/fluidFalls.test.ts`), Water source streams' heights and edges
+  (`src/runtime/fluidPours.test.ts`), the session wiring (`src/runtime/fluid.session.test.ts`), drowning, acid,
+  `fluidchange`, the host fluid API and fluid in checkpoints (`src/runtime/fluidHazards.session.test.ts`) and the core
+  look mapping and easing (`src/engine/fluidLook.test.ts`). The voxel surface itself (foam included) needs WebGL: it is
+  checked by `scripts/fxcheck` (bands, flow frames, foam frames and pause, and a source's stream) and by eye.
+- floating numbers: the pure text, layout, curve and stagger queue (`src/engine/floatingText.test.ts`), the `numberFade`
+  effect (`src/engine/billboardEffects.test.ts`), the driver's placement bookkeeping (`src/engine/liveLevel.test.ts`),
+  the settings (`src/model/ops.test.ts`, `src/runtime/bundle.test.ts`), the credit (`src/export/exportGame.test.ts`) and
+  the session paths, one number per hit or miss, and the host method (`src/runtime/floatingText.session.test.ts`). The
+  GLSL is checked by `scripts/fxcheck` and by eye.
+- party death effect: the player start's `deathEffect` (`src/model/partySprite.test.ts`,
+  `src/model/deathEffects.test.ts`, `src/model/serialize.test.ts`, `src/model/paletteRemap.test.ts`,
+  `src/export/exportGame.test.ts`, `src/runtime/bundle.test.ts`), the driver's `keep` option
+  (`src/engine/liveLevel.test.ts`) and the session flow, `partyremoved` and the waiting methods on the fake live level
+  (`src/runtime/partyDeath.session.test.ts`). `LiveLevel.playPartyDeath` itself needs WebGL: it is checked by
+  `scripts/fxcheck` and by eye.
+- death effects: the model, schema, clean-up and progress (`src/model/deathEffects.test.ts`), palette follow
+  (`src/model/paletteRemap.test.ts`), save and level file clean-up, the core param mapping, margins and registration
+  (`src/engine/billboardEffects.test.ts`), the death driver and click-through picks (`src/engine/liveLevel.test.ts`),
+  held corpse cells in the simulator (`src/traps/simulate.test.ts`), checkpoint parsing, and the session flow,
+  `monsterremoved` and the host methods (`src/runtime/deathEffects.session.test.ts`); furniture: `canHaveDeathEffect`
+  and load cleaning (`src/model/deathEffects.test.ts`, `src/model/serialize.test.ts`), the driver's `stay` end
+  (`src/engine/liveLevel.test.ts`), `holdFurniture` (`src/traps/simulate.test.ts`), furniture-id overrides in
+  checkpoints (`src/runtime/checkpoint.test.ts`) and the session flow, `furnitureremoved`, interruptions, overrides and
+  falling-block pieces (`src/runtime/furnitureDeath.session.test.ts`). The GLSL is checked by the `scripts/fxcheck`
+  smoke test and by eye.
+- tint: `tintOf` and the runtime merge (`src/model/tint.test.ts`), the registry params (`src/traps/registry.test.ts`),
+  placements (`src/engine/liveLevel.test.ts`), decal tint faces (`src/engine/decals.test.ts`), `setTint` on billboards
+  and decals and its checkpoint round trip (`src/runtime/tint.session.test.ts`), the exported props
+  (`src/export/exportGame.test.ts`)
+- level palettes: the palette helpers (`src/palette.test.ts`), the follow/snap pass (`src/model/paletteRemap.test.ts`),
+  the store's palette edits and grouped undo (`src/model/store.test.ts`), save, level file and export round trips,
+  particle ramp snapping (`src/runtime/trapFx.test.ts`), checkpoint parsing, and `getPalette` / `setPalette` /
+  `levelchange.palette` in a session (`src/runtime/palette.session.test.ts`).
+- warding glyphs: the pure rules (`src/traps/ward.test.ts`), the registry type and monster param
+  (`src/traps/registry.test.ts`), simulator movement, attacks, engagement, placement, shoves and snapshots
+  (`src/traps/ward.sim.test.ts`)
+- gas clouds: the pure helpers (`src/traps/gas.test.ts`), the checkpoint parser (`src/runtime/gasSave.test.ts`), the gas
+  world's puff, spread, fade, doors, slots and save/load (`src/runtime/gasCloud.test.ts`), the release, exposure and
+  monster avoidance (`src/traps/simulate.test.ts`), the fx presets (`src/runtime/trapFx.test.ts`), version 5
+  (`src/runtime/checkpoint.test.ts`), the session turn, doors, checkpoints and restart
+  (`src/runtime/gas.session.test.ts`) and the load migration (`src/model/serialize.test.ts`,
+  `src/model/levelFile.test.ts`, `src/runtime/bundle.test.ts`)
+- NPC dialogue: the flow normaliser and its old-array conversion, line picking and problems
+  (`src/model/dialogue.test.ts`), comparators, gates, node clean-up, the condition text migration and its equivalence
+  with the old parser (`src/model/dialogueCondition.test.ts`), the flow chart edits (`src/model/dialogueEdit.test.ts`),
+  flow → React Flow nodes, edges and ids (`src/components/dialogueFlow/flowView.test.ts`), talks in a session with both
+  forms (`src/runtime/npcTalk.session.test.ts`), the load round trip (`src/model/serialize.test.ts`), and that nothing
+  the runtime entry imports reaches `@xyflow`, React or `src/components` (`src/runtime/noEditorDeps.test.ts`);
+- generated levels: option clamping, graph clean-up, pruning and the host view (`src/model/roomGraph.test.ts`), the BSP
+  and cave conversion with real atomic-core, determinism, the Passage, heights, start and stairs
+  (`src/engine/generateLevel.test.ts`), `addLevel` with a generated level and room deletes that prune the graph with
+  undo (`src/model/store.test.ts`), save, level file and export round trips (`src/model/serialize.test.ts`,
+  `src/model/levelFile.test.ts`, `src/runtime/bundle.test.ts`), graph connections in `getDungeon()`
+  (`src/engine/liveLevel.test.ts`) and `getRoomGraph` in a session (`src/runtime/roomGraph.session.test.ts`);
+
+`src/engine/liveLevel.test.ts` runs the document → atomic-core bridge against the real engine. It checks cell data,
+movement collision, the preview rules, and an export → `importDungeonMap` round-trip.

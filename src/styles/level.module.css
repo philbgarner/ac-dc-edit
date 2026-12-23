@@ -1,0 +1,37 @@
+/* Rooms and colour palette (src/components/level). */
+
+/* Rooms panel: the list scrolls by itself, so the barrow group under it stays in reach. */
+.roomList {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.roomEntry {
+  padding-bottom: 2px;
+}
+
+.roomName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roomDetails {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 0 4px var(--ui-cell, 16px);
+}
+
+/* ── Colour palette panel ─────────────────────────────────────────────────── */
+
+.paletteDrop {
+  outline: 2px dashed #ffffff;
+  outline-offset: -2px;
+}
+
+/* New level settings: the chosen palette, read-only. */
+.palettePreview { display: flex; flex-wrap: wrap; gap: 1px; max-height: 44px; overflow-y: auto; }
+.palettePreview span { width: 10px; height: 10px; border: 1px solid #000000; }

@@ -1,1 +1,42 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
 node_modules
+dist
+dist-ssr
+dist-runtime
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.claude
+
+# TypeScript incremental build cache (written by `tsc -b`)
+tsconfig.tsbuildinfo
+src/assets/*.png
+!src/assets/asciiAtlas.png
+!src/assets/blankAtlas.png
+
+# Death-effect smoke test (scripts/fxcheck): generated fixture and screenshots
+scripts/fxcheck/dungeon.js
+scripts/fxcheck/*.png
+
+# barrow env (machine-specific, not shared)
+.barrow.env
+
+# Local caches
+.cache/

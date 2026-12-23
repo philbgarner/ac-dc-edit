@@ -1,0 +1,51 @@
+[Documentation index](../../DOCUMENTATION.md)
+
+## 4.6d Level palette, depth and textures
+
+**Colour palette.** Each level has its own colour palette (`Level.palette`, 1 to 255 colours, VGA 16 for a new level),
+shown in the **Colour palette** panel of the Level tab. It is the set of colours the level's colour fields pick from
+(background, room colours, the tripwire line colour) and what the palette check tests (section 4.2). Art isn't
+recoloured.
+- **Swatches:** click one to select it; a colour input and **Remove** appear under the grid. A colour change commits
+  when the picker closes (one undo step). **Remove** is disabled on the last colour. **+** adds a colour (disabled at
+  255; a duplicate is ignored). **Reset to VGA 16** puts the standard 16 colours back.
+- **Image drop:** drop an image file on the panel to replace the palette with the image's colours: every distinct colour
+  in reading order (row by row, the first time each is seen), skipping fully transparent pixels and stopping after 255
+  colours, with no ranking or reduction (a photo gives its first 255 colours). The image is decoded without colour
+  management, so the colours are its exact bytes; an image larger than 4096×4096 is read from its top-left 4096×4096
+  part. A non-image, or an image with no opaque pixels, leaves the palette alone; the status line says what was read
+  ("Read the first 255 colours" when the cap was hit).
+- **Apply to every level** (at the bottom of the panel, asks first; disabled with one level or when every level already
+  has this palette) gives every level this palette, as one undo step.
+- **Colours follow palette edits.** Changing a swatch rewrites every exact use of the old colour on that level (the
+  background, room colours and every registry param of type `"color"`, today the tripwire `lineColor`) to the new
+  colour; changing it to a colour already in the palette merges the two. Removing colours, dropping an image, resetting
+  to VGA 16 and Apply to every level snap each use of a colour that is gone to its nearest remaining colour (squared RGB
+  distance; each level is mapped from its own old palette). Only colours that were in the old palette are touched:
+  custom off-palette colours stay as they are. The palette and every recoloured field undo and redo together. The pass
+  is `recolourLevel` in `src/model/paletteRemap.ts`; features that store colours elsewhere on an object add a visitor
+  with `registerObjectColourVisitor`.
+
+**Level depth.** The Level tab has a **Level depth** row for the current level (an integer 1–99) with a **Reset to
+auto** button. Automatic depth is the level's 1-based position in the level list, so reordering or deleting levels
+changes it; a set depth (`Level.depth`) doesn't move. Deeper levels roll better item qualities (section 7.4).
+
+**Floating numbers.** The **Gameplay** panel has a **Floating numbers** tick box (on by default, also for files saved
+before it existed) and three colour swatches, **Damage colour**, **Heal colour** and **Neutral colour** (defaults
+`#ff5555`, `#55ff55`, `#aaaaaa`, the default VGA palette's light red, light green and light grey). The swatches are
+palette pickers over the current level's palette with the "custom..." escape hatch, but the colours are project-wide, so
+they do not follow palette edits (a hint says so). Unticking turns off only the automatic numbers; a host's
+`showFloatingText` still draws. **Reset** puts the tick box and the colours back. See section 8 for what shows a number.
+
+**Level default textures.** The Level tab has Floor, Wall, Ceiling and Top texture rows for the current level, each a
+dropdown with a **Pack default** entry (the default). Top also has **None** (stored as `topTile: null`): the level draws
+no tops, except on cells with a top stack of their own (a cell set to None draws none either way). The Top default sits
+under a cell's own top stack like the others. A set texture replaces the pack's role for cells with no texture of their
+own (tile index 0) in that level only. Painted cells keep their stacks, layered over the level default: a stack with
+transparent pixels shows the level default beneath, and a four-layer stack drops the default (a surface holds at most
+four layers). Changing a default is undoable and doesn't touch painted cells. A name missing from the atlas is ignored
+(the pack default shows). Skirts follow the cell they belong to: a ceiling skirt (where the ceiling steps) uses the
+ceiling texture of the higher-ceiling cell, a floor skirt the floor texture of the higher-floor cell, and a wall skirt
+(above a short wall face) the open cell's own wall texture, which is normally the level default wall because the wall
+brush only paints solid cells. Tile index 0 means the level default, else the pack's role. There is no separate skirt
+setting.
