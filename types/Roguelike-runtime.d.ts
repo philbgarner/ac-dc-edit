@@ -362,12 +362,56 @@ export interface Game {
   setMipmaps(on: boolean): void
   /** Whether mipmaps are on. */
   getMipmaps(): boolean
+  /** The underwater view: strength 0..1 (0 = off) and whether it sways. Overrides the graphics settings. */
+  setUnderwater(amount: number, opts?: { sway?: boolean }): void
+  /** The underwater view in effect, and the fluid the camera is below now (its type id, or null). */
+  getUnderwater(): { amount: number; sway: boolean; under: string | null }
 
   /** Light furniture that gives light on the current level, or put it out. False (with a warning) for anything else; no turn passes. */
   setLight(id: string, on: boolean): boolean
   /** The current level's lights (copies), lit or not, without destroyed ones. */
   getLights(): LightInfo[]
+
+  /**
+   * Put a sea on the current level in place of its Sea objects, or null to hold the sea off. It starts moving on the
+   * next turn; with `levelsPerTurn` 0 it is drawn at once. Throws for a bad value or no level loaded.
+   */
+  setSea(sea: SeaInput | null): void
+  /** Hand the current level's sea back to its Sea objects, from the next turn. */
+  resetSea(): void
+  /** The current level's sea, or null when there is none now. */
+  getSea(): SeaInfo | null
 }
+
+/** What setSea takes. `height`: the surface's floor height in floor steps (-100..100, rounded to sevenths). */
+export interface SeaInput {
+  height: number
+  /** A fluid that flows; default "water". */
+  type?: string
+  /** How fast the surface moves (0..70, 7 = one floor step, 0 = at once); default 7. */
+  levelsPerTurn?: number
+  /** Drowning dice once the water is over the camera; default "1d6", "" = doesn't drown. */
+  drowns?: string
+}
+
+/** The current level's sea. Heights are floor heights in floor steps. */
+export interface SeaInfo {
+  type: string
+  height: number
+  /** Where the surface is heading; null while the sea is going away. */
+  target: number | null
+  levelsPerTurn: number
+  /** The Sea object's id, or "fluid" for the host's. */
+  sourceId: string
+  /** Whether setSea is in charge on this level. */
+  host: boolean
+}
+
+/** Fluid on a cell: its type id, depth in floor steps, and drawn level (7 per floor step). */
+export interface FluidAt { type: string; depth: number; level: number }
+
+/** Why a `fluidchange` fired. */
+export type FluidChangeReason = 'sea' | 'flood' | 'drain' | 'flow' | 'host'
 
 /** Furniture that gives light; `x`/`z`: where it stands now. */
 export interface LightInfo {
@@ -456,6 +500,12 @@ export interface GameEvents {
   furnituremove: FurnitureMoveEvent
   /** Furniture that gives light was lit or put out, by a link or by setLight ("host"). */
   light: { levelId: string; turn: number; id: string; name: string; x: number; z: number; on: boolean; by: "link" | "host"; text: string }
+  /** The current level's fluid changed; `party`: the fluid on the party's cell. */
+  fluidchange: { levelId: string; turn: number; reason: FluidChangeReason; wetCells: number; party: FluidAt | null }
+  /** The current level's sea moved, changed, appeared or went (`height` null: the last of it has gone). */
+  seachange: { levelId: string; turn: number; type: string; height: number | null; target: number | null; sourceId: string }
+  /** The camera went below a flowing fluid's surface, or came up again. */
+  underwater: { levelId: string; turn: number; under: boolean; type: string }
   partyremoved: object
   error: { error: unknown }
 }
@@ -469,7 +519,7 @@ export interface LoadOptions {
   /** The game's own items, added to the export's catalogue; one with the id of an item there takes its place. */
   items?: ItemDef[]
   /** Overrides of the export's graphics settings, e.g. `{ cornerShading: 0.5, mipmaps: true }`. */
-  graphics?: { bumpAmount?: number; cornerShading?: number; mipmaps?: boolean }
+  graphics?: { bumpAmount?: number; cornerShading?: number; mipmaps?: boolean; underwater?: number; underwaterSway?: boolean }
   on?: { [K in keyof GameEvents]?: (event: GameEvents[K]) => void }
 }
 

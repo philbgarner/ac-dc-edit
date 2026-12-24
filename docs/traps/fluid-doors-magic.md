@@ -36,7 +36,8 @@ Water source: `fluid` (a project fluid type), `levelsPerTurn` (1–7, default 1;
 fluid's drowning dice on the level, so the last source to pour a fluid wins, and the `drowning` event names it as the
 source), `startsOpen` ("Starts flowing", default on), `runTurns` ("Run for (turns)", 0–999, default 0 = unlimited).
 While open it adds its levels to its cell each turn, up to one floor step deep on that cell (nothing while the cell
-holds another fluid); flowing types then run downhill and level out, so a source in a closed room slowly floods it.
+holds another fluid or a `sea` covers it, and such a turn doesn't count for `runTurns`); flowing types then run downhill
+and level out, so a source in a closed room slowly floods it.
 
 `open`/`close` links (and activate/toggle) turn it on and off. With `runTurns` above 0 it closes by itself after pouring
 on that many turns: only turns it adds fluid count (a partial top-up counts; a source that can't pour, because its cell
@@ -69,12 +70,36 @@ full height (under a ceiling lower than one level that is 0, like `floor`).
 
 Water sources and `addFluid` can't raise the drain's cell above its cap; flow from neighbouring cells can briefly
 overshoot it until the drain trims it next turn (so a floor drain with Levels per turn 1 can hold a film), and
-neighbouring cells still fill. Two open drains on one cell use the lower cap. A closed, disabled, broken or disarmed
-drain sets no cap, and the cap follows the terrain each turn. Sand, mud and other static types are neither drained nor
-capped. State is controlled by `open`/`close` links. **Behaviour change:** every drain now caps by its Display as (old
-drains default to `floor`, so they keep their own cell dry), and drains no longer take from neighbouring cells (a floor
-drain clears the stalled film of its pool once every cell of it is under one level, so a drained room dries), so old
-levels with drains play differently.
+neighbouring cells still fill. A drain in a `sea` does nothing. Two open drains on one cell use the lower cap. A closed,
+disabled, broken or disarmed drain sets no cap, and the cap follows the terrain each turn. Sand, mud and other static
+types are neither drained nor capped. State is controlled by `open`/`close` links. **Behaviour change:** every drain now
+caps by its Display as (old drains default to `floor`, so they keep their own cell dry), and drains no longer take from
+neighbouring cells (a floor drain clears the stalled film of its pool once every cell of it is under one level, so a
+drained room dries), so old levels with drains play differently.
+
+### `sea`
+
+*Footprint:* cell
+
+Sea: a water level for the whole level. While it is on, every open cell whose floor is below `height` is under one flat
+sheet of water, closed-off rooms too; it doesn't matter where the object stands. Walls and shut doors stay dry in their
+own cells only. Params: `fluid` (a project fluid type, default `water`; one that doesn't flow plays as water), `height`
+("Water height", a floor height, -10 to 14, default 0; a floor at exactly that height is dry shore), `levelsPerTurn` (0
+to 70, default 7: how fast the surface moves, up or down; 7 levels = one floor step, 0 = at once), `drowns` (dice,
+default `1d6`, "" = doesn't drown), `startsOpen` ("Starts on", default on) and `hidden` (default on).
+
+`open`/`close` links and `activate` switch it, and `enable`/`disable`/`toggle` work too; stepping on its cell does
+nothing. The surface starts moving the same turn. Switched off, the water goes away (it never turns into ordinary
+fluid). Of several seas that are on, the highest wins (the first in the object list at equal heights), so switching the
+high one off lets the level fall to the next: a tide. A sea that is on is at its full height when the level is first
+shown. Later it moves only while the party is on the level.
+
+It drowns the party only when the water is over the camera: 28 levels (four floor steps) for the default eye height,
+more for a camera raised with `graphics.cameraOffsetY`. Contact damage (acid) applies at any depth. Any fluid on a cell
+it reaches, sand and mud too, is washed away for good, and fluid that runs into it is gone without raising it. Sources,
+drains, `addFluid` and `removeFluid` do nothing in its cells. Water plates and rolling furniture react to it as to other
+fluid; monsters aren't hurt. The host can take over with `setSea` (section 11.5f), and `seachange` (section 11.6a)
+follows it. Shown in the preview.
 
 ### `illusoryWall`
 

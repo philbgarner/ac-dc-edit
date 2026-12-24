@@ -558,6 +558,15 @@ const TRAP_DEFS: TrapTypeDef[] = [
     params: [
       { key: "levelsPerTurn", label: "Levels per turn", type: "int", min: 1, max: 7, default: 7, help: "Water levels removed from its cell each turn (7 = one floor step)" },
       { key: "startsOpen", label: "Starts open", type: "bool", default: false }, { key: "hidden", label: "Hidden", type: "bool", default: false }, enabled] },
+  { id: "sea", label: "Sea", category: "effect", footprint: "cell", icon: "≈",
+    description: "While on, every open cell on the level whose floor is below Water height is under one flat sheet of water, closed-off rooms too; other fluid that runs into it is gone. Place it anywhere: its own cell doesn't matter. Open/close links (and activate/toggle) turn it on and off, and the surface then moves Levels per turn, so it can work as a tide. With several seas on, the highest wins. It drowns the party only where the water is over the camera. Shown in the preview.",
+    params: [
+      { key: "fluid", label: "Fluid", type: "fluid", default: "water", help: "Flowing fluids only; sand and mud play as water" },
+      { key: "height", label: "Water height", type: "int", min: -10, max: 14, default: 0, help: "Floor height of the surface. Floors below it are under water; one at this height is dry shore" },
+      { key: "levelsPerTurn", label: "Levels per turn", type: "int", min: 0, max: 70, default: 7, help: "How fast the surface moves when it is switched or changed (7 = one floor step, 0 = at once)" },
+      { key: "drowns", label: "Drowning damage", type: "dice", default: "1d6", help: "Each turn the party ends with the water over the camera" },
+      { key: "startsOpen", label: "Starts on", type: "bool", default: true },
+      { key: "hidden", label: "Hidden", type: "bool", default: true }, enabled] },
   { id: "illusoryWall", label: "Illusory wall", category: "effect", footprint: "cell", icon: "▒",
     description: "Dig the cell open and place this on it. Not revealed, it is drawn as a solid wall (its Wall texture) that hides what is behind it; with Blocks movement it also stops the party and monsters, without it it can be walked through. Starts revealed with Blocks movement makes a see-through barrier: nothing is drawn and sight passes, but nobody can enter. Revealed without Blocks movement is open floor. Revealing it always opens it fully. Revealed by touch: walking into it (or onto it) opens it and takes the turn. Detect magic or never: walking into it is like walking into rock. Links: enable re-hides it as a solid wall, disable opens it, toggle switches between the two.",
     params: [{ key: "startsRevealed", label: "Starts revealed", type: "bool", default: false, help: "On = see-through (a barrier with Blocks movement, open floor without)" }, { key: "blocksMovement", label: "Blocks movement", type: "bool", default: true }, { key: "dispelledBy", label: "Revealed by", type: "enum", options: ["touch", "detect magic", "never"], default: "touch" }, enabled] },

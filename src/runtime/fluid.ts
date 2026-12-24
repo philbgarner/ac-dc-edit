@@ -11,13 +11,14 @@ import type { CellRef, Level } from "../model/types";
 import type { DamageType } from "../model/damage";
 import { PIT_SINK_STEPS } from "../model/pitFall";
 import { staticFluidIds } from "../engine/fluidLook";
-import { DROWN_LEVEL, FLUID_LEVELS_PER_STEP } from "../model/fluids";
+import { DROWN_LEVEL, FLUID_LEVELS_PER_STEP, viewUnderLevels } from "../model/fluids";
+import { EYE_HEIGHT_CELLS } from "../model/cameraOffset";
 import { CAP_CEILING_HEIGHT, CAP_STEP } from "../model/cellTops";
 import { SKY_CEIL } from "../model/sky";
 import { fluidFalls } from "./fluidFalls";
-import { floatsToBase64, type FluidSave, type ParsedFluidSave } from "./fluidSave";
+import { cleanDrowns, DEFAULT_DROWNS, floatsToBase64, HOST_FLUID_SOURCE, type FluidSave, type ParsedFluidSave } from "./fluidSave";
+import { moveSea, seaDepth, type SeaState, type SeaTarget } from "./sea";
 import { toBase64 } from "./snapshotCodec";
-import { isValidDice } from "../traps/dice";
 
 /** Sim seconds per game turn: one stepFluid(field, 1) is 15 fast ticks and 300 levelling ticks. */
 export const FLUID_SECONDS_PER_TURN = 1;
@@ -26,20 +27,7 @@ export const FLOOD_DEPTH = MAX_MASS;
 /** Below this largest per-cell change in a turn the world counts as settled. */
 const SETTLE_EPSILON = 1e-4;
 
-/** The drowning dice for fluid that no source set them for (host water). */
-export const DEFAULT_DROWNS = "1d6";
-
-/**
- * Drowning dice from authored or host data, cleaned the way the checkpoint reader checks them:
- * trimmed, "" (doesn't drown) kept, anything else that isn't valid dice (or is over 64 characters)
- * becomes DEFAULT_DROWNS. Keeps a checkpoint restorable.
- */
-export function cleanDrowns(v: string): string {
-  const s = v.trim();
-  return s === "" || (s.length <= 64 && isValidDice(s)) ? s : DEFAULT_DROWNS;
-}
-/** The source id reported for fluid from the host's addFluid. */
-export const HOST_FLUID_SOURCE = "fluid";
+export { cleanDrowns, DEFAULT_DROWNS, HOST_FLUID_SOURCE };
 
 /** What the world needs of a fluid type. */
 export interface FluidWorldType {
@@ -55,9 +43,9 @@ export interface FluidWorldType {
 
 /**
  * What standing on a cell does: its fluid as drawn (`level`, FLUID_LEVELS_PER_STEP per floor step;
- * `depth` in floor steps), whether it is `full` (level ≥ DROWN_LEVEL), the type's drowning dice
- * (`drowns`, "" = doesn't drown) and the source that set them (`sourceId`, HOST_FLUID_SOURCE for host
- * water), and its contact damage (`contact` dice, "" = none) with `damageType`.
+ * `depth` in floor steps), whether it is `full` (level ≥ DROWN_LEVEL; in the sea, over the camera's
+ * eye), the type's drowning dice (`drowns`, "" = doesn't drown) and the source that set them
+ * (`sourceId`, HOST_FLUID_SOURCE for host water), both the sea's own in the sea, and its contact damage (`contact` dice, "" = none) with `damageType`.
  */
 export interface FluidHazard {
   type: string;
@@ -73,6 +61,9 @@ export interface FluidHazard {
 
 /** Mass of one drawn water level (FLUID_LEVELS_PER_STEP per floor step). */
 export const FLUID_LEVEL = MAX_MASS / FLUID_LEVELS_PER_STEP;
+
+/** While the sim steps, sea cells are sinks this many floor steps lower, so nothing flows back out of them. */
+const SEA_SINK = 1000;
 
 const clampInt = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.floor(v) || 0));
 
@@ -124,22 +115,40 @@ export interface FluidTap {
 export interface FluidWorld {
   /** The current field (replaced when the solid mask or elevation changes). Read-only for the renderer. */
   readonly field: FluidField;
-  /** Fluid not yet settled. step() does nothing while false. */
+  /** The sea as it stands, or null. The cells it covers always hold its type, exactly up to its surface. */
+  readonly sea: SeaState | null;
+  /** Per cell, 1 = covered by the sea now. Read-only for callers; overwritten as the sea moves. */
+  readonly seaMask: Uint8Array;
+  /**
+   * Move the sea one turn towards `target` (see moveSea; a type that doesn't flow is water) and refill
+   * the cells it covers, washing away any fluid there. Returns whether its surface, type or presence changed.
+   */
+  setSea(target: SeaTarget | null, snap: boolean): boolean;
+  /** Whether the sea covers this cell now. */
+  inSea(x: number, z: number): boolean;
+  /** Fluid outside the sea not yet settled. step() does nothing while false. */
   readonly active: boolean;
   /** The types, in core id order (core id = index + 1). */
   readonly types: readonly FluidWorldType[];
   /**
    * Replace the fluid-solid mask (and optionally the floor elevation): rebuilds the field when either
    * changed, copying fluid across. Mass on a cell that just became solid is shared among its open
-   * 4-neighbours that are dry or hold the same type (lost when there are none). Returns whether it rebuilt.
+   * 4-neighbours that are dry or hold the same type (lost when there are none, or when it was the
+   * sea's). The sea then covers the new terrain. Returns whether it rebuilt.
    */
   setSolid(mask: Uint8Array, elevation?: Float32Array): boolean;
-  /** One game turn: step the sim. Returns whether any cell changed. */
+  /** Whether setSolid() made the sea cover, leave or deepen a cell since the last call (a door in it opened or shut). */
+  takeSeaShift(): boolean;
+  /**
+   * One game turn: step the sim. Fluid that runs into the sea is gone (`tapped.drained`), and the sea
+   * stays as it is. Returns whether any cell changed.
+   */
   step(): boolean;
   /**
    * Apply this turn's water sources and drains (before step()). Each open drain caps its own cell
    * (until the next applyTaps), which water sources and add() can't fill above, and removes
-   * up to its levels of the flowing fluid above the cap. Returns whether any cell changed; a change
+   * up to its levels of the flowing fluid above the cap. Sources and drains in the sea do nothing, and
+   * a stalled film beside it is cleared. Returns whether any cell changed; a change
    * wakes the world so the next step() runs.
    */
   applyTaps(taps: readonly FluidTap[]): boolean;
@@ -155,17 +164,17 @@ export interface FluidWorld {
   typeId(type: string): number;
   /**
    * What the last applyTaps() did: a water source added fluid (`poured`), a drain removed some
-   * (`drained`), and the `sourceId`s of the sources that added a real amount (`sources`).
+   * (`drained`, also set by step() when fluid ran into the sea), and the `sourceId`s of the sources that added a real amount (`sources`).
    */
   readonly tapped: { poured: boolean; drained: boolean; sources: readonly string[] };
   /**
    * Add `amount` floor steps of `type` to every open cell within `radius` cells (Euclidean, on cell
    * coordinates; 0 = just that cell). Cells holding another type are skipped, and a flowing type fills
-   * a drain-capped cell only up to its cap (a cell at its cap isn't counted). `drowns`, when given,
+   * a drain-capped cell only up to its cap (a cell at its cap isn't counted). Sea cells are skipped. `drowns`, when given,
    * becomes the type's drowning dice (source HOST_FLUID_SOURCE). Wakes the world. Returns the cells changed.
    */
   add(x: number, z: number, type: string, amount: number, radius?: number, drowns?: string): number;
-  /** Empty the cells within `radius` of (x, z), or every cell with no cell. Returns the cells emptied. */
+  /** Empty the cells within `radius` of (x, z), or every cell with no cell; the sea stays. Returns the cells emptied. */
   remove(x?: number, z?: number, radius?: number): number;
   /** A type's drowning dice ("" = doesn't drown) and the source that set them ({ "1d6", "fluid" } when none did). */
   drownsFor(type: string): { dice: string; sourceId: string };
@@ -173,10 +182,10 @@ export interface FluidWorld {
   hazardAt(x: number, z: number): FluidHazard | null;
   /** Cells with visible fluid (levelAt not null). */
   wetCells(): number;
-  /** The world as checkpoint data (see FluidSave), or null when it holds no fluid. */
+  /** The world as checkpoint data (see FluidSave), or null when it holds no fluid and no sea. */
   encode(): FluidSave | null;
   /**
-   * Replace the world's fluid and drowning dice with a saved state (parseFluidSave's output)
+   * Replace the world's fluid, sea and drowning dice with a saved state (parseFluidSave's output)
    * on the terrain it has now. Mass saved on a cell that is solid now is dropped; unknown type ids
    * become water.
    */
@@ -226,6 +235,8 @@ export function createFluidWorld(opts: {
   elevation: Float32Array;
   /** Per core id (index 0 unused): the drop in levels from which the type foams; 0 = never (see foamMinDrops). Default: none foam. */
   minDrop?: readonly number[];
+  /** Whole levels of sea over a floor that reach the camera's eye: the sea drowns from there. Default: the default camera's. */
+  viewUnder?: number;
 }): FluidWorld {
   const { width, height } = opts.level;
   const types = opts.types.slice(0, 15).map((t): FluidWorldType => ({
@@ -242,6 +253,11 @@ export function createFluidWorld(opts: {
   /** Open drains' caps from the last applyTaps(): cell index to the most mass a flowing type may hold there. */
   const caps = new Map<number, number>();
   let settled = true;
+  let sea: SeaState | null = null;
+  /** 1 = covered by the sea (`seaCells` of them). */
+  const seaMask = new Uint8Array(width * height);
+  let seaCells = 0;
+  const viewUnder = opts.viewUnder ?? viewUnderLevels(EYE_HEIGHT_CELLS);
   const scratchMass = new Float32Array(width * height);
   const scratchType = new Uint8Array(width * height);
   const preMass = new Float32Array(width * height);
@@ -262,12 +278,100 @@ export function createFluidWorld(opts: {
     return i >= 0 ? i + 1 : water;
   };
 
+  /** Whether any cell outside the sea holds fluid. */
   const hasFluid = () => {
-    for (let i = 0; i < field.mass.length; i++) if (field.cellType[i] && field.mass[i] > 0) return true;
+    for (let i = 0; i < field.mass.length; i++) if (!seaMask[i] && field.cellType[i] && field.mass[i] > 0) return true;
     return false;
   };
 
   const flows = (t: number) => !!t && (types[t - 1]?.flows ?? true);
+
+  /** A sea's type: a known type that flows, else water. */
+  const seaType = (type: string) => {
+    const t = types.find((k) => k.id === type);
+    return t?.flows ? t.id : types[water - 1]?.id ?? "water";
+  };
+
+  /** See takeSeaShift. */
+  let seaShift = false;
+
+  /** Fill every cell the sea covers to its surface, whatever it held, and dry the cells it has left. */
+  function fillSea() {
+    const id = sea ? typeId(sea.type) : 0;
+    seaCells = 0;
+    for (let i = 0; i < seaMask.length; i++) {
+      const depth = sea && !field.isSolid[i] ? seaDepth(sea.surface, field.floorElevation[i]) : 0;
+      if (depth > 0) {
+        field.cellType[i] = id;
+        field.mass[i] = depth;
+        seaMask[i] = 1;
+        seaCells++;
+      } else if (seaMask[i]) {
+        field.cellType[i] = 0;
+        field.mass[i] = 0;
+        seaMask[i] = 0;
+      }
+    }
+  }
+
+  /** Take the sea's water out for a sim step (fillSea puts it back). Returns whether any sea cell held fluid. */
+  function emptySea(): boolean {
+    let held = false;
+    for (let i = 0; i < seaMask.length; i++) {
+      if (!seaMask[i]) continue;
+      if (field.mass[i] > 0) held = true;
+      field.cellType[i] = 0;
+      field.mass[i] = 0;
+    }
+    return held;
+  }
+
+  /** The lowest and highest open floor in whole levels, or null when no cell is open. */
+  function openFloors(): { lowest: number; highest: number } | null {
+    let lowest = Infinity, highest = -Infinity;
+    for (let i = 0; i < field.isSolid.length; i++) {
+      if (field.isSolid[i]) continue;
+      const e = Math.round(field.floorElevation[i] * FLUID_LEVELS_PER_STEP);
+      if (e < lowest) lowest = e;
+      if (e > highest) highest = e;
+    }
+    return lowest === Infinity ? null : { lowest, highest };
+  }
+
+  /**
+   * Clear every pool of a flowing type that touches the sea and is under one drawn level (FLUID_LEVEL)
+   * everywhere: the sim's levelling has stalled and that film no longer runs in (as clearStalledFilm for
+   * drains). Run after the sources poured, so a stream still being fed stays. Returns whether anything was cleared.
+   */
+  function clearSeaFilm(): boolean {
+    if (!seaCells) return false;
+    let cleared = false;
+    const seen = new Uint8Array(seaMask.length);
+    for (let s = 0; s < seen.length; s++) {
+      const t = field.cellType[s];
+      if (seen[s] || seaMask[s] || field.isSolid[s] || !flows(t) || !(field.mass[s] > 0)) continue;
+      const pool = [s];
+      seen[s] = 1;
+      let thin = true, touches = false;
+      for (let q = 0; q < pool.length; q++) {
+        const j = pool[q], x = j % width, z = (j - x) / width;
+        if (field.mass[j] >= FLUID_LEVEL) thin = false;
+        for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
+          const nx = x + dx, nz = z + dz;
+          if (nx < 0 || nz < 0 || nx >= width || nz >= height) continue;
+          const k = nz * width + nx;
+          if (seaMask[k]) { touches = true; continue; }
+          if (seen[k] || field.isSolid[k] || field.cellType[k] !== t || !(field.mass[k] > 0)) continue;
+          seen[k] = 1;
+          pool.push(k);
+        }
+      }
+      if (!thin || !touches) continue;
+      for (const j of pool) { field.mass[j] = 0; field.cellType[j] = 0; }
+      cleared = true;
+    }
+    return cleared;
+  }
 
   /**
    * A drain at cell `i` removes up to `amount` of the flowing fluid above `cap` (mass) from its own
@@ -375,6 +479,21 @@ export function createFluidWorld(opts: {
 
   const world: FluidWorld = {
     get field() { return field; },
+    get sea() { return sea ? { ...sea } : null; },
+    seaMask,
+    setSea(target, snap) {
+      const was = sea;
+      sea = moveSea(was, target && { ...target, type: seaType(target.type) }, openFloors(), snap);
+      if (was === sea || (was && sea && was.surface === sea.surface && was.type === sea.type)) return false;
+      fillSea();
+      field.version++;
+      settled = false; // fluid at the old shore may run on
+      clearFalls();
+      return true;
+    },
+    inSea(x, z) {
+      return Number.isInteger(x) && Number.isInteger(z) && x >= 0 && z >= 0 && x < width && z < height && seaMask[z * width + x] === 1;
+    },
     get active() { return !settled && hasFluid(); },
     falls,
     get fallsChanged() { return fallsChanged; },
@@ -394,7 +513,7 @@ export function createFluidWorld(opts: {
       // Fluid on cells that just became solid moves to their open neighbours (dry or the same type).
       for (let i = 0; i < next.mass.length; i++) {
         const t = old.cellType[i];
-        if (!next.isSolid[i] || old.isSolid[i] || !t || !(old.mass[i] > 0)) continue;
+        if (!next.isSolid[i] || old.isSolid[i] || !t || !(old.mass[i] > 0) || seaMask[i]) continue; // the sea's water is just gone
         const x = i % width, z = (i - x) / width;
         const to: number[] = [];
         for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
@@ -412,20 +531,42 @@ export function createFluidWorld(opts: {
       next.fastAccumulator = old.fastAccumulator;
       next.version = old.version + 1;
       field = next;
+      const was = seaMask.slice();
+      fillSea();
+      for (let i = 0; i < was.length && !seaShift; i++) seaShift = (was[i] || seaMask[i]) !== 0 && old.mass[i] !== field.mass[i];
       settled = false;
       clearFalls();
       return true;
     },
+    takeSeaShift() {
+      const v = seaShift;
+      seaShift = false;
+      return v;
+    },
     step() {
       if (!world.active) { clearFalls(); return false; }
+      // The sea is a sink while the sim runs: empty and far below, so fluid runs in and none comes back.
+      const floor = seaCells ? field.floorElevation.slice() : null;
+      if (floor) {
+        emptySea();
+        for (let i = 0; i < floor.length; i++) if (seaMask[i]) field.floorElevation[i] = floor[i] - SEA_SINK;
+      }
       scratchMass.set(field.mass);
       scratchType.set(field.cellType);
       preMass.set(field.mass);
       preType.set(field.cellType);
       field.version++;
       stepFluid(field, FLUID_SECONDS_PER_TURN);
+      let fallFloor = field.floorElevation;
+      if (floor) {
+        field.floorElevation.set(floor);
+        if (emptySea()) tapped.drained = true;
+        // Foam only for a real drop: fluid lands on the sea's surface, not on its floor.
+        fallFloor = floor;
+        for (let i = 0; i < floor.length; i++) if (seaMask[i]) floor[i] = sea!.surface / FLUID_LEVELS_PER_STEP;
+      }
       fluidFalls({
-        width, height, isSolid: field.isSolid, floorElevation: field.floorElevation,
+        width, height, isSolid: field.isSolid, floorElevation: fallFloor,
         before: preMass, beforeType: preType, after: field.mass, afterType: field.cellType,
         minDrop, levelsPerStep: FLUID_LEVELS_PER_STEP,
       }, nextFalls);
@@ -441,6 +582,7 @@ export function createFluidWorld(opts: {
       let changed = most > SETTLE_EPSILON || typeChanged;
       // Settled flow: finish levelling each pool (see levelPools).
       if (!changed && levelPools() > SETTLE_EPSILON) { changed = true; field.version++; }
+      if (floor) fillSea();
       settled = !changed;
       return changed;
     },
@@ -453,7 +595,7 @@ export function createFluidWorld(opts: {
       for (const tap of taps) {
         if (tap.kind !== "drain" || tap.x < 0 || tap.z < 0 || tap.x >= width || tap.z >= height) continue;
         const i = tap.z * width + tap.x;
-        if (field.isSolid[i]) continue;
+        if (field.isSolid[i] || seaMask[i]) continue;
         const cap = clampInt(tap.capLevels ?? 0, 0, 1000) * FLUID_LEVEL;
         const had = caps.get(i);
         caps.set(i, had === undefined ? cap : Math.min(had, cap));
@@ -461,7 +603,7 @@ export function createFluidWorld(opts: {
       for (const tap of taps) {
         if (tap.x < 0 || tap.z < 0 || tap.x >= width || tap.z >= height) continue;
         const i = tap.z * width + tap.x;
-        if (field.isSolid[i]) continue;
+        if (field.isSolid[i] || seaMask[i]) continue;
         const amount = Math.max(1, Math.min(FLUID_LEVELS_PER_STEP, Math.round(tap.levels) || 1)) * FLUID_LEVEL;
         const t = field.cellType[i];
         const m = field.mass[i];
@@ -485,6 +627,7 @@ export function createFluidWorld(opts: {
       // A floor drain's (cap 0) last film: once every cell of the pool connected to it is under one
       // drawn level, the sim's levelling has stalled and nothing more flows in, so the film is cleared.
       for (const [i, cap] of caps) if (cap === 0 && clearStalledFilm(i)) { changed = true; tapped.drained = true; }
+      if (clearSeaFilm()) { changed = true; tapped.drained = true; }
       if (changed) { field.version++; settled = false; }
       return changed;
     },
@@ -512,6 +655,7 @@ export function createFluidWorld(opts: {
       if (!(amount > 0) || !Number.isFinite(amount)) return 0;
       let n = 0;
       eachCell(x, z, radius, (i) => {
+        if (seaMask[i]) return;
         const t = field.cellType[i];
         const m = field.mass[i];
         if (t && t !== id && m > 0) return; // types never mix
@@ -529,7 +673,7 @@ export function createFluidWorld(opts: {
     remove(x, z, radius = 0) {
       let n = 0;
       const empty = (i: number) => {
-        if (!field.cellType[i] && !(field.mass[i] > 0)) return;
+        if (seaMask[i] || (!field.cellType[i] && !(field.mass[i] > 0))) return;
         if (field.cellType[i] && field.mass[i] > FLUID_VISIBLE_THRESHOLD) n++;
         field.cellType[i] = 0;
         field.mass[i] = 0;
@@ -549,9 +693,10 @@ export function createFluidWorld(opts: {
       const drawn = world.levelAt(x, z);
       if (!drawn) return null;
       const t = types.find((k) => k.id === drawn.type);
-      const d = world.drownsFor(drawn.type);
+      const inSea = sea && seaMask[z * width + x] ? sea : null;
+      const d = inSea ? { dice: inSea.drowns, sourceId: inSea.sourceId } : world.drownsFor(drawn.type);
       return {
-        type: drawn.type, name: t?.name || drawn.type, depth: field.mass[z * width + x], level: drawn.level, full: drawn.level >= DROWN_LEVEL,
+        type: drawn.type, name: t?.name || drawn.type, depth: field.mass[z * width + x], level: drawn.level, full: drawn.level >= (inSea ? viewUnder : DROWN_LEVEL),
         drowns: d.dice, sourceId: d.sourceId, contact: t?.damage?.trim() ?? "", damageType: t?.damageType || "magic",
       };
     },
@@ -561,12 +706,12 @@ export function createFluidWorld(opts: {
       return n;
     },
     encode() {
-      if (!hasFluid()) return null;
+      if (!sea && !hasFluid()) return null;
       // Saved type list: index 0 = dry, then the world's types in core id order.
       const cells = new Uint8Array(field.mass.length);
       const mass = new Float32Array(field.mass.length);
       for (let i = 0; i < cells.length; i++) {
-        if (!field.cellType[i] || !(field.mass[i] > 0)) continue;
+        if (seaMask[i] || !field.cellType[i] || !(field.mass[i] > 0)) continue; // the sea is saved as its surface
         cells[i] = field.cellType[i];
         mass[i] = field.mass[i];
       }
@@ -579,6 +724,7 @@ export function createFluidWorld(opts: {
         drowns: [...drowns].map(([id, d]): [string, string, string] => [name(id), d.dice, d.sourceId]),
         settled,
         acc: [field.accumulator, field.fastAccumulator],
+        ...(sea ? { sea: { ...sea } } : {}),
       };
     },
     load(save) {
@@ -601,6 +747,9 @@ export function createFluidWorld(opts: {
       field.fastAccumulator = save.acc[1];
       field.version++;
       settled = save.settled && !dropped;
+      seaMask.fill(0);
+      sea = save.sea ? { ...save.sea, type: seaType(save.sea.type) } : null;
+      fillSea();
       clearFalls();
     },
   };

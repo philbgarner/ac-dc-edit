@@ -22,8 +22,8 @@
    Before the triggers, the party's `partyTurn` picks resolve (section 7.5), then an `interact` on loot (the faced cell,
    or walk-over loot under the player) opens it (section 7.4).
 2. **Unlinked effects.** An effect that is not the target of any link fires when the player enters its footprint. The
-   exceptions are `drain`, `doorLock`, `illusoryWall`, `rotatingPuzzle`, `darts` and `statueProjectile`, which require a
-   link.
+   exceptions are `drain`, `fluidSource`, `sea`, `doorLock`, `illusoryWall`, `rotatingPuzzle`, `darts` and
+   `statueProjectile`, which require a link.
 3. **Pending work.** Delayed link propagations and timer expiries due this turn are processed, including any zero-delay
    follow-ups they schedule. After each round of due work the logic gates settle (section 6.3, "Logic gates"), and the
    two loop until neither has anything left (at most 64 rounds). Every other call that runs pending work (`fire`,
@@ -42,39 +42,38 @@
    Finally, dead monsters drop out of the fight (also after `fire`/`broadcast`), and `sim.engaged()` lists the living
    engaged monster ids in placement order.
 5. **Water plates (the session, after the fluid step).** `step()` doesn't read fluid. Each turn the session runs, in
-   order: the simulator step and its settle, then the level's water sources and drains (an open drain removes the excess
-   above its cap from its own cell, and nothing pours above the cap there) and the fluid step, then
-   `sim.fluidPlates(turn, levelAt, player?)`, then settle again. `levelAt(x, z)` returns `{ type, level }` (the drawn
-   level, 7 per floor step) or `null` when no fluid shows there (the session reads the level's fluid world; a level with
-   none reads dry). For every pressure plate with `who: "water"` it sets `wet` and fires `enter` (a false to true
-   change) or `leave` (true to false) as section 6.5 says, so a plate goes off the same turn the water reaches its
-   level, in realtime idle ticks too. `wet` follows the water even while the plate is spent, disabled or disarmed, so
-   re-enabling it doesn't fire for an old rise. Type: `FluidLevelAt`. Links it fires that open doors or open drains and
-   sources take effect on the fluid next turn.
-6. **Fluid hazards (the session, after the water plates).** The per-turn order is: simulator → water sources and drains
-   (each open drain caps and drains its own cell only) → fluid step → water plates → hazards. The hazard check looks at
-   the party's cell on the level it ends the turn on. A full cell (drawn level ≥ 7, `DROWN_LEVEL`) of a fluid whose
-   drowning dice aren't empty rolls them on the session rng: a `drowning` event, then a `damage` event with
-   `damageType: "drowning"` and log line "You are drowning!". Then a fluid with contact damage (the type's `damage`
-   dice; acid 1d4) rolls that at any visible depth: a second `damage` event with the type's damage type ("acid" for
-   acid) and "The acid burns!". Both go through the normal damage path (a `damage` SimEvent, so they also show as `sim`
-   events and log lines; party sprite flash, floating number of the HP actually lost, `death` at 0). A `damage` handler
-   that moves the party (teleport, restart, another level) or a death skips the rest. Drowning applies to every fluid
-   type, so sand and mud bury (its damage type is `"drowning"` in all of them, deep acid included, which then also deals
-   its contact damage); monsters wade unharmed. Water only moves on the level the party is on: a level it left freezes
-   until it returns.
-7. **Gas (the session, after the fluid hazards).** The full per-turn order is: simulator step → water sources and drains
-   → fluid step → water plates → fluid hazards → gas step → gas exposure. The gas step follows the terrain (walls,
-   closed doors, standing blocking illusory walls and falling-block pieces, as for fluid; a cell that became solid
-   passes its gas to its open neighbours), spreads every cloud with atomic-core's fluid levelling on a flat field
+   order: the simulator step and its settle, then the level's sea moves one turn (section 6.4, `sea`), then its water
+   sources and drains (an open drain removes the excess above its cap from its own cell, and nothing pours above the cap
+   there) and the fluid step, then `sim.fluidPlates(turn, levelAt, player?)`, then settle again. `levelAt(x, z)` returns
+   `{ type, level }` (the drawn level, 7 per floor step) or `null` when no fluid shows there (the session reads the
+   level's fluid world; a level with none reads dry). For every pressure plate with `who: "water"` it sets `wet` and
+   fires `enter` (a false to true change) or `leave` (true to false) as section 6.5 says, so a plate goes off the same
+   turn the water reaches its level, in realtime idle ticks too. `wet` follows the water even while the plate is spent,
+   disabled or disarmed, so re-enabling it doesn't fire for an old rise. Type: `FluidLevelAt`. Links it fires that open
+   doors or open drains and sources take effect on the fluid next turn.
+6. **Fluid hazards (the session, after the water plates).** The per-turn order is: simulator → sea → water sources and
+   drains (each open drain caps and drains its own cell only) → fluid step → water plates → hazards. The hazard check
+   looks at the party's cell on the level it ends the turn on. A full cell (drawn level ≥ 7, `DROWN_LEVEL`; in a sea,
+   water over the camera, level 28 for the default eye height) of a fluid whose drowning dice aren't empty rolls them on
+   the session rng: a `drowning` event, then a `damage` event with `damageType: "drowning"` and log line "You are
+   drowning!". Then a fluid with contact damage (the type's `damage` dice; acid 1d4) rolls that at any visible depth: a
+   second `damage` event with the type's damage type ("acid" for acid) and "The acid burns!". Both go through the normal
+   damage path (a `damage` SimEvent, so they also show as `sim` events and log lines; party sprite flash, floating
+   number of the HP actually lost, `death` at 0). A `damage` handler that moves the party (teleport, restart, another
+   level) or a death skips the rest. Drowning applies to every fluid type, so sand and mud bury (its damage type is
+   `"drowning"` in all of them, deep acid included, which then also deals its contact damage); monsters wade unharmed.
+   Water only moves on the level the party is on: a level it left freezes until it returns.
+7. **Gas (the session, after the fluid hazards).** The full per-turn order is: simulator step → sea → water sources and
+   drains → fluid step → water plates → fluid hazards → gas step → gas exposure. The gas step follows the terrain
+   (walls, closed doors, standing blocking illusory walls and falling-block pieces, as for fluid; a cell that became
+   solid passes its gas to its open neighbours), spreads every cloud with atomic-core's fluid levelling on a flat field
    (`GAS_SECONDS_PER_TURN` = 0.25 sim seconds a turn) and fades each by an even share (a cloud with `t` turns left keeps
-   (t − 1)/t of its gas, so it is gone at the end of its last turn). Gas exposure is
-   `sim.gasExposure(turn, gasAt, player)` (section 7), settled like any sim event (damage flash, floating number, death,
-   `skillcheck`). A puff lands the turn its trap fires: a trap set off by the turn's step puffs before that turn's gas
-   step, so a party standing on it rolls its first save that turn; a host `fire()` between turns puffs at once and hurts
-   from the next turn. `step()` reads the gas as it stood at the start of the turn (`TurnInput.gasAt`) for monster
-   movement. Gas only moves on the level the party is on: a level it left freezes until it returns. The opening strike
-   of a fight runs this too.
+   (t − 1)/t of its gas, so it is gone at the end of its last turn). Gas exposure is `sim.gasExposure(turn, gasAt,
+   player)` (section 7), settled like any sim event (damage flash, floating number, death, `skillcheck`). A puff lands
+   the turn its trap fires: a trap set off by the turn's step puffs before that turn's gas step, so a party standing on
+   it rolls its first save that turn; a host `fire()` between turns puffs at once and hurts from the next turn. `step()`
+   reads the gas as it stood at the start of the turn (`TurnInput.gasAt`) for monster movement. Gas only moves on the
+   level the party is on: a level it left freezes until it returns. The opening strike of a fight runs this too.
 8. **Quest token triggers (the session).** `step()` doesn't read tokens. The session calls `sim.checkTokens(turn,
    getToken, fired, …)` and settles the result, repeating with the same `fired` set until nothing new goes off (section
    7a); a token changed in answer to a stopped repeat waits for the next check. It does so: straight after the simulator

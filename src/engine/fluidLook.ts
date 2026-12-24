@@ -3,7 +3,7 @@
  * easing of the drawn masses. Pure (no WebGL).
  */
 import type { VoxelFluidLook } from "atomic-core";
-import { levelFluidLook, mergeFluidLook, type FluidLook, type FluidTypeDef } from "../model/fluids";
+import { FLUID_LEVELS_PER_STEP, levelFluidLook, mergeFluidLook, type FluidLook, type FluidTypeDef } from "../model/fluids";
 
 /** `#rrggbb` to 0..1 RGB; anything else is black. */
 export function hexToRgb01(hex: string): [number, number, number] {
@@ -57,4 +57,49 @@ export function lerpMasses(from: ArrayLike<number>, to: ArrayLike<number>, t: nu
   const k = Math.max(0, Math.min(1, t));
   for (let i = 0; i < out.length; i++) out[i] = from[i] + (to[i] - from[i]) * k;
   return out;
+}
+
+/** The sea as drawn: its surface in drawn levels (7 per floor step) from floor height 0, and the cells it covers (1). */
+export interface SeaSheet { surface: number; mask: Uint8Array }
+
+/** The lowest floor (in levels) a sheet covers, or null when it covers nothing. */
+function lowestCovered(mask: Uint8Array, floors: ArrayLike<number>): number | null {
+  let low = Infinity;
+  for (let i = 0; i < mask.length; i++) if (mask[i] && floors[i] < low) low = floors[i];
+  return low === Infinity ? null : low * FLUID_LEVELS_PER_STEP;
+}
+
+/**
+ * Ease the sea's surface as one flat sheet from `from` to `to` (null = no sea: it starts from, or ends
+ * at, the lowest floor it covers), over the per-cell easing already in `shown` (depths in floor steps).
+ * Every cell `to` covers shows exactly up to the surface; a cell only `from` covers shows that or what
+ * `shown` has there, whichever is deeper (fluid that ran onto the bared floor). The surface is the
+ * straight blend of the two, drawn at its nearest whole level: each cell's depth is rounded to whole
+ * levels when drawn, so a surface between two would show an uneven sheet. Returns the unrounded surface
+ * in levels, or null when neither covers a cell.
+ */
+export function easeSea(shown: Float32Array, from: SeaSheet | null, to: SeaSheet | null, t: number, floors: ArrayLike<number>): number | null {
+  const start = from ? from.surface : to && lowestCovered(to.mask, floors);
+  const end = to ? to.surface : from && lowestCovered(from.mask, floors);
+  if (start === null || end === null) return null;
+  const surface = start + (end - start) * Math.max(0, Math.min(1, t));
+  const top = Math.round(surface) / FLUID_LEVELS_PER_STEP;
+  for (let i = 0; i < shown.length; i++) {
+    const depth = Math.max(0, top - floors[i]);
+    if (to?.mask[i]) shown[i] = depth;
+    else if (from?.mask[i]) shown[i] = Math.max(depth, shown[i]);
+  }
+  return surface;
+}
+
+/**
+ * The sheet drawn now, to ease the next change from: at rest the one eased to; mid-ease the surface as
+ * last drawn (`seaSurface`), over every cell of either side. Null when no sea is drawn.
+ */
+export function shownSea(f: { easing: boolean; fromSea: SeaSheet | null; toSea: SeaSheet | null; seaSurface: number | null }): SeaSheet | null {
+  if (!f.easing) return f.toSea;
+  if (f.seaSurface === null) return null;
+  const mask = (f.toSea ?? f.fromSea)!.mask.slice();
+  if (f.fromSea) for (let i = 0; i < mask.length; i++) if (f.fromSea.mask[i]) mask[i] = 1;
+  return { surface: f.seaSurface, mask };
 }

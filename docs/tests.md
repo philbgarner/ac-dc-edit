@@ -49,15 +49,20 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   encoding (`src/runtime/fluid.test.ts`), checkpoint fluid parsing (`src/runtime/checkpoint.test.ts`), the fall detector
   behind the foam (`src/runtime/fluidFalls.test.ts`), Water source streams' heights and edges
   (`src/runtime/fluidPours.test.ts`), the session wiring (`src/runtime/fluid.session.test.ts`), drowning, acid,
-  `fluidchange`, the host fluid API and fluid in checkpoints (`src/runtime/fluidHazards.session.test.ts`) and the core
-  look mapping and easing (`src/engine/fluidLook.test.ts`). The voxel surface itself (foam included) needs WebGL: it is
-  checked by `scripts/fxcheck` (bands, flow frames, foam frames and pause, and a source's stream) and by eye.
+  `fluidchange`, the host fluid API and fluid in checkpoints (`src/runtime/fluidHazards.session.test.ts`), the sea's
+  choice, movement and host input (`src/runtime/sea.test.ts`), the sea in a session: arrival, links, tides, `setSea`,
+  `seachange` and checkpoints (`src/runtime/sea.session.test.ts`) and the core look mapping and easing
+  (`src/engine/fluidLook.test.ts`). The voxel surface itself (foam included) needs WebGL: it is checked by
+  `scripts/fxcheck` (bands, flow frames, foam frames and pause, and a source's stream) and by eye.
 - corner shading: which corners of a floor, ceiling or wall darken (`src/engine/cornerShading.test.ts`), the clamp
   (`src/model/ops.test.ts`), and the host methods and load option (`src/runtime/cornerShading.session.test.ts`). The
   shader is checked by `scripts/fxcheck` and by eye.
 - mipmaps: atomic-core's smaller texture levels (`src/engine/mipLevels.test.ts`: averages, clear pixels, no bleeding
   between sprites, normals), and the host methods and load option (`src/runtime/mipmaps.session.test.ts`). The shader's
   blending needs WebGL and is checked by eye.
+- underwater view: strength, colour and the camera's cell (`src/model/underwater.test.ts`), and `setUnderwater`,
+  `getUnderwater`, the `underwater` event and the load options (`src/runtime/underwater.session.test.ts`). The picture
+  needs WebGL and is checked by eye.
 - placed lights: atomic-core's light map (`src/engine/cellLighting.test.ts`: walls, diagonal gaps, doors, shared
   corners, falloff), a light's settings and the link actions (`src/model/lights.test.ts`), light state, links and
   snapshots in the simulator (`src/traps/lights.test.ts`), and `setLight`, `getLights`, the `light` event, pushing,

@@ -4,6 +4,7 @@ import type { CellRef, Level } from "../model/types";
 import { FALL_FROM_W, fluidLevel } from "atomic-core";
 import { createFluidWorld, drainCapLevels, FLOOD_DEPTH, FLUID_LEVEL, fluidElevation, fluidSolidMask, type FluidWorldType } from "./fluid";
 import { parseFluidSave } from "./fluidSave";
+import type { SeaTarget } from "./sea";
 
 const TYPES: FluidWorldType[] = [
   { id: "water", flows: true },
@@ -707,5 +708,198 @@ describe("falls (foam under falling water)", () => {
     w.setMinDrop([0, 0, 0, 0, 0]);
     step();
     expect(anyFall(w.falls)).toBe(false);
+  });
+});
+
+describe("the sea", () => {
+  const seaAt = (height: number, over: Partial<SeaTarget> = {}): SeaTarget => ({ type: "water", surface: height * 7, levelsPerTurn: 7, drowns: "2d4", sourceId: "sea", ...over });
+  /** A walled level with these floors, one row per line of numbers (null = solid). */
+  const terrain = (rows: (number | null)[][]): Level => {
+    const l = open(rows[0].length, rows.length);
+    rows.forEach((r, z) => r.forEach((f, x) => { l.cells.solid[z * r.length + x] = f === null ? 1 : 0; l.cells.floorH[z * r.length + x] = f ?? 0; }));
+    return l;
+  };
+  const W = null;
+  const top = (w: ReturnType<typeof world>, x: number, z: number) => {
+    const at = w.levelAt(x, z);
+    return at ? at.level + w.field.floorElevation[z * w.field.width + x] * 7 : null;
+  };
+
+  /**
+   * A river (row 1, floors 3, 3, 2, 2) falls into a sea at 0, with shore level with it (floor 0) all
+   * round the deep water, and dry land at 1 beyond.
+   */
+  const river = () => terrain([
+    [W, W, W, W, 0, 0, 0, 1],
+    [3, 3, 2, 2, -2, -1, 0, 1],
+    [W, W, W, W, -2, -4, 0, 1],
+    [W, W, W, W, 0, 0, 0, 1],
+  ]);
+
+  it("covers every open cell under its surface to one height, closed-off rooms too; a floor at the height is dry", () => {
+    const l = terrain([[0, -1, -4, 1, W, -3]]);
+    const w = world(l);
+    expect(w.setSea(seaAt(0), true)).toBe(true);
+    expect([1, 2, 5].map((x) => top(w, x, 0))).toEqual([0, 0, 0]);
+    expect([0, 3, 4].map((x) => w.levelAt(x, 0))).toEqual([null, null, null]);
+    expect([0, 1, 2, 3, 4, 5].map((x) => w.inSea(x, 0))).toEqual([false, true, true, false, false, true]);
+    expect(w.inSea(-1, 0)).toBe(false);
+    expect(w.wetCells()).toBe(3);
+    expect(w.setSea(seaAt(0), false)).toBe(false); // nothing moved
+  });
+
+  it("rises and falls flat by its speed, and leaves nothing behind", () => {
+    const w = world(terrain([[0, -1, -2, 1]]));
+    const surfaces: (number | null)[] = [];
+    for (let t = 0; t < 4; t++) {
+      w.setSea(seaAt(1, { levelsPerTurn: 5 }), false);
+      surfaces.push(w.sea!.surface);
+      const tops = [0, 1, 2, 3].map((x) => top(w, x, 0)).filter((v) => v !== null);
+      expect(new Set(tops)).toEqual(new Set([w.sea!.surface]));
+    }
+    expect(surfaces).toEqual([-9, -4, 1, 6]);
+    while (w.sea) w.setSea(null, false);
+    expect([...w.field.mass]).toEqual([0, 0, 0, 0]);
+    expect(w.encode()).toBeNull();
+  });
+
+  for (const levels of [1, 7])
+    it(`a river (${levels} levels per turn) into the sea: the surface never changes, no film on the shore, reported as drained`, () => {
+      const l = river();
+      const w = world(l);
+      w.setSea(seaAt(0), true);
+      const seaCells = [12, 13, 20, 21];
+      const before = seaCells.map((i) => w.field.mass[i]);
+      const shore = [...Array(32).keys()].filter((i) => i % 8 >= 4 && !seaCells.includes(i));
+      let drained = 0;
+      for (let t = 0; t < 50; t++) {
+        w.setSea(seaAt(0), false);
+        w.applyTaps([{ kind: "source", x: 0, z: 1, levels, type: "water" }]);
+        w.step();
+        if (w.tapped.drained) drained++;
+        expect(seaCells.map((i) => w.field.mass[i])).toEqual(before);
+        expect(shore.every((i) => w.field.mass[i] === 0 && w.field.cellType[i] === 0)).toBe(true);
+      }
+      expect(drained).toBeGreaterThan(40);
+      expect(w.levelAt(3, 1)).not.toBeNull(); // the river itself still runs
+      expect([...w.field.floorElevation]).toEqual([...fluidElevation(l, [])]);
+      // The source stops: the river runs dry, film and all, and the world rests.
+      for (let t = 0; t < 60; t++) { w.applyTaps([]); w.step(); }
+      expect([8, 9, 10, 11].map((i) => w.levelAt(i % 8, 1))).toEqual([null, null, null, null]);
+      expect(w.active).toBe(false);
+      expect(seaCells.map((i) => w.field.mass[i])).toEqual(before);
+    });
+
+  it("fluid on the shore level with the sea runs in and leaves no film", () => {
+    const w = world(terrain([[W, 0, 0, 0, 0, 0, -2, W]]));
+    w.setSea(seaAt(0), true);
+    pour(w, "water", [{ x: 2, z: 0 }, { x: 3, z: 0 }]);
+    for (let t = 0; t < 50; t++) { w.applyTaps([]); w.step(); }
+    expect([...w.field.mass]).toEqual([0, 0, 0, 0, 0, 0, 2, 0]);
+  });
+
+  it("swallows another fluid type too, and washes away what it covers, sand as well", () => {
+    const w = world(terrain([[2, -1, -1, 1]]));
+    pour(w, "sand", [{ x: 1, z: 0 }]);
+    pour(w, "acid", [{ x: 0, z: 0 }]);
+    w.setSea(seaAt(0), true);
+    expect(w.levelAt(1, 0)).toEqual({ type: "water", level: 7 });
+    for (let t = 0; t < 10; t++) { w.applyTaps([]); w.step(); }
+    expect([...w.field.mass]).toEqual([0, 1, 1, 0]);
+    w.setSea(null, true);
+    expect(w.wetCells()).toBe(0); // the sand is gone for good
+  });
+
+  it("foams where a river really falls into it, not at a shore level with it", () => {
+    const fall = (sea: number) => {
+      const l = river();
+      const w = createFluidWorld({ level: l, types: TYPES, solid: fluidSolidMask(l, []), elevation: fluidElevation(l, []), minDrop: [0, 7, 0, 0, 0] });
+      w.setSea(seaAt(sea), true);
+      for (let t = 0; t < 5; t++) { w.applyTaps([{ kind: "source", x: 0, z: 1, levels: 7, type: "water" }]); w.step(); }
+      return w.falls[12];
+    };
+    expect(fall(0)).toBe(FALL_FROM_W);
+    expect(fall(2)).toBe(0); // the river's last floor is level with the surface
+  });
+
+  it("sources, drains, add and remove do nothing in it", () => {
+    const w = world(terrain([[-1, -1, 1]]));
+    w.setSea(seaAt(0), true);
+    expect(w.applyTaps([
+      { kind: "source", x: 0, z: 0, levels: 7, type: "water", sourceId: "src", drowns: "9d9" },
+      { kind: "drain", x: 1, z: 0, levels: 7, capLevels: 0 },
+    ])).toBe(false);
+    expect(w.tapped).toEqual({ poured: false, drained: false, sources: [] });
+    expect(w.add(0, 0, "water", 1, 2)).toBe(1); // only the dry cell at x 2
+    expect(w.remove()).toBe(1);
+    expect([...w.field.mass]).toEqual([1, 1, 0]);
+  });
+
+  it("a door that shuts in it keeps its water out and nothing is shared out; opened again it fills at once", () => {
+    const l = terrain([[-1, -1, -1, 0]]);
+    const w = world(l);
+    w.setSea(seaAt(0), true);
+    w.setSolid(fluidSolidMask(l, [{ x: 1, z: 0 }]));
+    expect([...w.field.mass]).toEqual([1, 0, 1, 0]);
+    expect(w.inSea(1, 0)).toBe(false);
+    w.setSolid(fluidSolidMask(l, []));
+    expect([...w.field.mass]).toEqual([1, 1, 1, 0]);
+  });
+
+  it("a sea alone runs no step", () => {
+    const w = world(terrain([[-1, -1, 0]]));
+    w.setSea(seaAt(0), true);
+    const v = w.field.version;
+    expect(w.active).toBe(false);
+    expect(w.step()).toBe(false);
+    expect(w.field.version).toBe(v);
+  });
+
+  it("hazardAt: full only over the camera, with the sea's dice and source; other fluid keeps its rule", () => {
+    const w = world(terrain([[-4, -3, 2]]));
+    w.setSea(seaAt(0), true);
+    expect(w.hazardAt(0, 0)).toMatchObject({ level: 28, full: true, drowns: "2d4", sourceId: "sea" });
+    expect(w.hazardAt(1, 0)).toMatchObject({ level: 21, full: false });
+    w.add(2, 0, "water", 1);
+    expect(w.hazardAt(2, 0)).toMatchObject({ level: 7, full: true, drowns: "1d6", sourceId: "fluid" });
+  });
+
+  it("encode and load round trip while it moves; its cells are saved dry", () => {
+    const l = terrain([[-3, -1, W, 2]]);
+    const w = world(l);
+    w.setSea(seaAt(0), false);
+    w.add(3, 0, "acid", 1);
+    const save = JSON.parse(JSON.stringify(w.encode()!));
+    expect(save.sea).toEqual({ ...seaAt(0), surface: -14, falling: false });
+    const parsed = parseFluidSave(save, 4, 1, "test");
+    expect([...parsed.mass]).toEqual([0, 0, 0, 1]);
+    const b = world(l);
+    b.load(parsed);
+    expect([...b.field.mass]).toEqual([...w.field.mass]);
+    expect(b.sea).toEqual(w.sea);
+    for (const x of [w, b]) x.setSea(null, false);
+    expect(b.sea).toEqual(w.sea);
+    // Loading over a world that had a sea doesn't dry the loaded fluid.
+    const c = world(terrain([[0, 0, 0, 0]]));
+    c.setSea(seaAt(1), true);
+    c.load(parseFluidSave({ ...save, sea: undefined }, 4, 1, "test"));
+    expect([...c.field.mass]).toEqual([0, 0, 0, 1]);
+  });
+
+  it("a bad saved sea is refused with a readable Error", () => {
+    const w = world(terrain([[-1, 0]]));
+    w.setSea(seaAt(0), true);
+    const save = w.encode()!;
+    const bad = (over: object, message: RegExp) => expect(() => parseFluidSave({ ...save, sea: { ...save.sea, ...over } }, 2, 1, "test")).toThrow(message);
+    bad({ surface: 1.5 }, /sea\.surface must be a whole number from -700 to 700/);
+    bad({ surface: 701 }, /sea\.surface/);
+    bad({ levelsPerTurn: 71 }, /sea\.levelsPerTurn/);
+    bad({ drowns: "lots" }, /sea\.drowns/);
+    bad({ type: 4 }, /sea\.type/);
+    bad({ falling: 1 }, /sea\.falling/);
+    expect(() => parseFluidSave({ ...save, sea: 4 }, 2, 1, "test")).toThrow(/sea must be an object/);
+    expect(() => parseFluidSave({ ...save, seaHost: {} }, 2, 1, "test")).toThrow(/seaHost\.type/);
+    expect(parseFluidSave({ ...save, seaHost: null }, 2, 1, "test").seaHost).toBeNull();
+    expect("seaHost" in parseFluidSave(save, 2, 1, "test")).toBe(false);
   });
 });

@@ -27,9 +27,9 @@ import { parseGasSave, pruneGasSave, type GasSave, type ParsedGasSave } from "./
 /**
  * The CheckpointState format this runtime writes (and the newest it reads). 3 added each level's
  * fluid; 4 added ambush copies (spawned monsters) and rest point uses; 5 added each level's gas
- * clouds. 2 to 4 still load.
+ * clouds; 6 added each level's sea and the host's sea override (in its fluid). 2 to 5 still load.
  */
-export const CHECKPOINT_VERSION = 5;
+export const CHECKPOINT_VERSION = 6;
 
 /** One visited level in a CheckpointState. */
 export interface CheckpointLevelState {
@@ -306,7 +306,11 @@ export function parseCheckpointState(input: unknown, ctx: CheckpointContext): Pa
 
     // Fluid (version 3): strict, like the fog (a bad one would restore the wrong water). Ignored in version 2.
     let fluid: ParsedFluidSave | undefined;
-    if ((s.version as number) >= 3 && l.fluid !== undefined && l.fluid !== null) fluid = parseFluidSave(l.fluid, level.width, level.height, `level "${name}"`);
+    if ((s.version as number) >= 3 && l.fluid !== undefined && l.fluid !== null) {
+      // The sea came with version 6: an older save's fluid has none.
+      const raw = (s.version as number) >= 6 || !isObject(l.fluid) ? l.fluid : { ...l.fluid, sea: undefined, seaHost: undefined, seaSeen: undefined };
+      fluid = parseFluidSave(raw, level.width, level.height, `level "${name}"`);
+    }
 
     // Rest point uses (version 4): optional and forgiving. Only [rest point id on the level, whole number >= 1] is kept.
     let rests: Map<string, number> | undefined;

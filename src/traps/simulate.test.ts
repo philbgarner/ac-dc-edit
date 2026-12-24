@@ -4987,3 +4987,43 @@ describe("quest token triggers (checkTokens)", () => {
     expect(sim.snapshot()).toEqual(before);
   });
 });
+
+describe("Sea", () => {
+  const actions = ["open", "close", "activate", "toggle", "enable", "disable"] as const;
+  const mk = (props: Record<string, unknown> = {}) =>
+    createSimulator(levelWith([trap("sea", "sea", 5, 5, props), ...actions.map((a, i) => trap(`b_${a}`, "wallButton", 1 + i, 1))], actions.map((a) => link(`b_${a}`, "sea", a))), makeRng(1));
+
+  it("open, close and activate links switch it, with a message", () => {
+    const sim = mk();
+    expect(sim.stateOf("sea")).toMatchObject({ open: true, enabled: true });
+    expect(sim.fire("b_close", 1).some((e) => e.sourceId === "sea" && /the water recedes$/.test(e.text))).toBe(true);
+    expect(sim.stateOf("sea")!.open).toBe(false);
+    expect(sim.fire("b_open", 2).some((e) => e.sourceId === "sea" && /the water rises$/.test(e.text))).toBe(true);
+    expect(sim.stateOf("sea")!.open).toBe(true);
+    sim.fire("b_activate", 3);
+    expect(sim.stateOf("sea")!.open).toBe(false);
+  });
+
+  it("enable, disable and toggle links work on its enabled state", () => {
+    const sim = mk();
+    sim.fire("b_disable", 1);
+    expect(sim.stateOf("sea")).toMatchObject({ enabled: false, open: true });
+    sim.fire("b_enable", 2);
+    expect(sim.stateOf("sea")!.enabled).toBe(true);
+    sim.fire("b_toggle", 3);
+    expect(sim.stateOf("sea")!.enabled).toBe(false);
+    sim.fire("b_toggle", 4);
+    expect(sim.stateOf("sea")!.enabled).toBe(true);
+  });
+
+  it("Starts on off starts it closed", () => {
+    expect(mk({ startsOpen: false }).stateOf("sea")!.open).toBe(false);
+  });
+
+  it("stepping onto its cell does nothing", () => {
+    const sim = createSimulator(levelWith([trap("sea", "sea", 5, 5)], []), makeRng(1));
+    const evs = sim.step({ turn: 1, player: { x: 5, z: 5 }, prev: { x: 4, z: 5 }, interact: null, movers: [] });
+    expect(evs).toEqual([]);
+    expect(sim.stateOf("sea")).toMatchObject({ open: true, activations: 0 });
+  });
+});

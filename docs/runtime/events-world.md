@@ -132,20 +132,46 @@ A Voice trap (or the simulator) has something to say.
 
 *Payload:* `levelId, turn, x, z, type, depth, level, amount, sourceId`
 
-The party ended a turn on a full cell (drawn `level` 7 or more; `depth` in floor steps) of fluid `type` that drowns.
-`amount` is the rolled drowning damage; the matching `damage` event (`damageType: "drowning"`) follows. `sourceId` is
-the Water source that set the dice, or `"fluid"` for host water. `amount` here is before resistance (the `damage`
-event's is after it). Fires every turn the party stays there.
+The party ended a turn on a full cell (drawn `level` 7 or more; `depth` in floor steps) of fluid `type` that drowns, or
+in a sea that is over the camera: `level` 28 or more for the default eye height. A game with a raised camera
+(`graphics.cameraOffsetY`) drowns later in a sea, and one with a very high camera perhaps never. `amount` is the rolled
+drowning damage; the matching `damage` event (`damageType: "drowning"`) follows. `sourceId` is the Water source that set
+the dice, the Sea object, or `"fluid"` for host water. `amount` here is before resistance (the `damage` event's is after
+it). Fires every turn the party stays there.
 
 ### `fluidchange`
 
 *Payload:* `levelId, turn, reason, wetCells, party`
 
-The current level's fluid changed: after a turn in which it moved (`reason` `"flood"`: a Water source poured; `"drain"`:
-a drain removed some; `"flow"`: it ran or levelled out), at most once per turn, and not while it rests; or right after
-`addFluid` / `removeFluid` changed cells (`"host"`). It fires after the turn's hazards. `wetCells` counts cells with
-visible fluid; `party` is `getFluidAt` for the party's cell (`{ type, depth, level }`, or `null` when dry). It doesn't
-fire on restore, restart or level entry: read `getFluidAt` then.
+The current level's fluid changed: after a turn in which it moved (`reason` `"sea"`: the sea moved; else `"flood"`: a
+Water source poured; `"drain"`: a drain removed some or it ran into the sea; `"flow"`: it ran or levelled out), at most
+once per turn, and not while it rests; or right after `addFluid` / `removeFluid`, or `setSea` with `levelsPerTurn` 0,
+changed cells (`"host"`). It fires after the turn's hazards. `wetCells` counts cells with visible fluid; `party` is
+`getFluidAt` for the party's cell (`{ type, depth, level }`, or `null` when dry). It doesn't fire on restore, restart or
+level entry: read `getFluidAt` then.
+
+### `seachange`
+
+*Payload:* `levelId, turn, type, height, target, sourceId`
+
+The current level's sea (a Sea object, or the host's `setSea`) rose, fell, changed fluid, appeared or went. It fires at
+most once per turn, right after that turn's `fluidchange`, and after `setSea` with `levelsPerTurn` 0. `height` is the
+surface now as a floor height in floor steps, or `null` when the last of it has gone; `target` is where it is heading,
+or `null` while it goes away. `sourceId` is the Sea object's id, or `"fluid"` for the host's. It doesn't fire on
+restore, restart or level entry: read `getSea` then.
+
+### `underwater`
+
+*Payload:* `levelId, turn, under, type`
+
+The camera went below the surface of a flowing fluid (`under: true`) or came up again (`under: false`); `type` is the
+fluid's id. It goes by the camera, not the party's cell, and fires as the drawn water passes it, so it can come a moment
+after the turn. It fires with the view turned off (`setUnderwater(0)`) too. Leaving a level under water fires
+`under: false` first, and the next level fires its own. Use it to muffle the sound, for example:
+
+```js
+game.on("underwater", ({ under }) => { music.volume = under ? 0.3 : 1; });
+```
 
 ### `npcmove`
 

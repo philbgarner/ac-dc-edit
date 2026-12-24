@@ -2437,6 +2437,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
         break;
       case "drain":
       case "fluidSource":
+      case "sea":
       case "doorLock":
         st.open = !st.open;
         if (st.open) st.poured = 0; // a fresh Run for (turns) count
@@ -2478,6 +2479,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       o.trapType === "doorLock" ? `${label}: door ${st.open ? "unlocked" : "locked"}`
       : o.trapType === "drain" ? `${label}: drain ${st.open ? "opened" : "closed"}`
       : o.trapType === "fluidSource" ? `${label}: ${st.open ? "starts flowing" : "stops flowing"}`
+      : o.trapType === "sea" ? `${label}: ${st.open ? "the water rises" : "the water recedes"}`
       : `${label}: ${st.open ? "opened" : "closed"}`;
     emit({ kind: "state", sourceId: o.id, text });
   }
@@ -3365,7 +3367,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       for (const o of traps) {
         const def = getTrapType(o.trapType)!;
         if (def.category !== "effect" || linkedTargets.has(o.id)) continue;
-        if (["door", "drain", "fluidSource", "doorLock", "illusoryWall", "rotatingPuzzle", "darts", "statueProjectile"].includes(def.id)) continue;
+        if (["door", "drain", "fluidSource", "sea", "doorLock", "illusoryWall", "rotatingPuzzle", "darts", "statueProjectile"].includes(def.id)) continue;
         const cells = footprintCells(o);
         if (has(cells, input.player) && !has(cells, input.prev)) activate(o.id, 0);
       }

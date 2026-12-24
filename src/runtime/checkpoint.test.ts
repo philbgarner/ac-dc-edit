@@ -174,8 +174,8 @@ describe("parseCheckpointState", () => {
     expect(de.get("blk")).toEqual({ type: "sink", durationMs: 300, params: { shake: 1 } });
   });
 
-  it("is version 5, with the party as one { hp, maxHp, stats } pool", () => {
-    expect(CHECKPOINT_VERSION).toBe(5);
+  it("is version 6, with the party as one { hp, maxHp, stats } pool", () => {
+    expect(CHECKPOINT_VERSION).toBe(6);
     expect(parseCheckpointState(valid(), ctx).state.party).toEqual({ hp: 9, maxHp: 14, stats: { ac: 4 } });
   });
   it("rejects every version 1 checkpoint with a readable error", () => {
@@ -186,7 +186,7 @@ describe("parseCheckpointState", () => {
     rejects((s) => { s.version = 1; }, /version 1 is from before the single-party combat/);
   });
   it("rejects a newer or missing version", () => {
-    rejects((s) => { s.version = CHECKPOINT_VERSION + 1; }, /version 6 is newer than this runtime supports/);
+    rejects((s) => { s.version = CHECKPOINT_VERSION + 1; }, /version 7 is newer than this runtime supports/);
     rejects((s) => { delete (s as Partial<CheckpointState>).version; }, /no valid version/);
   });
   it("version 3 still loads (no rest point uses)", () => {

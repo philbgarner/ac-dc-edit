@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_VOXEL_FRAMES, normaliseVoxelFoam } from "atomic-core";
 import { normaliseFluids } from "../model/fluids";
-import { foamMinDrops, hexToRgb01, lerpMasses, staticFluidIds, toCoreVoxelLooks } from "./fluidLook";
+import { easeSea, foamMinDrops, hexToRgb01, lerpMasses, shownSea, staticFluidIds, toCoreVoxelLooks } from "./fluidLook";
 
 describe("fluid looks for atomic-core", () => {
   const types = normaliseFluids([
@@ -86,5 +86,67 @@ describe("fluid looks for atomic-core", () => {
     expect(Array.from(lerpMasses(from, to, 0.5, out))).toEqual([0.5, 1, 1]);
     expect(Array.from(lerpMasses(from, to, 1, out))).toEqual([1, 1, 0]);
     expect(Array.from(lerpMasses(from, to, 7, out))).toEqual([1, 1, 0]);
+  });
+});
+
+describe("easeSea", () => {
+  /** Floors in floor steps: a deep cell, a middle one, a shore one and a dry one. */
+  const floors = Float32Array.from([-3, -1, 0, 5]);
+  const mask = (...on: number[]) => Uint8Array.from([0, 1, 2, 3], (i) => (on.includes(i) ? 1 : 0));
+  /** The drawn top (whole levels, the renderer's rounding) of each wet cell. */
+  const tops = (m: Float32Array) => [...m].flatMap((v, i) => (v > 0.01 ? [Math.max(1, Math.round(v * 7)) + floors[i] * 7] : []));
+
+  it("halfway up, old and newly covered cells stand at one height", () => {
+    const shown = new Float32Array(4);
+    const surface = easeSea(shown, { surface: -14, mask: mask(0) }, { surface: 14, mask: mask(0, 1, 2) }, 0.5, floors);
+    expect(surface).toBe(0);
+    expect([...shown]).toEqual([3, 1, 0, 0]);
+  });
+
+  it("the drawn sheet is flat at every point of a rise and a fall", () => {
+    const low = { surface: -14, mask: mask(0) }, high = { surface: 9, mask: mask(0, 1, 2) };
+    for (const [from, to] of [[low, high], [high, low], [null, high], [high, null]] as const)
+      for (let k = 0; k <= 100; k++) {
+        const shown = new Float32Array(4);
+        easeSea(shown, from, to, k / 100, floors);
+        expect(new Set(tops(shown)).size, `at ${k}%`).toBeLessThanOrEqual(1);
+      }
+  });
+
+  it("from no sea it starts at the lowest covered floor; to no sea it ends there", () => {
+    const sheet = { surface: 7, mask: mask(0, 1, 2) };
+    const shown = new Float32Array(4);
+    expect(easeSea(shown, null, sheet, 0, floors)).toBe(-21);
+    expect([...shown]).toEqual([0, 0, 0, 0]);
+    easeSea(shown, null, sheet, 1, floors);
+    expect([...shown]).toEqual([4, 2, 1, 0]);
+    shown.fill(0);
+    expect(easeSea(shown, sheet, null, 0.5, floors)).toBe(-7);
+    expect([...shown]).toEqual([2, 0, 0, 0]);
+    shown.fill(0);
+    expect(easeSea(shown, sheet, null, 1, floors)).toBe(-21);
+    expect([...shown]).toEqual([0, 0, 0, 0]);
+  });
+
+  it("leaves cells outside the sea alone, and keeps fluid that ran onto a bared cell", () => {
+    const shown = Float32Array.from([0, 0, 0.5, 0.25]);
+    easeSea(shown, { surface: 7, mask: mask(0, 1, 2) }, { surface: -7, mask: mask(0) }, 1, floors);
+    expect([...shown]).toEqual([2, 0, 0.5, 0.25]);
+  });
+
+  it("an interrupted ease goes on from the sheet as drawn, over the cells of both sides", () => {
+    const fromSea = { surface: -14, mask: mask(0) }, toSea = { surface: 7, mask: mask(0, 1, 2) };
+    expect(shownSea({ easing: true, fromSea, toSea, seaSurface: -3.5 })).toEqual({ surface: -3.5, mask: mask(0, 1, 2) });
+    expect(shownSea({ easing: true, fromSea: toSea, toSea: null, seaSurface: 2 })).toEqual({ surface: 2, mask: mask(0, 1, 2) });
+    expect(shownSea({ easing: false, fromSea, toSea, seaSurface: 7 })).toEqual(toSea);
+    expect(shownSea({ easing: false, fromSea, toSea: null, seaSurface: -21 })).toBeNull();
+    expect(shownSea({ easing: true, fromSea: null, toSea: null, seaSurface: null })).toBeNull();
+  });
+
+  it("does nothing when neither side covers a cell", () => {
+    const shown = Float32Array.from([1, 1, 1, 1]);
+    expect(easeSea(shown, null, null, 0.5, floors)).toBeNull();
+    expect(easeSea(shown, null, { surface: -70, mask: mask() }, 0.5, floors)).toBeNull();
+    expect([...shown]).toEqual([1, 1, 1, 1]);
   });
 });

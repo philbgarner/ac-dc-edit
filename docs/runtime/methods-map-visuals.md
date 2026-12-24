@@ -95,6 +95,22 @@ applied at the next build. Throws a readable `Error` unless `on` is `true` or `f
 
 Whether mipmaps are on: the `setMipmaps` override, else `graphics.mipmaps`, else `false`.
 
+### `setUnderwater(amount, opts?)`
+
+How strongly the 3D view changes while the camera is below the surface of a flowing fluid (a Sea, or deep water from a
+Water source or `addFluid`): the picture is tinted in the fluid's shade colour, fades into it about 3 cells away and
+sways slowly. Where the surface cuts the view, only the part below the water line changes. `amount` is 0 (off) to 1
+(full, the default), clamped. `opts.sway` `false` keeps the picture still, for players who feel sick from it; left out,
+it stays as it was. Only a picture: no turn passes, nothing is hurt, and clicks aim as if it didn't sway. It overrides
+`graphics.underwater` and `graphics.underwaterSway` (and the `graphics` load option) until called again, lasts across
+level changes, rebuilds and `restart()`, and isn't saved in checkpoints. Throws a readable `Error` unless `amount` is a
+finite number and `sway` is `true` or `false`.
+
+### `getUnderwater()`
+
+`{ amount, sway, under }`: the underwater view in effect, and the fluid the camera is below now (its type id)
+or `null`.
+
 ### `setPalette(colours)`
 
 Replace the current level's colour palette for the rest of the game. `colours` is an array of 1 to 255 `"#rrggbb"` (or
@@ -109,10 +125,10 @@ more than 255 colours, or while no level is loaded (during a load or after `dest
 
 Add `amount` floor steps (default 1; 7 drawn levels per step) of the project fluid `type` (`"water"`, `"sand"`, `"mud"`,
 `"acid"` or a custom id) to every open cell of the current level within `opts.radius` cells (a whole number 0 to 8,
-default 0 = just that cell; a circle on cell coordinates). Cells holding another fluid are skipped, and a flowing type
-fills a cell with an open drain only up to the drain's cap (section 6.4, `drain`; the caps set on the last turn).
-`opts.drowns` (dice such as `"2d4"`, or `""` for no drowning) becomes that type's drowning dice on this level, with
-source id `"fluid"`; fluid no source set dice for drowns at `1d6`.
+default 0 = just that cell; a circle on cell coordinates). Cells holding another fluid or under a sea are skipped, and a
+flowing type fills a cell with an open drain only up to the drain's cap (section 6.4, `drain`; the caps set on the last
+turn). `opts.drowns` (dice such as `"2d4"`, or `""` for no drowning) becomes that type's drowning dice on this level,
+with source id `"fluid"`; fluid no source set dice for drowns at `1d6`.
 
 Returns the number of cells changed: only cells that took fluid count, so a cell already at a drain's cap counts 0. The
 water shows at once (easing as a turn does) and `fluidchange` fires with `reason: "host"` when cells changed; no turn
@@ -124,14 +140,41 @@ loaded. Example: `game.addFluid(4, 6, "water", 1, { radius: 2 })`.
 ### `removeFluid(x?, z?, radius?)`
 
 Empty the cells within `radius` (0 to 8, default 0) of `x, z` on the current level, or the whole level with no
-arguments. Returns the number of cells emptied (cells with visible fluid); fires `fluidchange` (`"host"`) when that is
-more than 0. Throws for a cell out of bounds, only one coordinate, a bad radius, or no level loaded.
+arguments. A sea stays (use `setSea(null)`). Returns the number of cells emptied (cells with visible fluid); fires
+`fluidchange` (`"host"`) when that is more than 0. Throws for a cell out of bounds, only one coordinate, a bad radius,
+or no level loaded.
+
+### `setSea(sea)`
+
+Put a sea on the current level in place of its Sea objects (section 6.4, `sea`). `sea` is `{ height, type?,
+levelsPerTurn?, drowns? }`: `height`, the surface as a floor height in floor steps (-100 to 100; fractions are rounded
+to sevenths); `type`, a project fluid that flows (default `"water"`); `levelsPerTurn`, how fast the surface moves (a
+whole number 0 to 70, default 7 = one floor step, 0 = at once); `drowns`, dice or `""` (default `"1d6"`). `null` holds
+the sea off: the water goes away at its own speed, and placed seas stay off too.
+
+The surface starts moving on the next turn (`fluidchange` with reason `"sea"`, then `seachange`). With `levelsPerTurn` 0
+it is drawn at once instead, with `fluidchange` (`"host"`) and `seachange`. The override stays on that level until
+`resetSea()` or a restart, and checkpoints save it. Throws a readable `Error` for a height that isn't a finite number in
+range, an unknown type or one that doesn't flow, a bad speed, bad dice, or no level loaded. Example: `game.setSea({
+height: 2, levelsPerTurn: 1 })`.
+
+### `resetSea()`
+
+Hand the current level's sea back to its Sea objects: from the next turn it moves to the highest one that is on, or goes
+away. Throws when no level is loaded.
+
+### `getSea()`
+
+The current level's sea: `{ type, height, target, levelsPerTurn, sourceId, host }` (`SeaInfo`), or `null` when there is
+none now. `height` is the surface now and `target` where it is heading (floor heights; `null` while it is going away),
+`sourceId` the Sea object's id, or `"fluid"` for the host's, and `host` whether `setSea` is in charge on this level. A
+sea set with `setSea` appears here once it starts to move. Throws when no level is loaded.
 
 ### `getFluidAt(x, z)`
 
 The fluid on a cell of the current level: `{ type, depth, level }` (`FluidAt`: the type id, the depth in floor steps,
-the drawn level, 7 per step; level 7 and up drowns), or `null` when nothing is visible there (dry, a wall). Throws for a
-cell out of bounds or no level loaded.
+the drawn level, 7 per step; level 7 and up drowns, in a sea only over the camera), or `null` when nothing is visible
+there (dry, a wall). Throws for a cell out of bounds or no level loaded.
 
 ### Notes
 

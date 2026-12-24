@@ -518,6 +518,18 @@ describe("dormant monsters", () => {
   });
 });
 
+describe("sea", () => {
+  it("is a cell effect with its own icon, on and hidden by default, with its fluid, height, speed and dice", () => {
+    const t = getTrapType("sea")!;
+    expect(t).toMatchObject({ label: "Sea", category: "effect", footprint: "cell", icon: "≈" });
+    expect(TRAP_TYPES.filter((k) => k.icon === "≈")).toHaveLength(1);
+    expect(CP437_CHARS).toContain("≈");
+    expect(defaultProps(t.params)).toMatchObject({ fluid: "water", height: 0, levelsPerTurn: 7, drowns: "1d6", startsOpen: true, hidden: true, startsEnabled: true });
+    expect(t.params.find((p) => p.key === "height")).toMatchObject({ type: "int", min: -10, max: 14 });
+    expect(t.params.find((p) => p.key === "levelsPerTurn")).toMatchObject({ type: "int", min: 0, max: 70 });
+  });
+});
+
 describe("logic gates", () => {
   it("AND, OR and NOT exist as cell triggers with on/off events, only Delay and Pulse turns, and no sprite", () => {
     for (const [id, icon] of [["gateAnd", "&"], ["gateOr", "+"], ["gateNot", "¬"]] as const) {

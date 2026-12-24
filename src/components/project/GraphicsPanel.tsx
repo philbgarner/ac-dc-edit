@@ -2,6 +2,7 @@ import { bandsFromFog } from "atomic-core";
 import type { EditorStore } from "../../model/store";
 import type { GraphicsSettings } from "../../model/types";
 import { clampBumpAmount, clampCornerShading, DEFAULT_GRAPHICS } from "../../model/ops";
+import { clampUnderwater } from "../../model/underwater";
 import { firstPersonView, TILE_SIZE } from "../../engine/liveLevel";
 import { eyeFromOffset, MAX_OFFSET_SIDE_CELLS, MAX_OFFSET_Y_CELLS, MIN_OFFSET_Y_CELLS, offsetToTenths, tenthsToOffset } from "../../model/cameraOffset";
 import { Checkbox } from "../controls/Checkbox";
@@ -97,6 +98,13 @@ export default function GraphicsPanel({ store }: { store: EditorStore }) {
         />
         <Row label="Mipmaps" title="Less shimmer and a softer look on distant walls, floors, ceilings and doors, in the preview and the exported game. Near ones don't change">
           <Checkbox checked={g.mipmaps === true} onChange={(on) => set({ mipmaps: on })} />
+        </Row>
+        <NumberRow
+          label="Underwater view" unit="%" title="How strongly the view turns tinted, murky and swaying while the camera is below water or another flowing fluid, in the preview and the exported game (0 = off)"
+          value={Math.round(clampUnderwater(g.underwater) * 100)} min={0} max={100} onChange={(v) => set({ underwater: clampUnderwater(v / 100) })}
+        />
+        <Row label="Underwater sway" title="Let the picture sway slowly under water. Untick if it makes players feel sick">
+          <Checkbox checked={g.underwaterSway !== false} onChange={(on) => set({ underwaterSway: on })} />
         </Row>
       </Section>
     </Panel>

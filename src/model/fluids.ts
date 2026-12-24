@@ -14,6 +14,7 @@
 import { isDamageType, type DamageType } from "./damage";
 import { normaliseHex } from "../palette";
 import { isValidDice } from "../traps/dice";
+import { EYE_HEIGHT_CELLS } from "./cameraOffset";
 
 /** One level band: its frames show on the top of water at level `fromLevel` and up (until the next band). */
 export interface FluidBandDef {
@@ -88,6 +89,16 @@ export const FLUID_LEVELS_PER_STEP = 7;
  * (Dwarf Fortress's 7/7), the depth a Water source fills its cell to.
  */
 export const DROWN_LEVEL = FLUID_LEVELS_PER_STEP;
+/** Floor steps in one cell's height (the ceiling's default height over a floor at 0). */
+const STEPS_PER_CELL = 6;
+/**
+ * Whole drawn levels of fluid over a cell's floor that reach the camera's eye, for an eye `eyeCells`
+ * cells above the floor: at least 1; not a finite number = the default eye height. A Sea drowns from here.
+ */
+export function viewUnderLevels(eyeCells: number): number {
+  const eye = Number.isFinite(eyeCells) ? eyeCells : EYE_HEIGHT_CELLS;
+  return Math.max(1, Math.ceil(eye * STEPS_PER_CELL * FLUID_LEVELS_PER_STEP - 1e-6));
+}
 /** The pressure plate's "Fluid" choice meaning every fluid type (a fluid param's `anyOption`). */
 export const ANY_FLUID = "any";
 /** Highest band start level (4 floor steps). */

@@ -74,6 +74,7 @@ import { createBladeAnimator, type BladeAnimator } from "./bladeAnimator";
 import { DISC_OUT, slideOut, slidesOut } from "../traps/bladeAnim";
 import { isValidDice, parseDice, rollDice, rollDie, type Rng } from "../traps/dice";
 import type { SkyImages } from "../engine/skyTexture";
+import { clampUnderwater } from "../model/underwater";
 import { clampBumpAmount, clampClickRange, clampCornerShading, DEFAULT_CLICK_RANGE, floatingColoursOf, PLAY_MODES } from "../model/ops";
 import { visibleWithin, withinSight } from "../engine/fov";
 import { effectiveDisplay, footprintCells, mountWallCell, onOpenSide } from "../traps/target";
@@ -84,11 +85,13 @@ import { furnitureLook, furnitureStage, type FurnitureStage } from "../traps/fur
 import { dropsFurniture, isSealPieceId, leavesDebris, sealBlockIdOf, sealPieceBlock, sealPieceFor, sealPieceId, sealPieceIndex, sealPieceOf } from "../traps/sealPiece";
 import { illusionBlocks, illusionLook } from "../traps/illusion";
 import { givesLight, lightOf, toCellLight } from "../model/lights";
-import { fluidDamageType, normaliseFluids, type FluidTypeDef } from "../model/fluids";
+import { fluidDamageType, FLUID_LEVELS_PER_STEP, normaliseFluids, viewUnderLevels, type FluidTypeDef } from "../model/fluids";
+import { eyeFromOffset } from "../model/cameraOffset";
 import { createFluidWorld, drainCapLevels, fluidElevation, fluidSolidMask, type FluidTap, type FluidWorld, type FluidWorldType } from "./fluid";
 import { samePours, sourcePours } from "./fluidPours";
 import { foamMinDrops } from "../engine/fluidLook";
-import type { ParsedFluidSave } from "./fluidSave";
+import { dryFluidSave, type ParsedFluidSave } from "./fluidSave";
+import { hostSea, placedSea, type SeaInput, type SeaTarget } from "./sea";
 import { createGasWorld, type GasWorld } from "./gasCloud";
 import type { ParsedGasSave } from "./gasSave";
 import { gasVariant, type GasAt } from "../traps/gas";
@@ -372,7 +375,23 @@ export interface FluidAt {
 }
 
 /** Why a "fluidchange" fired. */
-export type FluidChangeReason = "flood" | "drain" | "flow" | "host";
+export type FluidChangeReason = "sea" | "flood" | "drain" | "flow" | "host";
+
+/** The current level's sea (getSea). Heights are floor heights in floor steps. */
+export interface SeaInfo {
+  /** Fluid type id. */
+  type: string;
+  /** The surface now. A floor below it is under water. */
+  height: number;
+  /** The surface it moves towards; null while it is going away. */
+  target: number | null;
+  /** How fast it moves, in levels (7 per floor step); 0 = at once. */
+  levelsPerTurn: number;
+  /** The Sea object's id, or "fluid" for the host's. */
+  sourceId: string;
+  /** Whether the host's setSea is in charge on this level instead of the placed Sea objects. */
+  host: boolean;
+}
 
 /** addFluid's options: `radius` 0..8 cells (0 = just that cell); `drowns`, the type's drowning dice from now on ("" = it doesn't drown). */
 export interface AddFluidOptions {
@@ -436,19 +455,34 @@ export interface SessionEvents {
   };
   /**
    * The party ended a turn on a full cell (fluid at drawn level 7 or more: one floor step deep) of a
-   * fluid that drowns. `amount` is the rolled drowning damage (the Water source's dice); the matching
+   * fluid that drowns, or in a sea that is over the camera (level 28 for the default eye height, more
+   * for a raised one). `amount` is the rolled drowning damage (the Water source's or sea's dice); the matching
    * "damage" event (`damageType: "drowning"`) follows. `depth` is in floor steps, `level` the drawn
-   * level (7 per step). `sourceId`: the Water source that set the dice, or "fluid" for host water.
+   * level (7 per step). `sourceId`: the Water source that set the dice, the Sea object, or "fluid" for host water.
    */
   drowning: At & { x: number; z: number; type: string; depth: number; level: number; amount: number; sourceId: string };
   /**
-   * The current level's fluid changed: after a turn in which it moved (`reason` "flood": a Water
-   * source poured; "drain": a drain removed some; "flow": it ran or levelled), at most once
-   * per turn and not while it rests; or right after addFluid/removeFluid ("host"). Not on restore,
+   * The current level's fluid changed: after a turn in which it moved (`reason` "sea": the sea moved;
+   * else "flood": a Water source poured; "drain": a drain removed some or it ran into the sea; "flow":
+   * it ran or levelled), at most once per turn and not while it rests; or right after
+   * addFluid/removeFluid, or setSea with `levelsPerTurn` 0 ("host"). Not on restore,
    * restart or level entry (read getFluidAt then). `wetCells`: cells with visible fluid; `party`: the
    * party's cell (null when dry).
    */
   fluidchange: At & { reason: FluidChangeReason; wetCells: number; party: FluidAt | null };
+  /**
+   * The current level's sea rose, fell, changed fluid, appeared or went, right after that turn's
+   * "fluidchange" (at most once per turn; also after setSea with `levelsPerTurn` 0). `height`: its
+   * surface as a floor height, null when the last of it has gone; `target`: where it is heading, null while
+   * it goes away. Not on restore, restart or level entry (read getSea then).
+   */
+  seachange: At & { type: string; height: number | null; target: number | null; sourceId: string };
+  /**
+   * The camera went below the surface of a flowing fluid (`under` true) or came up again; `type` is
+   * the fluid. By the camera, not the party's cell. Fires with the view turned off too; leaving a
+   * level while under fires `under: false` first.
+   */
+  underwater: At & { under: boolean; type: string };
   /**
    * A melee attack roll, either way: `by: "party"` (the party, id "party", swung at monster `target`)
    * or `by: "monster"` (monster `attacker` attacked the party, `target` "party"). Fires before the
@@ -1149,6 +1183,16 @@ export interface Session {
   /** Whether mipmaps are on: the setMipmaps override, else `graphics.mipmaps`, else false. */
   getMipmaps(): boolean;
   /**
+   * The underwater view (tint, murk, sway) while the camera is below a flowing fluid's surface:
+   * `amount` 0..1 (0 = off; clamped), `sway` false keeps the picture still (absent = as it was).
+   * Only a picture. Overrides `graphics.underwater` and `graphics.underwaterSway` until called again;
+   * kept across level changes, rebuilds and restart(); not in checkpoints. Throws unless `amount` is a
+   * finite number and `sway` a boolean. The "underwater" event still fires at 0.
+   */
+  setUnderwater(amount: number, opts?: { sway?: boolean }): void;
+  /** The underwater view in effect, and the fluid the camera is below now (its type id, or null). */
+  getUnderwater(): { amount: number; sway: boolean; under: string | null };
+  /**
    * Fluid (section 11.5), on the current level only. addFluid adds `amount` floor steps (default 1)
    * of fluid type `type` (a project fluid id) to each open cell within `radius` cells (default 0 =
    * just that cell); cells holding another fluid are skipped. `drowns` sets the type's drowning dice
@@ -1167,6 +1211,19 @@ export interface Session {
   removeFluid(x?: number, z?: number, radius?: number): number;
   /** The fluid on a cell of the current level, or null when nothing is visible there. Throws for a cell out of bounds or no level loaded. */
   getFluidAt(x: number, z: number): FluidAt | null;
+  /**
+   * Put a sea on the current level in place of its Sea objects: `height` is the surface's floor height
+   * in floor steps (-100..100, fractions rounded to sevenths), `type` a flowing fluid (default "water"),
+   * `levelsPerTurn` how fast it moves (0..70, default 7; 0 = at once), `drowns` its drowning dice (default
+   * "1d6", "" = doesn't drown). null holds the sea off. It starts moving on the next turn, but with
+   * `levelsPerTurn` 0 it is drawn at once with "fluidchange" ("host") and "seachange". Saved in
+   * checkpoints, forgotten on restart. Throws a readable Error for a bad value or no level loaded.
+   */
+  setSea(sea: SeaInput | null): void;
+  /** Hand the current level's sea back to its Sea objects, from the next turn. Throws when no level is loaded. */
+  resetSea(): void;
+  /** The current level's sea, or null when there is none now. Throws when no level is loaded. */
+  getSea(): SeaInfo | null;
   /**
    * Sprite effects (section 11.5). `target` is a level object id on the current level that can
    * carry a stack (a billboard, or a wall-displayed checkpoint), `"item:<uid>"` for a floor item
@@ -1382,6 +1439,10 @@ export function createSession(opts: SessionOptions): Session {
    * revisits and saved in checkpoints; restart() forgets it.
    */
   const fluidByLevel = new Map<string, FluidWorld>();
+  /** The host's setSea per level, in place of its Sea objects: a sea to move towards, or null = held off. */
+  const seaHostByLevel = new Map<string, SeaTarget | null>();
+  /** Levels whose sea has been shown or was set moving: from then on it moves there, it no longer arrives at full height. Saved. */
+  const seaSeen = new Set<string>();
   /** Source streams drawn since each world's last turn. Not saved: a restore builds new worlds. */
   const poursByWorld = new WeakMap<FluidWorld, VoxelPour[]>();
   /**
@@ -1563,6 +1624,21 @@ export function createSession(opts: SessionOptions): Session {
   let cornerOverride: number | null = null;
   /** setMipmaps's override of graphics.mipmaps (null = follow the graphics). Configuration: not in checkpoints. */
   let mipmapOverride: boolean | null = null;
+  /** setUnderwater's overrides of graphics.underwater and underwaterSway (null = follow the graphics). Configuration: not in checkpoints. */
+  let underwaterOverride: { amount: number | null; sway: boolean | null } = { amount: null, sway: null };
+  const underwaterNow = () => ({
+    amount: underwaterOverride.amount ?? clampUnderwater(opts.graphics.underwater),
+    sway: underwaterOverride.sway ?? opts.graphics.underwaterSway !== false,
+  });
+  /** The fluid the camera is below, as last reported by "underwater"; null = none. */
+  let underFluid: string | null = null;
+  /** The camera went below a fluid's surface (its type), or came up (null): "underwater", when that is news. */
+  function setUnderFluid(levelId: string, type: string | null) {
+    if (type === underFluid) return;
+    const was = underFluid;
+    underFluid = type;
+    events.emit("underwater", { levelId, turn, under: type !== null, type: type ?? was! });
+  }
   const mipmapsNow = () => mipmapOverride ?? opts.graphics.mipmaps === true;
   const cornerNow = () => cornerOverride ?? clampCornerShading(opts.graphics.cornerShading);
   const bumpNow = () => bumpOverride ?? clampBumpAmount(opts.graphics.bumpAmount ?? 1);
@@ -2205,6 +2281,7 @@ export function createSession(opts: SessionOptions): Session {
     // Tokens the turn changed set their triggers off now, so a door they open lets water through this turn.
     if (current === cur) fireTokenTriggers();
     // Fluid moves once per turn, after the turn's effects (a source opened, a door opened).
+    const seaBefore = fluidByLevel.get(cur.level.id)?.sea ?? null;
     const fluidChange = stepFluids(cur);
     // Water pressure plates read the level the fluid just reached, so they go off the same turn.
     settleWaterPlates(cur, turn);
@@ -2215,6 +2292,7 @@ export function createSession(opts: SessionOptions): Session {
     stepGas(cur);
     gasHazards(cur);
     if (fluidChange && current === cur) emitFluidChange(cur, fluidChange);
+    if (fluidChange === "sea" && current === cur) emitSeaChange(cur, seaBefore);
     // Settling applies the turn's effects (a lever opening a door) after "turn" fired: render again.
     minimapDirty = true;
     // The opening strike is itself a turn; it never earns another.
@@ -2238,14 +2316,29 @@ export function createSession(opts: SessionOptions): Session {
     return { solid: fluidSolidMask(cur.level, blockers), elevation: fluidElevation(cur.level, sunk) };
   }
 
-  /** The level's fluid world, built on first use (a Water source flowing, addFluid). */
+  /** The level's fluid world, built on first use (a Water source flowing, a sea, addFluid, a restored save). */
   function fluidWorldFor(cur: Current): FluidWorld {
     let w = fluidByLevel.get(cur.level.id);
     if (!w) {
-      w = createFluidWorld({ level: cur.level, types: fluidWorldTypes, ...fluidTerrain(cur), minDrop: foamMinDrops(fluidTypes, cur.level.fluidLooks) });
+      const { cameraOffsetX: x, cameraOffsetY: y, cameraOffsetZ: z } = opts.graphics;
+      w = createFluidWorld({
+        level: cur.level, types: fluidWorldTypes, ...fluidTerrain(cur), minDrop: foamMinDrops(fluidTypes, cur.level.fluidLooks),
+        viewUnder: viewUnderLevels(eyeFromOffset({ x, y, z }).height),
+      });
       fluidByLevel.set(cur.level.id, w);
     }
     return w;
+  }
+
+  /** The sea the level moves towards now: the host's (setSea), else the highest Sea object that is on; null = none. */
+  function seaTarget(cur: Current): SeaTarget | null {
+    const host = seaHostByLevel.get(cur.level.id);
+    if (host !== undefined) return host;
+    const isOn = (id: string) => {
+      const st = cur.sim.stateOf(id);
+      return !!st && st.open && st.enabled && !st.broken && !st.disarmed;
+    };
+    return placedSea(cur.level.objects, isOn, (type) => fluidTypes.some((t) => t.id === type && t.flows));
   }
 
   /** This turn's open, enabled water sources and drains on the level (their sim state; links open and close them). */
@@ -2271,34 +2364,39 @@ export function createSession(opts: SessionOptions): Session {
 
   /** Draw the level's fluid world on its live level, easing over `easeMs`, with where fluid fell last step (the foam). */
   function showFluid(cur: Current, w: FluidWorld, solidChanged: boolean, easeMs: number) {
-    cur.live.setFluid(w.field, { types: fluidTypes, looks: cur.level.fluidLooks, solidChanged, easeMs, falls: w.falls, pours: poursByWorld.get(w) ?? [] });
+    cur.live.setFluid(w.field, { types: fluidTypes, looks: cur.level.fluidLooks, solidChanged, easeMs, falls: w.falls, pours: poursByWorld.get(w) ?? [], sea: w.sea ? { surface: w.sea.surface, mask: w.seaMask } : null });
   }
 
   /**
-   * One turn of the current level's fluid: terrain changes (doors...), then the water sources and
-   * drains, then a sim step; redrawn when anything changed. Returns why the fluid changed (for
-   * "fluidchange"), or null when it didn't.
+   * One turn of the current level's fluid: terrain changes (doors...), then the sea moves, then the
+   * water sources and drains, then a sim step; redrawn when anything changed. Returns why the fluid
+   * changed (for "fluidchange"; "sea" = the sea moved, for "seachange"), or null when it didn't.
    */
   function stepFluids(cur: Current): FluidChangeReason | null {
     if (current !== cur) return null;
     const t = fluidTerrain(cur);
     const taps = fluidTaps(cur, t.elevation);
-    // A flowing source builds the world; drains alone have nothing to drain.
-    const w = taps.some((k) => k.kind === "source") ? fluidWorldFor(cur) : fluidByLevel.get(cur.level.id);
+    const target = seaTarget(cur);
+    if (target) seaSeen.add(cur.level.id);
+    // A flowing source or a sea builds the world; drains alone have nothing to drain.
+    const w = target || taps.some((k) => k.kind === "source") ? fluidWorldFor(cur) : fluidByLevel.get(cur.level.id);
     if (!w) return null;
     const solidChanged = w.setSolid(t.solid, t.elevation);
+    const seaShifted = w.takeSeaShift(); // a door opened or shut in the sea
+    const seaMoved = w.setSea(target, false);
     const tapped = w.applyTaps(taps);
-    const { poured, drained, sources } = w.tapped;
+    const { poured, sources } = w.tapped;
     // Streams from the sources that poured this turn (Display as sets their height); visual only.
     const pours = sourcePours(cur.level, cur.level.objects, sources, t.elevation, (id) => w.typeId(id));
     const poursChanged = !samePours(poursByWorld.get(w) ?? [], pours);
     poursByWorld.set(w, pours);
     // The level's looks set the foam thresholds (a level override may turn foam off or change its drop).
     w.setMinDrop(foamMinDrops(fluidTypes, cur.level.fluidLooks));
-    const changed = w.step() || tapped;
+    const changed = w.step() || tapped || seaMoved || seaShifted;
+    const drained = w.tapped.drained; // after the step: fluid that ran into the sea counts
     // A step that clears the last falls may move no fluid: redraw anyway so the foam fades.
     if (changed || solidChanged || w.fallsChanged || poursChanged) showFluid(cur, w, solidChanged, Math.min(tickMs, 350));
-    const reason: FluidChangeReason | null = !changed ? null : poured ? "flood" : drained ? "drain" : "flow";
+    const reason: FluidChangeReason | null = !changed ? null : seaMoved ? "sea" : poured ? "flood" : drained ? "drain" : "flow";
     // Limited sources count the turns they poured on, and close on the last.
     if (sources.length) {
       const evs = cur.sim.sourcesPoured(turn, sources, playerCell(cur));
@@ -2320,9 +2418,21 @@ export function createSession(opts: SessionOptions): Session {
     events.emit("fluidchange", { levelId: cur.level.id, turn, reason, wetCells: w.wetCells(), party: fluidAt(cur, p.x, p.z) });
   }
 
+  /** The sea moved: "seachange". `before`: the sea before it moved, which names one that has just gone. */
+  function emitSeaChange(cur: Current, before: { type: string; sourceId: string } | null) {
+    const now = fluidByLevel.get(cur.level.id)?.sea ?? null;
+    const of = now ?? before;
+    if (!of) return;
+    const target = seaTarget(cur);
+    events.emit("seachange", {
+      levelId: cur.level.id, turn, type: of.type, height: now ? now.surface / FLUID_LEVELS_PER_STEP : null,
+      target: target ? target.surface / FLUID_LEVELS_PER_STEP : null, sourceId: of.sourceId,
+    });
+  }
+
   /**
    * Fluid hurts the party where it ends the turn (once per turn, after the fluid step and the water
-   * plates): a full cell of a fluid that drowns rolls its drowning dice ("drowning", then "damage"
+   * plates): a full cell of a fluid that drowns (in a sea: water over the camera) rolls its drowning dice ("drowning", then "damage"
    * with damageType "drowning"), then a fluid with contact damage (acid) rolls that, at any depth.
    * Both go through apply()'s damage handling (flash, number, death). A handler that moves the game
    * on (restart, teleport, another level) or a death stops the rest. Monsters wade unharmed.
@@ -2460,10 +2570,18 @@ export function createSession(opts: SessionOptions): Session {
     doorsByLevel.set(cur.level.id, new Map(cur.live.game.dungeon.doors.list.map((d) => [d.id, { open: !!d.open, locked: !!d.locked }])));
   }
 
-  /** A level's fluid for a checkpoint: its world's, or the restored one it hasn't been built with yet; nothing when dry. */
+  /**
+   * A level's fluid for a checkpoint: its world's, or the restored one it hasn't been built with yet,
+   * with the host's setSea and whether its sea was seen; nothing when dry with neither.
+   */
   function fluidSaveFor(levelId: string): Pick<CheckpointLevelState, "fluid"> {
     const w = fluidByLevel.get(levelId);
     const save = w ? w.encode() : pendingFluid.has(levelId) ? structuredClone(pendingFluid.get(levelId)!.save) : null;
+    const host = seaHostByLevel.get(levelId);
+    const level = opts.levels(levelId);
+    const seen = seaSeen.has(levelId);
+    if ((host !== undefined || seen) && level)
+      return { fluid: { ...(save ?? dryFluidSave(level.width * level.height)), ...(seen ? { seaSeen: true as const } : {}), ...(host !== undefined ? { seaHost: host && { ...host } } : {}) } };
     return save ? { fluid: save } : {};
   }
 
@@ -2828,6 +2946,8 @@ export function createSession(opts: SessionOptions): Session {
     if (current) endDeaths(current, reason === "restart" || reason === "checkpoint");
     // A party death effect still playing ends with its live level (the next one starts hidden).
     if (partyDeath === "playing") finishPartyDeath(partyDeathType, true);
+    // Under water on the level left: up again (a rebuild keeps it, and is checked once built).
+    if (current && reason !== "rebuild") setUnderFluid(current.level.id, null);
     current?.live.destroy();
     current = null;
     syncMode();
@@ -2850,6 +2970,7 @@ export function createSession(opts: SessionOptions): Session {
         ...(partySprite ? { partySprite } : {}),
         sky: level.skyId ? opts.skies?.(level.skyId) : undefined,
         onClick: (info, e) => clicked(info, e),
+        onUnderwater: (type) => { if (seq === loadSeq && !destroyed && current) setUnderFluid(level.id, type); },
       });
     } catch (e) {
       const error = e instanceof Error ? e : new Error(String(e));
@@ -2874,6 +2995,7 @@ export function createSession(opts: SessionOptions): Session {
     if (topsOverride !== null) live.setTopsDrawn(topsOn()); // the host's setTopsVisible beats graphics.drawTops
     if (bumpOverride !== null) live.setBumpAmount(bumpOverride); // the host's setBumpAmount beats graphics.bumpAmount
     if (cornerOverride !== null) live.setCornerShading(cornerOverride); // and its setCornerShading graphics.cornerShading
+    if (underwaterOverride.amount !== null) { const u = underwaterNow(); live.setUnderwaterView(u.amount, u.sway); }
     if (mipmapOverride !== null) live.setMipmaps(mipmapOverride); // and its setMipmaps graphics.mipmaps
     if (level.objects.some(givesLight)) refreshLights(cur);
     live.addItems(sim.floorItems());
@@ -2911,17 +3033,23 @@ export function createSession(opts: SessionOptions): Session {
     const pending = pendingFluid.get(level.id);
     if (pending) {
       pendingFluid.delete(level.id);
-      const w = createFluidWorld({ level, types: fluidWorldTypes, ...fluidTerrain(cur), minDrop: foamMinDrops(fluidTypes, level.fluidLooks) });
-      w.load(pending);
-      fluidByLevel.set(level.id, w);
+      fluidWorldFor(cur).load(pending);
+    }
+    // A sea that is on is at its full height when the level is first shown; one seen here before stays where it was.
+    const arrivalSea = seaSeen.has(level.id) ? null : seaTarget(cur);
+    if (arrivalSea) {
+      seaSeen.add(level.id);
+      fluidWorldFor(cur).setSea(arrivalSea, true);
     }
     // Fluid already on this level (a revisit, rebuild or restore): shown at once, on the terrain as built now.
     const fluidWorld = fluidByLevel.get(level.id);
     if (fluidWorld) {
       const t = fluidTerrain(cur);
       fluidWorld.setSolid(t.solid, t.elevation);
+      fluidWorld.takeSeaShift(); // arriving fires no fluidchange
       showFluid(cur, fluidWorld, true, 0);
     }
+    if (!fluidByLevel.has(level.id)) setUnderFluid(level.id, null); // rebuilt dry: nothing will report it
     // Gas restored from a checkpoint: clouds of gas traps no longer on the level, and gas on cells now solid, are dropped.
     const pg = pendingGas.get(level.id);
     if (pg) {
@@ -4785,6 +4913,8 @@ export function createSession(opts: SessionOptions): Session {
     restUses.clear(); // an older checkpoint without rest point uses restores with none spent
     moved.clear();
     doorsByLevel.clear();
+    seaHostByLevel.clear();
+    seaSeen.clear();
     fluidByLevel.clear(); // saved fluid comes back as each level is built (pendingFluid); a version 2 save restores dry
     pendingFluid.clear();
     gasByLevel.clear(); // likewise gas (pendingGas); a save before version 5 restores with none
@@ -4805,6 +4935,8 @@ export function createSession(opts: SessionOptions): Session {
       if (l.palette) paletteByLevel.set(levelId, l.palette);
       if (l.explored) exploredByLevel.set(levelId, l.explored);
       if (l.fluid) pendingFluid.set(levelId, l.fluid);
+      if (l.fluid?.seaSeen) seaSeen.add(levelId);
+      if (l.fluid?.seaHost !== undefined) seaHostByLevel.set(levelId, l.fluid.seaHost);
       if (l.gas) pendingGas.set(levelId, l.gas);
       if (l.rests?.size) restUses.set(levelId, new Map(l.rests));
       seenMonstersByLevel.set(levelId, l.seen);
@@ -4851,6 +4983,8 @@ export function createSession(opts: SessionOptions): Session {
     doorsByLevel.clear();
     fluidByLevel.clear();
     pendingFluid.clear();
+    seaHostByLevel.clear();
+    seaSeen.clear();
     gasByLevel.clear();
     pendingGas.clear();
     paletteByLevel.clear();
@@ -5115,6 +5249,19 @@ export function createSession(opts: SessionOptions): Session {
     getMipmaps() {
       return mipmapsNow();
     },
+    setUnderwater(amount, uopts) {
+      const sig = "setUnderwater(amount, { sway? }?)";
+      if (typeof amount !== "number" || !Number.isFinite(amount)) throw new Error(`Roguelike: ${sig} needs amount to be a finite number (got ${amount === null ? "null" : typeof amount})`);
+      if (uopts !== undefined && (uopts === null || typeof uopts !== "object" || Array.isArray(uopts))) throw new Error(`Roguelike: ${sig} needs its options to be an object (got ${String(uopts)})`);
+      const sway = uopts?.sway;
+      if (sway !== undefined && typeof sway !== "boolean") throw new Error(`Roguelike: ${sig} needs sway to be true or false (got ${sway === null ? "null" : typeof sway})`);
+      underwaterOverride = { amount: clampUnderwater(amount), sway: sway ?? underwaterOverride.sway };
+      const u = underwaterNow();
+      if (current && !destroyed) current.live.setUnderwaterView(u.amount, u.sway);
+    },
+    getUnderwater() {
+      return { ...underwaterNow(), under: underFluid };
+    },
     getPalette() {
       return current && !destroyed ? [...paletteOf(current.level)] : [];
     },
@@ -5163,6 +5310,36 @@ export function createSession(opts: SessionOptions): Session {
         emitFluidChange(cur, "host");
       }
       return n;
+    },
+    setSea(sea) {
+      const sig = "setSea({ height, type?, levelsPerTurn?, drowns? } | null)";
+      const cur = requireFluidLevel(sig);
+      const target = sea === null ? null : hostSea(sig, sea, fluidTypes);
+      seaHostByLevel.set(cur.level.id, target);
+      seaSeen.add(cur.level.id);
+      if (!target || target.levelsPerTurn > 0) return; // it starts moving at the next turn
+      const w = fluidWorldFor(cur);
+      const before = w.sea;
+      const t = fluidTerrain(cur);
+      const solidChanged = w.setSolid(t.solid, t.elevation);
+      const moved = w.setSea(target, false);
+      if (moved || solidChanged) showFluid(cur, w, solidChanged, Math.min(tickMs, 350));
+      if (!moved) return;
+      emitFluidChange(cur, "host");
+      if (current === cur) emitSeaChange(cur, before);
+    },
+    resetSea() {
+      seaHostByLevel.delete(requireFluidLevel("resetSea()").level.id);
+    },
+    getSea() {
+      const cur = requireFluidLevel("getSea()");
+      const now = fluidByLevel.get(cur.level.id)?.sea;
+      if (!now) return null;
+      const target = seaTarget(cur);
+      return {
+        type: now.type, height: now.surface / FLUID_LEVELS_PER_STEP, target: target ? target.surface / FLUID_LEVELS_PER_STEP : null,
+        levelsPerTurn: now.levelsPerTurn, sourceId: now.sourceId, host: seaHostByLevel.has(cur.level.id),
+      };
     },
     getFluidAt(x, z) {
       const cur = requireFluidLevel("getFluidAt(x, z)");

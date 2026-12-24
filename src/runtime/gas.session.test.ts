@@ -128,7 +128,7 @@ describe("gas in checkpoints", () => {
 
   it("saves the level's gas (version 5); restoring gives the same damage rolls as playing on", async () => {
     const a = await midCloud();
-    expect(a.saved.version).toBe(5);
+    expect(a.saved.version).toBe(6);
     expect(a.saved.levels.A!.gas).toBeDefined();
     const dmgA = a.on("damage");
     for (let i = 0; i < 6; i++) await a.s.act("wait");

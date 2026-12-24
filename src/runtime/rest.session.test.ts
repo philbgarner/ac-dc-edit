@@ -279,7 +279,7 @@ describe("ambushes", () => {
     const saved = s.getLastCheckpoint();
     expect(saved).not.toBeNull();
     const at = s.inspect().monsters.find((m) => m.id === "g~spawn1")!.state;
-    expect(saved!.version).toBe(5);
+    expect(saved!.version).toBe(6);
     await s.restart();
     expect(s.inspect().monsters.some((m) => m.id === "g~spawn1")).toBe(false);
     await s.restoreCheckpoint(saved!);

@@ -33,10 +33,10 @@ export const isVisibleToParty = (o: PlacedObject, st: Pick<DetectState, "reveale
 /**
  * Whether a trap can still be spotted: hidden, unseen and not used up. Disabled traps still can.
  * A snapped tripwire (spent, or at its Max activations) can't be spotted: it is gone. A quest token
- * trigger never can: it is wiring, not a trap, so going off doesn't reveal it either.
+ * trigger or a Sea never can: they are wiring, not traps, so going off doesn't reveal them either.
  */
 export function isSpottable(o: PlacedObject, st: DetectState | undefined): boolean {
-  if (!st || !isHiddenTrap(o) || st.revealed || o.trapType === "tokenTrigger") return false;
+  if (!st || !isHiddenTrap(o) || st.revealed || o.trapType === "tokenTrigger" || o.trapType === "sea") return false;
   if (isTripwire(o) && isSnapped(o, { spent: st.spent, activations: st.activations ?? 0 })) return false;
   return !st.spent && !st.broken;
 }

@@ -39,7 +39,7 @@
   log line reveals them.
 - **Destinations.** `slide` and `teleport` emit `teleport` with `destination`, but only if it is set. A successful save
   avoids a slide.
-- **State changes.** `drain` and `doorLock` toggle their open state when activated, and emit `state`.
+- **State changes.** `drain`, `sea` and `doorLock` toggle their open state when activated, and emit `state`.
 - **Quest tokens.** `questToken` emits one `token` event carrying `token: { key, op, value }` (`value` already parsed)
   and a log line such as "Quest token setter: red_key = true", "… clears red_key", "… gems + 1" or "… gems − 1". The
   simulator is stateless about tokens: it only emits the event. The **session** owns the dictionary, applies each

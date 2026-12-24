@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BUILTIN_FLUIDS, bandRangeLabels, DEFAULT_FRAME_MS, DEFAULT_SHADE_OPACITY, effectiveFluids, fluidIdOrWater, fluidLookFor, isDefaultFluids,
   customFluidDefaults, DEFAULT_FOAM, foamLabel, mergeFluidLook, normaliseFoam, normaliseFluidLook,
-  DROWN_LEVEL, FLUID_LEVELS_PER_STEP, fluidDamageType, MAX_BAND_FRAMES, MAX_FLUID_BANDS, MAX_FLUID_TYPES, MAX_FRAME_MS, MAX_FROM_LEVEL, normaliseBands, normaliseFluidLooks, normaliseFluids,
+  DROWN_LEVEL, FLUID_LEVELS_PER_STEP, fluidDamageType, MAX_BAND_FRAMES, MAX_FLUID_BANDS, MAX_FLUID_TYPES, MAX_FRAME_MS, MAX_FROM_LEVEL, normaliseBands, normaliseFluidLooks, normaliseFluids, viewUnderLevels,
 } from "./fluids";
 
 describe("fluid types", () => {
@@ -245,5 +245,16 @@ describe("foam under falling water", () => {
     expect(foamLabel({ minDrop: 7 })).toBe("Foam from a drop of ≥ 7 levels (1 step)");
     expect(foamLabel({ minDrop: 14 })).toBe("Foam from a drop of ≥ 14 levels (2 steps)");
     expect(foamLabel({ minDrop: 1 })).toBe("Foam from a drop of ≥ 1 level (0.1 steps)");
+  });
+});
+
+describe("viewUnderLevels", () => {
+  it("is the whole levels from the floor to the eye, at least 1; a bad value uses the default eye", () => {
+    expect(viewUnderLevels(0.66)).toBe(28);
+    expect(viewUnderLevels(0.1)).toBe(5);
+    expect(viewUnderLevels(0.5)).toBe(21); // exactly on a level
+    expect(viewUnderLevels(0)).toBe(1);
+    expect(viewUnderLevels(NaN)).toBe(28);
+    expect(viewUnderLevels(Infinity)).toBe(28);
   });
 });

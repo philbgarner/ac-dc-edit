@@ -5,6 +5,22 @@
  */
 import { fromBase64, toBase64 } from "./snapshotCodec";
 import { isValidDice } from "../traps/dice";
+import type { SeaState, SeaTarget } from "./sea";
+
+/** The drowning dice for fluid that no source set them for (host water). */
+export const DEFAULT_DROWNS = "1d6";
+
+/**
+ * Drowning dice from authored or host data, cleaned the way the checkpoint reader checks them:
+ * trimmed, "" (doesn't drown) kept, anything else that isn't valid dice (or is over 64 characters)
+ * becomes DEFAULT_DROWNS. Keeps a checkpoint restorable.
+ */
+export function cleanDrowns(v: string): string {
+  const s = v.trim();
+  return s === "" || (s.length <= 64 && isValidDice(s)) ? s : DEFAULT_DROWNS;
+}
+/** The source id reported for fluid from the host's addFluid. */
+export const HOST_FLUID_SOURCE = "fluid";
 
 /** One level's fluid in a checkpoint (see DOCUMENTATION.md §12). */
 export interface FluidSave {
@@ -22,6 +38,15 @@ export interface FluidSave {
   settled?: boolean;
   /** The core field's unspent sim time: [levelling accumulator, fast accumulator] in seconds. Absent = [0, 0]. */
   acc?: [number, number];
+  /**
+   * The level's sea as it stands (version 6); the cells it covers are saved dry. `surface` in whole
+   * levels (7 per floor step) from floor height 0. Absent = none.
+   */
+  sea?: { type: string; surface: number; levelsPerTurn: number; drowns: string; sourceId: string; falling: boolean };
+  /** The level has shown a sea, or one was on its way (version 6): on a restore it carries on from `sea` instead of arriving full. Absent = false. */
+  seaSeen?: true;
+  /** The host's setSea on this level (version 6): a sea to move towards, null = held off, absent = no override. */
+  seaHost?: { type: string; surface: number; levelsPerTurn: number; drowns: string; sourceId: string } | null;
 }
 
 /** A FluidSave decoded and checked against the level's size. */
@@ -32,8 +57,16 @@ export interface ParsedFluidSave {
   drowns: [string, string, string][];
   settled: boolean;
   acc: [number, number];
+  sea?: SeaState;
+  seaHost?: SeaTarget | null;
+  seaSeen: boolean;
   /** A copy of the saved JSON (a checkpoint taken before the level is visited again writes it back). */
   save: FluidSave;
+}
+
+/** The save of a level of `n` cells with no fluid at all (to carry the host's setSea and seaSeen). */
+export function dryFluidSave(n: number): FluidSave {
+  return { types: [""], cells: toBase64(new Uint8Array(n)), mass: floatsToBase64(new Float32Array(n)), sources: [], drowns: [], settled: true, acc: [0, 0] };
 }
 
 /** Float32 values as base64 little-endian bytes. */
@@ -60,7 +93,7 @@ const isText = (v: unknown, max = 200): v is string => typeof v === "string" && 
 /**
  * Check and decode a saved level fluid (throws a readable Error naming `where`, e.g. `level "Cellar"`):
  * cells and masses one per cell of a `width`×`height` level, cell values indexing `types`, masses
- * finite and at least 0, drowning dice valid.
+ * finite and at least 0, drowning dice valid, the sea and the host's sea complete and within range.
  * Type ids are kept as text (the world maps unknown ones to water).
  */
 export function parseFluidSave(raw: unknown, width: number, height: number, where: string): ParsedFluidSave {
@@ -96,5 +129,26 @@ export function parseFluidSave(raw: unknown, width: number, height: number, wher
     if (!Array.isArray(a) || a.length !== 2 || !a.every((v) => typeof v === "number" && Number.isFinite(v) && v >= 0)) return fail("acc must be [number, number] (at least 0)");
     acc = [a[0] as number, a[1] as number];
   }
-  return { types, cells, mass, drowns, settled: raw.settled === true, acc, save: JSON.parse(JSON.stringify(raw)) as FluidSave };
+
+  /** The fields a saved sea and a saved host sea share. */
+  const seaTarget = (v: unknown, name: string): SeaTarget => {
+    if (!isObject(v)) return fail(`${name} must be an object { type, surface, levelsPerTurn, drowns, sourceId }`);
+    const { type, surface, levelsPerTurn, drowns: dice, sourceId } = v;
+    const whole = (n: unknown, lo: number, hi: number): n is number => Number.isInteger(n) && (n as number) >= lo && (n as number) <= hi;
+    if (!isText(type, 64)) return fail(`${name}.type must be a fluid type id`);
+    if (!whole(surface, -700, 700)) return fail(`${name}.surface must be a whole number from -700 to 700 (got ${String(surface)})`);
+    if (!whole(levelsPerTurn, 0, 70)) return fail(`${name}.levelsPerTurn must be a whole number from 0 to 70 (got ${String(levelsPerTurn)})`);
+    if (!isText(dice, 64) || (dice !== "" && !isValidDice(dice))) return fail(`${name}.drowns must be dice or "" (got ${String(dice)})`);
+    if (!isText(sourceId)) return fail(`${name}.sourceId must be an object id`);
+    return { type, surface, levelsPerTurn, drowns: dice, sourceId };
+  };
+  let sea: SeaState | undefined;
+  if (raw.sea !== undefined) {
+    const falling = isObject(raw.sea) ? raw.sea.falling : undefined;
+    const base = seaTarget(raw.sea, "sea");
+    if (typeof falling !== "boolean") return fail("sea.falling must be true or false");
+    sea = { ...base, falling };
+  }
+  const seaHost = raw.seaHost === undefined ? undefined : raw.seaHost === null ? null : seaTarget(raw.seaHost, "seaHost");
+  return { types, cells, mass, drowns, settled: raw.settled === true, acc, ...(sea ? { sea } : {}), ...(seaHost !== undefined ? { seaHost } : {}), seaSeen: raw.seaSeen === true || !!sea || seaHost !== undefined, save: JSON.parse(JSON.stringify(raw)) as FluidSave };
 }

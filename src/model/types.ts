@@ -290,6 +290,10 @@ export interface GraphicsSettings {
   cornerShading?: number;
   /** Smaller, blended copies of wall, floor, ceiling and door textures at distance in first person: less shimmer, softer look. Absent = off. */
   mipmaps?: boolean;
+  /** Strength 0..1 of the underwater view (tint, murk, sway) while the camera is below a flowing fluid's surface. Absent = 1; 0 = off. */
+  underwater?: number;
+  /** The underwater view's slow sway. Absent = on. */
+  underwaterSway?: boolean;
 }
 
 /**

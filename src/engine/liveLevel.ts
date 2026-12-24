@@ -7,7 +7,7 @@
  * the renderer. Nothing is ever read back out of atomic-core.
  */
 import * as THREE from "three";
-import { buildColliderFlags, createDungeonRenderer, createGame, createVoxelFluidSurface, registerBillboardEffect, spriteToUvRect, IS_BLOCKED, IS_LIGHT_PASSABLE, IS_WALKABLE } from "atomic-core";
+import { buildColliderFlags, createDungeonRenderer, createGame, createVoxelFluidSurface, fluidLevel, registerBillboardEffect, spriteToUvRect, underwaterState, UNDERWATER_LENS, IS_BLOCKED, IS_LIGHT_PASSABLE, IS_WALKABLE } from "atomic-core";
 import type { BspDungeonOutputs, CellLight, DoorRecord, DungeonOutputs, DungeonRenderer, FluidField, LayerHandle, LayerTarget, ObjectPlacement, SurfacePaintTarget, VoxelFluidSurfaceHandle, VoxelPour } from "atomic-core";
 import type { Facing, GraphicsSettings, Level, PlacedObject } from "../model/types";
 import { BLANK_SPRITE, FLIP_SUFFIX, swayTile, ITEM_BRUSHES, itemBrushesFor, rotatedSprite, spriteForItem, spriteForObject, TILE, TILE_VARIANT_PATTERN, type AtlasBundle, type SpriteRotation } from "./placeholderAtlas";
@@ -32,6 +32,7 @@ import { isTripwire, LINE_PX_PER_CELL, tripwireDrawMode, tripwireDrawn, tripwire
 import type { ConcretePaletteCheck } from "./paletteCheck";
 import { PIT_SINK_STEPS, sunkenPitCells } from "../model/pitFall";
 import { cameraOffsetWorld } from "../model/cameraOffset";
+import { cameraFluidCell, clampUnderwater, UNDERWATER_MURK_CELLS, UNDERWATER_SWAY_PIXELS, underwaterLooks } from "../model/underwater";
 import { isGate } from "../traps/gates";
 import { PARTY_SPRITE_FLASH_MS, partySpriteTile, partySpriteVisible, type PartySpriteConfig, type PartySpriteState } from "../model/partySprite";
 import { dissolveAmountAt, effectsOf, normaliseEffects, type SpriteEffect } from "../model/spriteEffects";
@@ -40,7 +41,7 @@ import { effectSeed, numberFadeEffect, registerRoguelikeEffects, setCoreDeathPro
 import { createStaggerQueue, FLOAT_RISE_CELLS, glyphSlots, layout, progressAt } from "./floatingText";
 import { deathProgressAt, type DeathEffect } from "../model/deathEffects";
 import { DEFAULT_FOAM_FADE_MS, FLUID_LEVELS_PER_STEP, type FluidLook, type FluidTypeDef } from "../model/fluids";
-import { lerpMasses, toCoreVoxelLooks } from "./fluidLook";
+import { easeSea, lerpMasses, shownSea, toCoreVoxelLooks, type SeaSheet } from "./fluidLook";
 
 export const TILE_SIZE = 3;
 export const CEILING_HEIGHT = 3;
@@ -96,6 +97,11 @@ export interface LiveLevelOptions {
    * placement id or door id, absent for floor, ceiling and walls.
    */
   onClick?: (info: { cx: number; cz: number; entityId?: string }, e: MouseEvent) => void;
+  /**
+   * Preview only: the eye is now below a flowing fluid's surface (its type id), or no longer (null).
+   * Called on the first drawn frame with fluid and then on each change, whatever the view's strength.
+   */
+  onUnderwater?: (type: string | null) => void;
   /** Preview only: remembered door states by door id (a revisit, a rebuild or a checkpoint), applied over the level's. */
   doors?: DoorMemory;
   /**
@@ -337,6 +343,8 @@ export interface LiveLevel {
   setCornerShading(amount: number): void;
   /** Preview: mipmaps on solid surfaces (Graphics "Mipmaps"). A no-op in the edit view. */
   setMipmaps(on: boolean): void;
+  /** Preview: the underwater view's strength 0..1 (0 = off) and whether it sways. A no-op in the edit view. */
+  setUnderwaterView(strength: number, sway: boolean): void;
   /** Preview: the lights shining now, over the level's ambient light. Replaces the last list; pushed or switched lights need a new call. A no-op in the edit view. */
   setLights(lights: readonly CellLight[]): void;
   /**
@@ -412,9 +420,10 @@ export interface LiveLevel {
    * on the freezable animation clock, so pausing freezes both. A newly wet cell rises from 0. `types` are the effective fluid
    * types (core id = index + 1) and `looks` the level's overrides. `solidChanged` (or a new field
    * object) rebuilds the surface mesh. `pours`: streams from Water sources (atomic-core setPours;
-   * absent or null = none, so a stream drawn before fades). Edit mode ignores it.
+   * absent or null = none, so a stream drawn before fades). `sea`: the sea's surface (in levels) and the
+   * cells it covers (null = none), eased as one flat sheet instead of cell by cell. Edit mode ignores it.
    */
-  setFluid(field: FluidField, opts: { types: readonly FluidTypeDef[]; looks?: Record<string, Partial<FluidLook>>; solidChanged?: boolean; easeMs?: number; falls?: ArrayLike<number> | null; pours?: readonly VoxelPour[] | null }): void;
+  setFluid(field: FluidField, opts: { types: readonly FluidTypeDef[]; looks?: Record<string, Partial<FluidLook>>; solidChanged?: boolean; easeMs?: number; falls?: ArrayLike<number> | null; pours?: readonly VoxelPour[] | null; sea?: SeaSheet | null }): void;
   destroy(): void;
 }
 
@@ -2529,6 +2538,13 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     easing: boolean;
     /** The ease fraction last drawn (paused: unchanged, so nothing is redrawn). */
     lastT: number;
+    /** The sea sheet eased from (what was drawn) and to; null = none. */
+    fromSea: SeaSheet | null;
+    toSea: SeaSheet | null;
+    /** The eased sheet as last drawn, in levels; null = none. */
+    seaSurface: number | null;
+    /** By core id: the type and its underwater colour; null for one that doesn't flow (and id 0). */
+    under: ({ id: string; colour: string } | null)[];
   } | null = null;
   /** Ease the drawn fluid depths one frame (see setFluid). */
   function stepFluidEase(now: number) {
@@ -2538,12 +2554,63 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     if (t === f.lastT) return;
     f.lastT = t;
     lerpMasses(f.from, f.to, t, f.shown.mass);
+    f.seaSurface = f.fromSea || f.toSea ? easeSea(f.shown.mass, f.fromSea, f.toSea, t, f.shown.floorElevation) : null;
     if (t >= 1) {
       f.shown.cellType.set(f.types);
       f.easing = false;
     }
     f.shown.version++;
     f.handle.sync();
+  }
+
+  /** The underwater view: its settings, what the pass was last given, and the fluid last reported to onUnderwater. */
+  const underwater = {
+    strength: clampUnderwater(opts.graphics?.underwater),
+    sway: opts.graphics?.underwaterSway !== false,
+    key: "",
+    handle: null as VoxelFluidSurfaceHandle | null,
+    reported: undefined as string | null | undefined,
+  };
+  const lookDir = new THREE.Vector3();
+  /**
+   * Drive atomic-core's underwater pass from the fluid drawn at the camera. The camera's matrices are
+   * the last frame's, so the picture can lag one frame behind.
+   */
+  function stepUnderwater() {
+    const f = fluid;
+    if (!f) return;
+    const cam = renderer.camera;
+    const eye = lookDir.setFromMatrixPosition(cam.matrixWorld);
+    const ex = eye.x / TILE_SIZE, ey = eye.y, ez = eye.z / TILE_SIZE;
+    lookDir.setFromMatrixColumn(cam.matrixWorld, 2).negate();
+    // Looking straight up or down there is no way ahead: the way the party faces.
+    const flat = Math.hypot(lookDir.x, lookDir.z) < 1e-3;
+    const yaw = game.player.facing;
+    const s = f.shown;
+    const c = cameraFluidCell(
+      { x: ex, z: ez }, flat ? { x: -Math.sin(yaw), z: -Math.cos(yaw) } : { x: lookDir.x, z: lookDir.z }, { x: game.player.x, z: game.player.z },
+      (x, z) => x >= 0 && z >= 0 && x < s.width && z < s.height && !s.isSolid[z * s.width + x],
+    );
+    const i = c ? c.z * s.width + c.x : -1;
+    const levels = i >= 0 ? fluidLevel(s.mass[i], FLUID_LEVELS_PER_STEP) : 0;
+    const type = levels > 0 ? f.under[s.cellType[i]] ?? null : null;
+    const surfaceY = i >= 0 ? (s.floorElevation[i] + levels / FLUID_LEVELS_PER_STEP) * STEP : 0;
+    const on = !!type && underwater.strength > 0 && underwaterState(cam, surfaceY) !== "above";
+    const pixels = underwater.sway ? Math.max(1, Math.round((UNDERWATER_SWAY_PIXELS * (opts.renderSize?.height ?? 200)) / 200)) : 0;
+    const under = type && ey < surfaceY ? type.id : null;
+    // With the view turned off, a sliver of a cut still keeps the fluid's sides from hiding the walls.
+    const cut = on ? UNDERWATER_LENS : under ? 0.001 : 0;
+    const key = on ? `${surfaceY}|${type.colour}|${underwater.strength}|${pixels}` : String(cut);
+    if (key !== underwater.key || f.handle !== underwater.handle) {
+      underwater.key = key;
+      underwater.handle = f.handle;
+      renderer.setUnderwater(on ? { surfaceY, color: type.colour, murkDistance: UNDERWATER_MURK_CELLS * TILE_SIZE, strength: underwater.strength, swayPixels: pixels } : null);
+      f.handle.setLensCut(cut);
+    }
+    if (under !== underwater.reported) {
+      underwater.reported = under;
+      opts.onUnderwater?.(under);
+    }
   }
   /**
    * The idle-sway / glide-facing / lunge rAF loop (section 8). Runs continuously for the whole
@@ -2564,6 +2631,7 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     if (deaths.size) deaths.step(now);
     if (floating.size) floating.step(now);
     if (fluid?.easing) stepFluidEase(now);
+    if (fluid) stepUnderwater();
     watchOpenDoors();
     watchDoorPicks();
     if (!sway.size) return;
@@ -3230,6 +3298,10 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     setMipmaps(on) {
       if (mode === "preview") renderer.setMipmaps(on);
     },
+    setUnderwaterView(strength, swaying) {
+      underwater.strength = clampUnderwater(strength);
+      underwater.sway = swaying;
+    },
     setLights,
     setPartyLook(state, before) {
       if (state !== "normal" && state !== "hurt" && state !== "dead") return;
@@ -3280,14 +3352,14 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       if (mode !== "preview" || typeof id !== "string" || !id) return false;
       return floating.show(id, text, colour);
     },
-    setFluid(field, { types, looks, solidChanged, easeMs, falls, pours }) {
+    setFluid(field, { types, looks, solidChanged, easeMs, falls, pours, sea }) {
       if (mode !== "preview") return;
       const n = field.width * field.height;
       const prev = fluid;
       const rebuild = !prev || solidChanged || prev.source !== field || prev.shown.mass.length !== n;
       // Ease from what is drawn now; a cell whose type changes (newly wet) starts from 0.
       const from = new Float32Array(n);
-      const oldTypes = prev && prev.shown.mass.length === n ? prev.shown.cellType : null;
+      const oldTypes = prev && prev.shown.mass.length === n ? prev.shown.cellType.slice() : null;
       if (prev && oldTypes) {
         for (let i = 0; i < n; i++) {
           const was = oldTypes[i], now = field.cellType[i];
@@ -3324,10 +3396,24 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       }
       // Types switch at the start (a drying cell keeps its old type until the ease ends, so it fades out).
       for (let i = 0; i < n; i++) shown.cellType[i] = field.cellType[i] || (oldTypes ? oldTypes[i] : 0);
+      // The sea eases as one sheet, from the one drawn now (mid-ease: every cell it still shows on).
+      const toSea: SeaSheet | null = sea && sea.mask.length === n ? { surface: sea.surface, mask: sea.mask.slice() } : null;
+      const fromSea = prev && oldTypes ? shownSea(prev) : null;
+      if (fromSea || toSea) {
+        const covered = toSea ? toSea.mask.indexOf(1) : -1;
+        for (let i = 0; i < n; i++) {
+          if (toSea?.mask[i]) shown.cellType[i] = field.cellType[i];
+          else if (fromSea?.mask[i]) {
+            // A bared cell stays sea until the ease ends; fluid that ran onto it rises from 0.
+            shown.cellType[i] = covered >= 0 ? field.cellType[covered] : oldTypes?.[i] || field.cellType[i];
+            from[i] = 0;
+          }
+        }
+      }
       // Where fluid falls (foam and falling sheets) is set at the start of the ease; the sheets then follow the eased levels.
       handle.setFoam(falls && falls.length === n ? falls : null);
       handle.setPours(pours ?? null);
-      fluid = { handle, lookKey, source: field, shown, from, to: field.mass.slice(), types: field.cellType.slice(), start: animClock.now(), ms: Math.max(0, easeMs ?? 0), easing: true, lastT: -1 };
+      fluid = { handle, lookKey, source: field, shown, from, to: field.mass.slice(), types: field.cellType.slice(), start: animClock.now(), ms: Math.max(0, easeMs ?? 0), easing: true, lastT: -1, fromSea, toSea, seaSurface: null, under: underwaterLooks(types, looks) };
       stepFluidEase(animClock.now());
     },
     destroy() {

@@ -34,6 +34,7 @@ describe("isSpottable", () => {
     expect(isSpottable(hidden, st({ spent: true }))).toBe(false);
     expect(isSpottable(hidden, st({ broken: true }))).toBe(false);
     expect(isSpottable(obj("pressurePlate", 1, 1, {}), st())).toBe(false);
+    expect(isSpottable(obj("sea", 1, 1, { hidden: true }), st())).toBe(false);
   });
 });
 

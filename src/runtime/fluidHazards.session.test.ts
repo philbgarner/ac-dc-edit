@@ -273,7 +273,7 @@ describe("fluid in checkpoints", () => {
 
   it("saves the level's fluid (version 3) and restores it exactly, continuing with the same masses and damage rolls", async () => {
     const a = await midFlood();
-    expect(a.saved.version).toBe(5);
+    expect(a.saved.version).toBe(6);
     expect(a.saved.levels.A!.fluid).toBeDefined();
     const dmgA = a.on("damage");
     for (let i = 0; i < 20; i++) await a.s.act("wait");
@@ -333,5 +333,60 @@ describe("fluid in checkpoints", () => {
     await a.s.restart();
     expect(a.s.getFluidAt(2, 2)).toBeNull();
     a.s.destroy();
+  });
+});
+
+describe("drowning in a sea", () => {
+  /** The room with its floor at `floor` and a sea at 0. */
+  const flooded = (floor: number, props: Record<string, unknown> = {}): Level => {
+    const l = room();
+    l.cells.floorH.fill(floor);
+    l.objects.push(trap("sea", "sea", 1, 1, { height: 0, drowns: "3", ...props }));
+    return l;
+  };
+
+  it("drowns at 28 levels (the default eye), with its own dice and id, and not at 27", async () => {
+    const { s, on } = await setup([flooded(-4)]);
+    const drown = on("drowning"), dmg = on("damage");
+    s.setSea({ height: -1 / 7, levelsPerTurn: 0, drowns: "2" });
+    await s.act("wait");
+    expect(s.getFluidAt(2, 2)!.level).toBe(27);
+    expect(drown).toHaveLength(0);
+    s.resetSea();
+    await s.act("wait");
+    expect(drown).toMatchObject([{ level: 28, depth: 4, amount: 3, sourceId: "sea", type: "water" }]);
+    expect(dmg).toMatchObject([{ amount: 3, damageType: "drowning", sourceId: "sea" }]);
+    s.destroy();
+  });
+
+  it("a raised camera needs more", async () => {
+    const graphics = { cameraOffsetX: 0, cameraOffsetY: 0.3, cameraOffsetZ: 0 } as never; // eye at 0.96 cells: 41 levels
+    for (const [floor, drowned] of [[-5, 0], [-6, 1]] as const) {
+      const { s, on } = await setup([flooded(floor)], { graphics });
+      const drown = on("drowning");
+      await s.act("wait");
+      expect(drown, `floor ${floor}`).toHaveLength(drowned);
+      s.destroy();
+    }
+  });
+
+  it("other fluid still drowns at 7 on a level with a sea", async () => {
+    const { s, on } = await setup([flooded(0, { height: -1 })]);
+    const drown = on("drowning");
+    fill(s);
+    await s.act("wait");
+    expect(drown).toMatchObject([{ level: 7, amount: 2, sourceId: "fluid" }]);
+    s.destroy();
+  });
+
+  it("an acid sea burns at 1 level and doesn't drown there", async () => {
+    const { s, on } = await setup([flooded(0, { startsOpen: false })]);
+    const drown = on("drowning"), dmg = on("damage");
+    s.setSea({ height: 1 / 7, type: "acid", levelsPerTurn: 0 });
+    await s.act("wait");
+    expect(s.getFluidAt(2, 2)!.level).toBe(1);
+    expect(dmg).toMatchObject([{ damageType: "acid", sourceId: "fluid" }]);
+    expect(drown).toHaveLength(0);
+    s.destroy();
   });
 });

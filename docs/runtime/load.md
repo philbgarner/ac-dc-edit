@@ -222,7 +222,10 @@ draws the cell tops in play; they only show with a raised camera. A non-boolean 
 0..1 are clamped, and a value that isn't a finite number rejects `load` (`graphics.cornerShading must be a number from 0
 to 1 (got …)`). `setCornerShading` overrides it later. `mipmaps` (default the export's, else `false`) makes distant
 walls, floors, ceilings and doors shimmer less and look softer; anything but `true` or `false` rejects `load`
-(`graphics.mipmaps must be true or false (got …)`). `setMipmaps` overrides it later.
+(`graphics.mipmaps must be true or false (got …)`). `setMipmaps` overrides it later. `underwater` (default the export's,
+else `1`) is the strength 0..1 of the underwater view, clamped, and `underwaterSway` (default the export's, else `true`)
+its sway; a value that isn't a finite number, or a sway that isn't `true` or `false`, rejects `load`. `setUnderwater`
+overrides both later.
 
 ### `paletteTolerance`
 

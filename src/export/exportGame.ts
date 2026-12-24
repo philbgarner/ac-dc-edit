@@ -36,7 +36,8 @@ import { DEFAULT_CEIL, DEFAULT_FLOOR, DEFAULT_WALL, itemBrushesFor, type AtlasBu
  * `skyWalls`. Absent in older bundles = no sky; an older runtime would draw a sky cell as a very tall shaft.
  * `graphics.bumpAmount` (0..2, absent = 1) is optional with no version bump; older runtimes ignore it.
  * So is `graphics.cornerShading` (0..1, absent = 0).
- * `graphics.mipmaps` (boolean, absent = off) is optional with no version bump; older runtimes ignore it.
+ * `graphics.mipmaps` (boolean, absent = off), `graphics.underwater` (0..1, absent = 1) and `graphics.underwaterSway`
+ * (boolean, absent = on) are optional with no version bump; older runtimes ignore them.
  * `Roguelike.graph` is optional with no version bump.
  */
 export const GAME_EXPORT_VERSION = 11;

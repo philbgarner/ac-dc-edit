@@ -13,6 +13,10 @@
 - **Fluid and monsters.** Monsters wade through fluid unharmed (only the party drowns or burns). Water moves only on the
   level the party is on; a level it left freezes until it returns. Thin puddles left on flat ground stay (there is no
   evaporation).
+- **Underwater view.** Its tint uses colours outside the level's palette; the palette check runs before it, so it
+  doesn't mark them. The scene is drawn twice while part of the picture is under water. Clicks and hover ignore the sway
+  (at most 2 pixels at 320x200). Drowning in a sea counts levels over the party's cell, the picture goes by the camera,
+  so in a revealed pit the two can differ.
 - **Lights.** Placed lights don't flicker, the party carries none, and they have no height: a cell's floor, walls and
   ceiling are lit alike. Trap particles and the sky stay at full brightness. Past Fog far a lit room is as dark as any
   other.

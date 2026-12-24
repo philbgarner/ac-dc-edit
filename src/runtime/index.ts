@@ -44,7 +44,8 @@ export { ACTIONS, COMBAT_STAT_DEFAULTS, DEFAULT_KEYS, DEFAULT_PLAY_MODE, PLAY_MO
 export type { Action, CombatInitiativeData, CombatOverData, CombatOverMonster, CombatOverReason, KeyMap, Location, LogLine, PlayMode, RespawnResult, Session, SessionEvents, SessionState, TravelReason } from "./session";
 export type { FurnitureSnapshot, GateSnapshot, HoverItem, HoverTarget, InspectReason, LootSnapshot, MonsterPatch, MonsterSnapshot, ObjectPatch, SessionSnapshot, TrapSnapshot } from "./session";
 export type { CellMark } from "./session";
-export type { AddFluidOptions, FluidAt, FluidChangeReason } from "./session";
+export type { AddFluidOptions, FluidAt, FluidChangeReason, SeaInfo } from "./session";
+export type { SeaInput } from "./sea";
 export type { ApplyDamageResult, CheckpointEvent, DetectMagicOptions, DetectMagicResult, DisarmableTrap, DisarmOptions, DisarmResult, MagicFound } from "./session";
 export type { SkillCheck, SkillCheckKind } from "../traps/skillcheck";
 export type { HoverButton, HoverDecoration, HoverDoor, HoverLever, HoverLoot, HoverMonster, HoverNpc, HoverObject, HoverObjectBase, HoverSign, HoverStairs, HoverTrap, HoverTripwire } from "./hover";
@@ -342,6 +343,11 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
       throw new Error(`graphics.cornerShading must be a number from 0 to 1 (got ${cornerShading === null ? "null" : typeof cornerShading === "number" ? String(cornerShading) : typeof cornerShading})`);
     const mipmaps: unknown = options.graphics?.mipmaps;
     if (mipmaps !== undefined && typeof mipmaps !== "boolean") throw new Error(`graphics.mipmaps must be true or false (got ${mipmaps === null ? "null" : typeof mipmaps})`);
+    const underwater: unknown = options.graphics?.underwater;
+    if (underwater !== undefined && (typeof underwater !== "number" || !Number.isFinite(underwater)))
+      throw new Error(`graphics.underwater must be a number from 0 to 1 (got ${underwater === null ? "null" : typeof underwater === "number" ? String(underwater) : typeof underwater})`);
+    const underwaterSway: unknown = options.graphics?.underwaterSway;
+    if (underwaterSway !== undefined && typeof underwaterSway !== "boolean") throw new Error(`graphics.underwaterSway must be true or false (got ${underwaterSway === null ? "null" : typeof underwaterSway})`);
     const height: unknown = options.texturePack?.height;
     if (height !== undefined && typeof height !== "string") throw new Error(`texturePack.height must be a URL string (got ${height === null ? "null" : typeof height})`);
     const skyBase: unknown = options.skyBase;

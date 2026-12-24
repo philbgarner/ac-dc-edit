@@ -45,7 +45,7 @@ const SPIED = [
   "setObjectSprite", "addItems", "removeItems", "revealObject", "setSnapped",
   "setPaletteCheck", "setIllusion", "moveObject", "rollObject", "removeObject", "addObject", "setFrozen", "destroy", "lungeAttack", "setObjectBlocking",
   "setPartyLook", "flashParty", "setObjectEffects", "setObjectTint", "setObjectStateTint", "playDeath", "cancelDeath", "showFloatingText",
-  "playPartyDeath", "cancelPartyDeath", "hidePartySprite", "setFluid", "setTopsDrawn", "setBumpAmount", "setCornerShading", "setMipmaps", "setLights", "setOverlay",
+  "playPartyDeath", "cancelPartyDeath", "hidePartySprite", "setFluid", "setTopsDrawn", "setBumpAmount", "setCornerShading", "setMipmaps", "setUnderwaterView", "setLights", "setOverlay",
 ] as const;
 
 export interface Pick { cx: number; cz: number; entityId?: string }
@@ -160,9 +160,11 @@ function buildLive(real: Real, fake: FakeLive, opts: LiveLevelOptions) {
     },
   };
   for (const name of SPIED) live[name] = (...args: unknown[]) => { fake.calls[name].push(args); };
-  // The falls mask is the fluid world's own array (overwritten each step): recorded as a copy.
-  live.setFluid = (field: unknown, o: { falls?: ArrayLike<number> | null }) => {
-    fake.calls.setFluid.push([field, o.falls ? { ...o, falls: Uint8Array.from(o.falls) } : o]);
+  // The falls and sea masks are the fluid world's own arrays (overwritten each step): recorded as copies.
+  live.setFluid = (field: unknown, o: { falls?: ArrayLike<number> | null; sea?: { surface: number; mask: Uint8Array } | null }) => {
+    fake.calls.setFluid.push([field, {
+      ...o, ...(o.falls ? { falls: Uint8Array.from(o.falls) } : {}), ...(o.sea ? { sea: { ...o.sea, mask: o.sea.mask.slice() } } : {}),
+    }]);
   };
   // Death effects: recorded, then finished by the test (fake.finishDeaths) or dropped (cancel, destroy).
   live.playDeath = (id: string, effect: unknown, onDone: () => void, opts?: { keep?: boolean }) => {

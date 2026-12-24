@@ -50,13 +50,13 @@ with whatever the two calls throw (a checkpoint that no longer matches the game,
 
 **Checkpoints.** A Checkpoint object (6.3) saves the game when the party comes within its range in sight. The
 `checkpoint` event says it happened, and `getLastCheckpoint()` returns the save, a `CheckpointState` (exported type,
-`CHECKPOINT_VERSION` = 5; a version 4 save still loads with no gas clouds, a version 3 save also with no ambush copies
-and no rest point uses spent, and a version 2 save also with every level dry; a version 1 save, from before the party
-was one HP pool, is rejected with a readable error):
+`CHECKPOINT_VERSION` = 6; a version 5 save still loads with no saved sea, a version 4 save also with no gas clouds, a
+version 3 save also with no ambush copies and no rest point uses spent, and a version 2 save also with every level dry;
+a version 1 save, from before the party was one HP pool, is rejected with a readable error):
 
 ```ts
 interface CheckpointState {
-  version: number;                                   // 5
+  version: number;                                   // 6
   checkpoint: { id: string; levelId: string; name: string };
   at: { levelId: string; x: number; z: number; facing: 0 | 1 | 2 | 3 }; // where the party stood when it fired
   turn: number;
@@ -75,7 +75,7 @@ interface CheckpointState {
     effects?: [target: string, stack: SpriteEffect[]][]; // effect stacks the host set (setEffects...), only when there are any; an older save restores with none
     tints?: [target: string, colour: string, strength?: number][]; // tints the host set (setTint; billboards and decals alike), only when there are any; an older save restores with none; invalid entries are dropped on restore
     deathEffects?: [id: string, effect: DeathEffect | { type: "none" }][]; // death effects the host set (setDeathEffect) by monster, furniture, piece or falling block id, only when there are any; an older save restores with none; entries that don't clean are dropped on restore
-    fluid?: FluidSave;                               // the level's fluid (version 3), only when it holds any
+    fluid?: FluidSave;                               // the level's fluid (version 3), only when it holds any, or has a sea or a setSea override
     rests?: [id: string, used: number][];            // rest point uses spent (version 4), only when there are any; entries for a rest point no longer on the level, or not a whole number from 1, are dropped on restore
     gas?: GasSave;                                   // the level's gas clouds (version 5), only when a cloud hangs; never fails a restore: dropped when malformed or the level was resized, a cloud whose gas trap is no longer on the level is dropped, and so is gas on a cell that is solid now
   }>;
@@ -96,6 +96,9 @@ interface FluidSave {                                // exported type
   drowns: [type: string, dice: string, sourceId: string][]; // drowning dice per fluid type ("" = doesn't drown) and the source that set them ("fluid" = the host)
   settled?: boolean;                                 // the water had come to rest
   acc?: [number, number];                            // the fluid sim's unspent time (so a restore continues identically)
+  sea?: { type: string; surface: number; levelsPerTurn: number; drowns: string; sourceId: string; falling: boolean }; // the sea as it stands (version 6), surface in levels (7 per floor step); its cells are saved dry
+  seaHost?: { type: string; surface: number; levelsPerTurn: number; drowns: string; sourceId: string } | null; // the host's setSea (version 6); null = held off, absent = no override
+  seaSeen?: true;                                    // its sea was shown or set moving (version 6): a restore carries on from `sea` instead of arriving full
 }
 ```
 
@@ -105,7 +108,8 @@ interface FluidSave {                                // exported type
   levels use their exported palette; an older save without them restores the exported palettes), sprite effect stacks
   the host set (an older save restores with the authored stacks; bad entries in a stored save are dropped, not
   rejected), each level's fluid (exact depths and drowning dice, so the water continues exactly as it would have; a
-  malformed `fluid` is rejected with a message naming the level; a version 2 save restores every level dry), each
+  malformed `fluid` is rejected with a message naming the level; a version 2 save restores every level dry), its sea and
+  the host's `setSea` (version 6; on an older save a level whose Sea object is on gets its sea when it is built), each
   level's gas clouds (version 5; exact masses and turns left, so the clouds continue exactly; never fatal: malformed or
   resized-level gas, a cloud whose gas trap is gone and gas on a cell now solid are dropped; an older save restores with
   none), the party, pack, quest tokens, turn counter and random number state. Objects deleted from the level since the
