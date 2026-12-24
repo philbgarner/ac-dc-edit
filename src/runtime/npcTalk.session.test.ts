@@ -287,3 +287,29 @@ describe("NPC moves and rests", () => {
     s.destroy();
   });
 });
+
+describe("quest tokens in the text", () => {
+  const flow = [
+    { id: "l1", pages: "Hello {name}.\n\n{gold >= 10 ? Rich, I see!}", choices: [{ label: "Pay {price} gold", token: { key: "paid", op: "set", value: null }, goto: "l2" }] },
+    { id: "l2", pages: "{paid ? Thanks, {name}. : Hm.}" },
+  ];
+  it("are filled in as each line opens, after the choice's own token change", async () => {
+    const { s, on, lines } = await setup([npc("n", 2, 1, flow)], { tokens: { name: "Mira", price: 5 } });
+    const talks = on("talk");
+    const chosen = on("talkchoice");
+    await s.act("interact");
+    expect(talks[0].pages).toEqual(["Hello Mira."]);
+    expect(talks[0].choices).toEqual([{ index: 0, label: "Pay 5 gold" }]);
+    expect(lines).toContain('Bob: "Hello Mira."');
+    s.setToken("price", 6); // the open line stays as it was shown
+    expect(s.getTalk()?.choices[0].label).toBe("Pay 5 gold");
+    s.answerTalk(0);
+    expect(chosen[0].label).toBe("Pay 5 gold");
+    expect(talks[1].pages).toEqual(["Thanks, Mira."]);
+    s.endTalk();
+    s.setToken("gold", 10);
+    await s.act("interact");
+    expect(talks[2].pages).toEqual(["Hello Mira.", "Rich, I see!"]);
+    s.destroy();
+  });
+});

@@ -3,17 +3,35 @@ import type { DialogueLine } from "../model/dialogue";
 import { answerChoice, talkView } from "./talk";
 
 const line = (over: Partial<DialogueLine> = {}): DialogueLine => ({ id: "l1", when: null, pages: "Hi", once: false, choices: [], x: 0, y: 0, opening: true, choicesAt: null, ...over });
+const none = () => undefined;
 const npc = { id: "n", name: "Bob", x: 3, z: 4 };
 
 describe("talkView", () => {
   it("splits pages and numbers the choices", () => {
     const l = line({ pages: "One\n\nTwo", choices: [{ label: "A", token: null, goto: null }, { label: "B", token: null, goto: "l2" }] });
-    expect(talkView(npc, l, "click")).toEqual({
+    expect(talkView(npc, l, "click", none)).toEqual({
       npcId: "n", name: "Bob", lineId: "l1", pages: ["One", "Two"], choices: [{ index: 0, label: "A" }, { index: 1, label: "B" }], x: 3, z: 4, via: "click",
     });
   });
   it("empty text shows one page \"…\"", () => {
-    expect(talkView(npc, line({ pages: "  " }), "bump").pages).toEqual(["…"]);
+    expect(talkView(npc, line({ pages: "  " }), "bump", none).pages).toEqual(["…"]);
+  });
+});
+
+describe("talkView with quest tokens", () => {
+  const get = (k: string) => ({ name: "Mira", gold: 3 })[k];
+  it("fills in the pages and choices", () => {
+    const l = line({ pages: "Hello {name}\n\n{gold > 5 ? Rich! : Poor.}", choices: [{ label: "I'm {name}", token: null, goto: null }, { label: "{nobody}", token: null, goto: null }] });
+    const v = talkView(npc, l, "click", get);
+    expect(v.pages).toEqual(["Hello Mira", "Poor."]);
+    expect(v.choices.map((c) => c.label)).toEqual(["I'm Mira", "…"]);
+  });
+  it("a text that shows nothing on its own line doesn't split the page", () => {
+    expect(talkView(npc, line({ pages: "Welcome.\n{nobody ? Again!}\nWhat now?" }), "click", get).pages).toEqual(["Welcome.\nWhat now?"]);
+  });
+  it("a text that shows nothing is no page, and one can hold several", () => {
+    expect(talkView(npc, line({ pages: "{nobody ? Hi}\n\nWell\n\n{name ? One\n\nTwo}" }), "click", get).pages).toEqual(["Well", "One", "Two"]);
+    expect(talkView(npc, line({ pages: "{nobody}" }), "click", get).pages).toEqual(["…"]);
   });
 });
 

@@ -1,6 +1,7 @@
 /** NPC talks: the open line as the host sees it, and answering a choice. Pure. */
 import type { DialogueLine } from "../model/dialogue";
 import { lineById, splitPages } from "../model/dialogue";
+import { fillDialogueText } from "../model/dialogueText";
 import type { TokenOp, TokenValue } from "./tokens";
 
 /** How a talk opened: a click, interact while facing the NPC, walking into it, or a choice jumping to another line. */
@@ -27,12 +28,15 @@ export interface TalkChoiceResult {
   next: DialogueLine | null;
 }
 
-export function talkView(npc: { id: string; name: string; x: number; z: number }, line: DialogueLine, via: TalkVia): TalkView {
-  const pages = splitPages(line.pages);
+/** The line as it is said now: the quest tokens in its text and choices are filled in, before the text is split into pages. */
+export function talkView(
+  npc: { id: string; name: string; x: number; z: number }, line: DialogueLine, via: TalkVia, getToken: (key: string) => TokenValue | undefined,
+): TalkView {
+  const pages = splitPages(fillDialogueText(line.pages, getToken));
   return {
     npcId: npc.id, name: npc.name, lineId: line.id,
     pages: pages.length ? pages : ["…"],
-    choices: line.choices.map((c, index) => ({ index, label: c.label })),
+    choices: line.choices.map((c, index) => ({ index, label: fillDialogueText(c.label, getToken).trim() || "…" })),
     x: npc.x, z: npc.z, via,
   };
 }

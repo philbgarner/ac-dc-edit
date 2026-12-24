@@ -1891,7 +1891,7 @@ export function createSession(opts: SessionOptions): Session {
   function showLine(cur: Current, o: PlacedObject, lines: DialogueLine[], line: DialogueLine, via: TalkVia): void {
     const ns = cur.sim.npcState(o.id)!;
     cur.sim.markLineSeen(o.id, line.id);
-    const view = talkView({ id: o.id, name: npcName(o), x: ns.x, z: ns.z }, line, via);
+    const view = talkView({ id: o.id, name: npcName(o), x: ns.x, z: ns.z }, line, via, (k) => tokens.get(k));
     talk = { cur, view, lines, line };
     log("info", `${view.name}: "${view.pages[0]}"`);
     events.emit("talk", { levelId: cur.level.id, turn, ...view, pages: [...view.pages], choices: view.choices.map((c) => ({ ...c })) });
@@ -1906,7 +1906,7 @@ export function createSession(opts: SessionOptions): Session {
     const t = talk;
     const r = answerChoice(t.lines, t.line, index);
     if (!r) return false;
-    events.emit("talkchoice", { levelId: t.cur.level.id, turn, npcId: t.view.npcId, lineId: t.line.id, ...r.choice, token: r.choice.token ? { ...r.choice.token } : null });
+    events.emit("talkchoice", { levelId: t.cur.level.id, turn, npcId: t.view.npcId, lineId: t.line.id, ...r.choice, label: t.view.choices[index].label, token: r.choice.token ? { ...r.choice.token } : null });
     if (r.choice.token) {
       const { key, op, value } = r.choice.token;
       tokens.apply(key, op, op === "set" ? (value ?? true) : (value ?? undefined), t.view.npcId);

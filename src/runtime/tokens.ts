@@ -8,6 +8,7 @@
 import type { Level } from "../model/types";
 import { normaliseDialogue } from "../model/dialogue";
 import { conditionKeys } from "../model/dialogueCondition";
+import { dialogueTextKeys } from "../model/dialogueText";
 
 export type TokenValue = string | number | boolean;
 export type TokenOp = "set" | "clear" | "increment" | "decrement";
@@ -198,7 +199,10 @@ export function usedTokenKeys(levels: readonly Level[]): string[] {
       if (o.kind === "npc") {
         const flow = normaliseDialogue(o.props.dialogue);
         for (const k of conditionKeys(flow.nodes)) keys.add(k);
-        for (const line of flow.lines) for (const c of line.choices) if (c.token) keys.add(c.token.key);
+        for (const line of flow.lines) {
+          for (const text of [line.pages, ...line.choices.map((c) => c.label)]) for (const k of dialogueTextKeys(text)) keys.add(k);
+          for (const c of line.choices) if (c.token) keys.add(c.token.key);
+        }
         continue;
       }
       if (o.kind !== "trap") continue;
@@ -217,4 +221,17 @@ export function usedTokenKeys(levels: readonly Level[]): string[] {
     }
   }
   return [...keys].sort();
+}
+
+/** The keys something in the project sets: the player start's tokens, Quest token setters and dialogue choices. A game can set more. */
+export function setTokenKeys(levels: readonly Level[]): Set<string> {
+  const keys = new Set(Object.keys(startingTokens(levels)));
+  for (const l of levels) {
+    for (const o of l.objects) {
+      if (o.kind === "npc") {
+        for (const line of normaliseDialogue(o.props.dialogue).lines) for (const c of line.choices) if (c.token) keys.add(c.token.key);
+      } else if (o.kind === "trap" && o.trapType === "questToken" && typeof o.props.key === "string" && o.props.key.trim()) keys.add(o.props.key.trim());
+    }
+  }
+  return keys;
 }

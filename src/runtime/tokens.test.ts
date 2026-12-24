@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Level } from "../model/types";
 import {
-  applyTokenOp, createTokens, parseTokenRequirements, parseTokenValue, startingTokens,
+  applyTokenOp, createTokens, parseTokenRequirements, parseTokenValue, setTokenKeys, startingTokens,
   tokensSatisfy, usedTokenKeys, type TokenChange, type TokenValue,
 } from "./tokens";
 
@@ -193,6 +193,12 @@ describe("usedTokenKeys", () => {
     ] } };
     expect(usedTokenKeys([{ objects: [n] } as unknown as Level])).toEqual(["gold", "is_thief", "met_smith", "quest"]);
   });
+  it("includes the tokens NPC lines and choice labels show or test", () => {
+    const n = { id: "n", kind: "npc", x: 0, z: 0, props: { dialogue: { lines: [
+      { id: "a", pages: "Hi {hero ? {hero} : you}", choices: [{ label: "Pay {price}", token: null, goto: null }] },
+    ] } } };
+    expect(usedTokenKeys([{ objects: [n] } as unknown as Level])).toEqual(["hero", "price"]);
+  });
   it("includes comparator keys from the flow (object) form, skipping blank keys", () => {
     const n = { id: "n", kind: "npc", x: 0, z: 0, props: { dialogue: {
       lines: [{ id: "a", when: "g", pages: "Hi", choices: [{ label: "Go", token: { key: "paid", op: "set", value: true }, goto: null }] }],
@@ -226,5 +232,17 @@ describe("token restore", () => {
     expect(() => t.restore({ " ": 1 })).toThrow(/non-empty/);
     expect(() => t.restore([] as unknown as Record<string, TokenValue>)).toThrow(/object/);
     expect(t.all()).toEqual({ a: 1 });
+  });
+});
+
+describe("setTokenKeys", () => {
+  it("lists what sets tokens, not what reads them", () => {
+    const objects = [
+      { id: "p", kind: "playerStart", x: 0, z: 0, props: { tokens: { hero: "Mira" } } },
+      { id: "t", kind: "trap", trapType: "questToken", x: 0, z: 0, props: { key: " gems " } },
+      { id: "d", kind: "trap", trapType: "door", x: 0, z: 0, props: { keyTokens: "red_key" } },
+      { id: "n", kind: "npc", x: 0, z: 0, props: { dialogue: { lines: [{ id: "a", pages: "{rank}", choices: [{ label: "Go", token: { key: "met", op: "set", value: null }, goto: null }] }] } } },
+    ];
+    expect([...setTokenKeys([{ objects } as unknown as Level])].sort()).toEqual(["gems", "hero", "met"]);
   });
 });

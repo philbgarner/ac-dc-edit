@@ -78,11 +78,11 @@ the first edit. The exact rule is in section 3, `props.dialogue`.
 
 Clicking a block edits it in the side panel:
 - **Start**: the opening lines, with ▲ / ▼ and ✕ (**Take off Start**).
-- **Line**: **Text** (blank lines split it into pages, which the host pages through) and **Once** ("Only once (skipped
-  after it has played)"; the NPC remembers the lines it has played, saved in checkpoints; hidden for a reply unless it
-  is set). Then **Add choices** when it has none, **Take off Start** or **Put on Start** (which makes it last in
-  priority), **Delete line**, and ▲ / ▼ for an opening. A line taken off Start keeps its condition and Once, but a jump
-  ignores both (and marks the line played).
+- **Line**: **Text** (blank lines split it into pages, which the host pages through; quest tokens in braces are filled
+  in, see below) and **Once** ("Only once (skipped after it has played)"; the NPC remembers the lines it has played,
+  saved in checkpoints; hidden for a reply unless it is set). Then **Add choices** when it has none, **Take off Start**
+  or **Put on Start** (which makes it last in priority), **Delete line**, and ▲ / ▼ for an opening. A line taken off
+  Start keeps its condition and Once, but a jump ignores both (and marks the line played).
 - **Choices** (up to 4): for each a **Label**, an optional **Token** change (None, set, increment, decrement, clear,
   with a key and, except for clear, a value; a blank value means `true` for set and 1 for increment/decrement), ✕ to
   remove it, and **Leads to**: the target line, with **New line** when there is none (a way to add the next block
@@ -99,15 +99,38 @@ Clicking a block edits it in the side panel:
   gate in a loop never holds.
 - With nothing selected the panel explains the wiring. Conditions are data, never evaluated as code.
 
+**Quest tokens in the text.** A line's text and a choice's label can show the session's quest tokens, in braces:
+
+| Written | Shown |
+| --- | --- |
+| `Hello {character-name}` | The token's value: "Hello Mira". Nothing when it isn't set. |
+| `{met ? Hello again. : Who are you?}` | The first text when the token is set (not `false`, `0` or empty), else the second. |
+| `{!met ? I don't know you.}` | The same for a token that is not set. Without `:` nothing shows otherwise. |
+| `{gold >= 10 ? Rich! : Poor.}` | The first text when the comparison holds: `=` (or `==`), `!=`, `<`, `<=`, `>`, `>=`. |
+| `{hero ? {hero} : {rank = captain ? Sir : stranger}}` | The texts can hold more braces. |
+
+The comparisons follow the comparator's rules (above), and the value is typed the same way; in quotes it is always text
+(`{code = "10" ? …}`). A test is one comparison: for "and", put a second one inside the first one's text. The spaces and
+line breaks around the two texts are left out, and the first text ends at the first `:`; put a text in quotes to keep
+its spaces or a `:` in it (`{met ? "Hours: 9 to 5" : Closed}`). `\{` and `\}` are plain braces.
+
+The tokens are read when the line opens, after the token change of the choice that led to it, and the open line then
+stays as it is. Pages are split afterwards: a line or page that shows nothing is left out, and a text can hold a blank
+line. Braces inside a token's value are shown, not filled in. Braces that can't be read are shown as written, and listed
+as a problem. The side panel also names the tokens that nothing in the project sets (the player start, a setter or a
+choice): they are misspelt, or set by the game with `setToken`. Text in braces from before 1.5.0, such as `{sighs}`, now
+counts as a token and shows nothing: write `\{sighs\}`. Older runtimes show all braces as written.
+
 Each edit is one undo step (dragging commits when dropped, text when the field loses focus); Ctrl+Z, Ctrl+Shift+Z and
 Ctrl+Y work inside the modal, but the map's other shortcuts (Delete, copy, paste, tools) are off while it is open. Esc
 or ✕ closes it; it also closes when the preview starts or the NPC goes (deleted, or undone past its placement).
 
 Under the side panel the editor lists the problems, and blocks with a problem get an orange dashed outline: a line with
-no text; a choice that leads to a missing line; a line that never plays (it isn't on Start and nothing on Start leads to
-it); no line on Start; a comparator with no token key, with no value, or with a number operator and a value that isn't a
-number; a gate with no inputs or in a loop (it never holds); and a condition node not connected to any line. Talking to
-an NPC with no line on Start whose condition holds logs "\<name> has nothing to say." (no talk opens, no turn passes).
+no text; braces in a text or label that can't be read; a choice that leads to a missing line; a line that never plays
+(it isn't on Start and nothing on Start leads to it); no line on Start; a comparator with no token key, with no value,
+or with a number operator and a value that isn't a number; a gate with no inputs or in a loop (it never holds); and a
+condition node not connected to any line. Talking to an NPC with no line on Start whose condition holds logs "\<name>
+has nothing to say." (no talk opens, no turn passes).
 
 **Talking.** In play the party talks by clicking the NPC (adjacent, or within the click range and in view), by
 interacting while facing it, or by walking into it. None of these takes a turn, and no talk can open during a fight

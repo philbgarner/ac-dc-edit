@@ -57,14 +57,14 @@ describe("normaliseDialogue: the old array form", () => {
   });
 
   it("slices long text, keeps once only when true, and leaves the input untouched", () => {
-    const raw = [{ id: "a", condition: "c".repeat(600), pages: "p".repeat(5000), once: "yes", choices: [{ label: "L".repeat(100), token: { key: "k", op: "set", value: "v" } }] }];
+    const raw = [{ id: "a", condition: "c".repeat(600), pages: "p".repeat(5000), once: "yes", choices: [{ label: "L".repeat(500), token: { key: "k", op: "set", value: "v" } }] }];
     const copy = structuredClone(raw);
     const out = normaliseDialogue(raw);
     // The condition is sliced to 500 characters before conversion: one key of 500 "c"s.
     expect(out.nodes).toEqual([{ id: "n1", kind: "compare", key: "c".repeat(500), op: "set", value: null, x: 200, y: 0 }]);
     expect(out.lines[0].pages).toHaveLength(4000);
     expect(out.lines[0].once).toBe(false);
-    expect(out.lines[0].choices[0].label).toHaveLength(80);
+    expect(out.lines[0].choices[0].label).toHaveLength(400);
     expect(raw).toEqual(copy);
     expect(out.lines[0].choices[0].token).not.toBe(raw[0].choices[0].token);
   });
@@ -293,5 +293,12 @@ describe("newDialogueLine", () => {
     expect(newDialogueLine([line({ id: "l1" }), line({ id: "l3" })])).toMatchObject({ id: "l2", ...autoLinePos(2) });
     expect(newDialogueLine([], { x: 1.6, y: -3.4 })).toMatchObject({ x: 2, y: -3 });
     expect(newDialogueLine([], undefined, false).opening).toBe(false);
+  });
+  it("lists braces that can't be read, in lines and choices", () => {
+    const flow = normaliseDialogue({ lines: [{ id: "a", pages: "Hi {name", choices: [{ label: "{gold > 3}", token: null, goto: null }] }] });
+    expect(dialogueProblemItems(flow)).toEqual([
+      { itemId: "line:a", message: "Line a: a { is never closed" },
+      { itemId: "choices:a", message: "Line a, choice 1: {gold > 3}: a test needs ? and a text after it" },
+    ]);
   });
 });

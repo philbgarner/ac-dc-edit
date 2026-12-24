@@ -11,6 +11,7 @@ import { COMPARE_OP_SYMBOL, COMPARE_OPS, type DialogueCompareOp, type DialogueCo
 import {
   addChoice, addLineFromChoice, clearChoices, disconnectChoice, moveLine, removeChoice, removeLine, removeNode, setOpening, updateCondition, updateLine,
 } from "../../model/dialogueEdit";
+import { dialogueTextKeys } from "../../model/dialogueText";
 import { COL, freeSpot, LINE_H } from "../../model/dialogueLayout";
 import { formatTokenValue, parseTokenValue, type TokenOp } from "../../runtime/tokens";
 import { Checkbox } from "../controls/Checkbox";
@@ -29,7 +30,16 @@ const GATE_HELP = {
   not: "NOT holds when no input holds (NOR with several inputs).",
 } as const;
 
+const TOKEN_HELP = "{key} shows a quest token. {gold >= 10 ? Rich! : Poor.} shows one of two texts: test a token (key, !key, = != < <= > >=).";
+
 type OnFlow = (f: DialogueFlow | null) => void;
+
+/** The tokens the texts use that nothing in the project sets: misspelt, or set by the game itself. */
+function UnsetTokens({ texts, setKeys }: { texts: readonly string[]; setKeys: ReadonlySet<string> }) {
+  const unset = [...new Set(texts.flatMap(dialogueTextKeys))].filter((k) => !setKeys.has(k));
+  if (unset.length === 0) return null;
+  return <div className={base.help}>Nothing in this project sets {unset.join(", ")}: check the spelling, unless your game sets it.</div>;
+}
 
 /** ▲ / ▼ for an opening line, disabled at the first and last one. */
 function priorityButtons(flow: DialogueFlow, lineId: string, onChange: OnFlow) {
@@ -60,14 +70,15 @@ function Priority({ flow, onChange }: { flow: DialogueFlow; onChange: OnFlow }) 
   );
 }
 
-function LineFields({ flow, line, onChange }: { flow: DialogueFlow; line: DialogueLine; onChange: OnFlow }) {
+function LineFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; line: DialogueLine; onChange: OnFlow; setKeys: ReadonlySet<string> }) {
   return (
     <>
       <div className={base.palGroup}>Line <span className={base.muted}>{line.id}</span></div>
       <Row label="Text" title="A blank line starts a new page.">
         <TextArea rows={5} value={line.pages} onChange={(v) => onChange(updateLine(flow, line.id, { pages: v }))} />
       </Row>
-      <div className={base.help}>A blank line starts a new page.</div>
+      <div className={base.help}>A blank line starts a new page. {TOKEN_HELP}</div>
+      <UnsetTokens texts={[line.pages]} setKeys={setKeys} />
       {(line.opening || line.once) && (
         <Row label="Once">
           <Checkbox className={base.grow} checked={line.once} onChange={(on) => onChange(updateLine(flow, line.id, { once: on }))} label="Only once (skipped after it has played)" />
@@ -85,7 +96,7 @@ function LineFields({ flow, line, onChange }: { flow: DialogueFlow; line: Dialog
 }
 
 /** A line's choices block: each choice's label, token change and where it leads. */
-function ChoicesFields({ flow, line, onChange }: { flow: DialogueFlow; line: DialogueLine; onChange: OnFlow }) {
+function ChoicesFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; line: DialogueLine; onChange: OnFlow; setKeys: ReadonlySet<string> }) {
   const setChoice = (j: number, patch: Partial<DialogueChoice>) =>
     onChange(updateLine(flow, line.id, { choices: line.choices.map((c, k) => (k === j ? { ...c, ...patch } : c)) }));
   const at = line.choicesAt ?? line;
@@ -93,6 +104,8 @@ function ChoicesFields({ flow, line, onChange }: { flow: DialogueFlow; line: Dia
   return (
     <>
       <div className={base.palGroup}>Choices of <span className={base.muted}>{line.id}</span></div>
+      <div className={base.help}>{TOKEN_HELP}</div>
+      <UnsetTokens texts={line.choices.map((c) => c.label)} setKeys={setKeys} />
       {line.choices.map((c, j) => {
         const target = c.goto === null ? undefined : lineById(flow.lines, c.goto);
         return (
@@ -191,19 +204,21 @@ function ConditionFields({ flow, node, onChange, tokenKeys }: { flow: DialogueFl
   );
 }
 
-export function DialogueSidePanel({ flow, selected, onChange, tokenKeys }: {
+export function DialogueSidePanel({ flow, selected, onChange, tokenKeys, setKeys }: {
   flow: DialogueFlow;
   selected: string | null;
   onChange: OnFlow;
   tokenKeys: readonly string[];
+  /** The keys something in the project sets. */
+  setKeys: ReadonlySet<string>;
 }) {
   const problems = dialogueProblems(flow);
   const line = selected?.startsWith("line:") ? flow.lines.find((l) => `line:${l.id}` === selected) : undefined;
   const choicesOf = selected?.startsWith("choices:") ? flow.lines.find((l) => l.choices.length > 0 && `choices:${l.id}` === selected) : undefined;
   const node = selected?.startsWith("cond:") ? flow.nodes.find((n) => `cond:${n.id}` === selected) : undefined;
   let body;
-  if (line) body = <LineFields key={line.id} flow={flow} line={line} onChange={onChange} />;
-  else if (choicesOf) body = <ChoicesFields key={choicesOf.id} flow={flow} line={choicesOf} onChange={onChange} />;
+  if (line) body = <LineFields key={line.id} flow={flow} line={line} onChange={onChange} setKeys={setKeys} />;
+  else if (choicesOf) body = <ChoicesFields key={choicesOf.id} flow={flow} line={choicesOf} onChange={onChange} setKeys={setKeys} />;
   else if (node) body = <ConditionFields key={node.id} flow={flow} node={node} onChange={onChange} tokenKeys={tokenKeys} />;
   else if (selected === "start") body = <><div className={base.palGroup}>Start: the first of these whose condition holds plays</div><Priority flow={flow} onChange={onChange} /></>;
   else {

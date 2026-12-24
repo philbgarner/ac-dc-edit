@@ -7,12 +7,14 @@ import type { TokenOp, TokenValue } from "../runtime/tokens";
 import { isTokenValue } from "../runtime/tokens";
 import type { DialogueConditionNode } from "./dialogueCondition";
 import { conditionFromText, conditionHolds, conditionNodeProblems, MAX_LOADED_CONDITION_NODES, normaliseConditionNodes } from "./dialogueCondition";
+import { dialogueTextProblems } from "./dialogueText";
 
 export type { DialogueConditionNode, DialogueCompareOp } from "./dialogueCondition";
 
 export const MAX_DIALOGUE_LINES = 64;
 export const MAX_LINE_CHOICES = 4;
-export const MAX_CHOICE_LABEL = 80;
+/** As written: room for a few texts to pick from (dialogueText.ts). */
+export const MAX_CHOICE_LABEL = 400;
 export const MAX_PAGES_TEXT = 4000;
 /** Caps old condition text before it is converted to nodes (the migration only). */
 export const MAX_CONDITION_TEXT = 500;
@@ -33,7 +35,7 @@ export interface DialogueLine {
   id: string;
   /** The condition node wired into this line's condition pin; null = always. */
   when: string | null;
-  /** The text; blank lines split it into pages. */
+  /** The text; blank lines split it into pages. Quest tokens in braces are filled in when it is said (dialogueText.ts). */
   pages: string;
   /** Skipped by line picking once it has played. */
   once: boolean;
@@ -242,7 +244,9 @@ export function dialogueProblemItems(flow: DialogueFlow): { itemId: string; mess
   for (const l of flow.lines) {
     const itemId = `line:${l.id}`;
     if (splitPages(l.pages).length === 0) out.push({ itemId, message: `Line ${l.id} has no text` });
+    for (const p of dialogueTextProblems(l.pages)) out.push({ itemId, message: `Line ${l.id}: ${p}` });
     l.choices.forEach((c, j) => {
+      for (const p of dialogueTextProblems(c.label)) out.push({ itemId: `choices:${l.id}`, message: `Line ${l.id}, choice ${j + 1}: ${p}` });
       if (c.goto !== null && !lineById(flow.lines, c.goto)) out.push({ itemId: `choices:${l.id}`, message: `Line ${l.id}, choice ${j + 1} leads to a missing line` });
     });
     // With nothing on Start no line plays: one message below, not one per line.

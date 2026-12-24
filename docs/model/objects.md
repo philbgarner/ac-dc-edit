@@ -47,7 +47,7 @@ interface DialogueFlow {
 interface DialogueLine {
   id: string;             // stable, unique within the NPC ("l1", "l2"... the lowest unused number); choices jump by it
   when: string | null;    // the id of the condition node wired into the line's condition ("if") pin; null = always
-  pages: string;          // the text; blank lines split it into pages (at most 4000 chars)
+  pages: string;          // the text; blank lines split it into pages (at most 4000 chars); may hold {tokens}
   once: boolean;          // skipped by line picking once it has played
   choices: DialogueChoice[]; // at most 4
   x: number; y: number;   // flow chart position (whole numbers)
@@ -71,7 +71,7 @@ interface DialogueGateNode {
   x: number; y: number;
 }
 interface DialogueChoice {
-  label: string;          // trimmed, 1..80 chars
+  label: string;          // trimmed, 1..400 chars as written; may hold {tokens}
   token: { key: string; op: "set" | "clear" | "increment" | "decrement"; value: string | number | boolean | null } | null; // applied when chosen
   goto: string | null;    // a line id to jump to (kept even if no line has it), or null = end the talk
 }

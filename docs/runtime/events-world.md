@@ -160,10 +160,10 @@ its blocked cell). The raw `sim` event is a `move`, like a monster's. Not logged
 
 An NPC talk opened (`via` `"click"`, `"interact"` or `"bump"`), or a choice jumped to another line (`via: "jump"`).
 `pages` is the line's text split on blank lines (at least one page: `"…"` for a line with no text), `choices` its
-`{ index, label }`s (empty: show the pages, then call `endTalk()`), `x`/`z` where the NPC stands. The host pages through
-`pages` and calls `answerTalk(i)` or `endTalk()`. While a talk is open the clock stops (even mid-rest), actions are
-refused, nothing moves and no turn passes. The first page is also logged (`Bob: "Hello there."`). The payload type is
-`TalkEvent`.
+`{ index, label }`s (empty: show the pages, then call `endTalk()`), both with their quest tokens filled in as they are
+now ("Quest tokens in the text", 5b), and `x`/`z` where the NPC stands. The host pages through `pages` and calls
+`answerTalk(i)` or `endTalk()`. While a talk is open the clock stops (even mid-rest), actions are refused, nothing moves
+and no turn passes. The first page is also logged (`Bob: "Hello there."`). The payload type is `TalkEvent`.
 
 ### `talkchoice`
 
@@ -171,7 +171,7 @@ refused, nothing moves and no turn passes. The first page is also logged (`Bob: 
 
 `answerTalk` took a choice: fires before the choice's `tokenchange` (and `quest` broadcast) and before the next `talk`
 or the `talkend`. `token` is `{ key, op, value }` (`value` `null` = the op's default) or `null`; `goto` the line id it
-jumps to, or `null`.
+jumps to, or `null`. `label` is the one that was shown.
 
 ### `talkend`
 

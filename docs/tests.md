@@ -112,10 +112,10 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
 - NPC dialogue: the flow normaliser and its old-array conversion, taking older charts' safe lines off Start and its
   equivalence with the old rule, line picking and problems (`src/model/dialogue.test.ts`), comparators, gates, node
   clean-up, the condition text migration and its equivalence with the old parser
-  (`src/model/dialogueCondition.test.ts`), the flow chart edits (`src/model/dialogueEdit.test.ts`), free spots, choices
-  block placement and Arrange (`src/model/dialogueLayout.test.ts`), what a dropped wire does
-  (`src/components/dialogueFlow/flowDrop.test.ts`) and which block is under it
-  (`src/components/dialogueFlow/dropPoint.test.ts`), flow → React Flow nodes, edges and ids
+  (`src/model/dialogueCondition.test.ts`), quest tokens in the text (`src/model/dialogueText.test.ts`), the flow chart
+  edits (`src/model/dialogueEdit.test.ts`), free spots, choices block placement and Arrange
+  (`src/model/dialogueLayout.test.ts`), what a dropped wire does (`src/components/dialogueFlow/flowDrop.test.ts`) and
+  which block is under it (`src/components/dialogueFlow/dropPoint.test.ts`), flow → React Flow nodes, edges and ids
   (`src/components/dialogueFlow/flowView.test.ts`), wire routing (routes, lanes, spreading shared lanes and clear routes
   on hand-placed blocks in `src/components/dialogueFlow/wireRoute.test.ts`, the nodes and pins it reads in
   `src/components/dialogueFlow/flowRoutes.test.ts`, and the wire type and arrowhead in `flowView.test.ts`), talks in a

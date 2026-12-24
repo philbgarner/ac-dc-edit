@@ -15,7 +15,7 @@ import { dialogueProblemItems, MAX_DIALOGUE_LINES, normaliseDialogue, type Dialo
 import { MAX_CONDITION_NODES, type DialogueConditionNode } from "../../model/dialogueCondition";
 import { addCondition, addLine, clearChoices, connect, moveItems, moveLine, removeLine, removeNode } from "../../model/dialogueEdit";
 import { arrange, placeChoices } from "../../model/dialogueLayout";
-import { usedTokenKeys } from "../../runtime/tokens";
+import { setTokenKeys, usedTokenKeys } from "../../runtime/tokens";
 import { npcName } from "../../traps/registry";
 import Modal from "../controls/Modal";
 import { ChoicesNode, CompareNode, GateNode, LineNode, StartNode } from "./DialogueFlowNodes";
@@ -207,7 +207,7 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
             <MiniMap pannable zoomable />
           </ReactFlow>
         </div>
-        <DialogueSidePanel flow={flow} selected={selected} onChange={commit} tokenKeys={usedTokenKeys(store.project.levels)} />
+        <DialogueSidePanel flow={flow} selected={selected} onChange={commit} tokenKeys={usedTokenKeys(store.project.levels)} setKeys={setTokenKeys(store.project.levels)} />
       </div>
     </div>
   );
