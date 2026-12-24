@@ -43,6 +43,8 @@ export type DamageType =
  */
 export interface ItemGear {
   slot: 'weapon' | 'worn' | 'carried'
+  /** Weapons only: the dice a melee hit rolls while wielded ("1d8"). Absent = the party's own. */
+  damage?: string
   /** Weapons only: the type of the party's melee damage while wielded. Absent = the party's own. */
   damageType?: DamageType
   /** Damage of this type to the party is halved. */
@@ -57,6 +59,8 @@ export interface ItemGear {
 
 /** What all the gear in use adds up to (Game.getGear). */
 export interface GearTotals {
+  /** The wielded weapon's dice, in place of the party's own; absent when it has none. */
+  damage?: string
   /** The type of the party's melee damage now. */
   damageType: DamageType
   /** The damage types halved for the party, each once. */
@@ -65,6 +69,29 @@ export interface GearTotals {
   damageBonus: number
   /** Positive = better (taken off the descending AC). */
   acBonus: number
+}
+
+/**
+ * The magic in an item, cast with Game.castItem. Each casting takes a charge: with none left a consumable is
+ * used up, and any other item stays, spent.
+ */
+export interface ItemSpell {
+  /** "damage", "poison" and "charm" go at a monster in sight and always hit; "heal" and "detectMagic" work on the party. */
+  effect: 'damage' | 'poison' | 'charm' | 'heal' | 'detectMagic'
+  /** The spell's own name ("fire bolt"). */
+  name?: string
+  /** What damage, poison and heal roll. Absent = 1d6 (poison 1d4). */
+  dice?: string
+  /** Damage only. Absent = magic. */
+  damageType?: DamageType
+  /** How far away the target can be, in cells (1-12). Absent = 6. */
+  range?: number
+  /** Other hostile monsters this close to the target are hit too (0-4, absent = 0); Detect magic: its reach (0-12, absent = 4). */
+  radius?: number
+  /** Castings a new item holds (1-99). Absent = 1. */
+  charges?: number
+  /** The log line when cast; blank = "You cast <spell> from the <item>.". */
+  text?: string
 }
 
 /** A catalogue item (Project.items). Loot containers reference these by id and roll each into an ItemFound. */
@@ -87,6 +114,8 @@ export interface ItemDef {
   thrown?: ItemThrown
   /** What it does as gear; absent = nothing. */
   gear?: ItemGear
+  /** The magic in it; absent = none. */
+  spell?: ItemSpell
   /** Rolls a quality when an instance spawns; deeper levels roll better ones. */
   variableQuality?: boolean
   /** Absent = automatic "a"/"an"; "" = no article; anything else is used as written. */
@@ -125,6 +154,8 @@ export interface ItemFound {
   tint?: string
   tintStrength?: number
   effects?: SpriteEffect[]
+  /** Items with a spell: the castings left in this one (0 = spent). */
+  charges?: number
 }
 
 /** An item lying on a level's floor; x/z are continuous cell units. */
@@ -181,7 +212,33 @@ export type ThrowResult =
 /** dropItem()'s result. "key": keys can't be dropped. "busy": paused, busy, dead or loading. */
 export type DropResult = 'ok' | 'missing' | 'key' | 'busy'
 
-export type InventoryReason = 'pickup' | 'use' | 'drop' | 'throw' | 'restart' | 'checkpoint' | 'equip'
+/** A monster a spell hit (a charm: amount 0). */
+export interface SpellHit { id: string; amount: number; hp: number; dead: boolean }
+
+/** A monster castItem() could aim at now. */
+export interface SpellTarget { id: string; name: string; x: number; z: number; hostile: boolean }
+
+/** What a casting did; only the fields of its effect are there. */
+export interface SpellResult {
+  effect: ItemSpell['effect']
+  text: string
+  /** Castings left in the item. */
+  charges: number
+  target?: string
+  /** Every monster hit, the target first. */
+  hits?: SpellHit[]
+  /** HP the party got back. */
+  healed?: number
+  found?: MagicFound[]
+}
+
+/** castItem()'s result. Refusals pass no turn and use no charge. */
+export type CastResult =
+  | ({ ok: true } & SpellResult)
+  | { ok: false; reason: 'missing' | 'notCastable' | 'noCharges' | 'noTarget' | 'alreadyCharmed' | 'unhurt' | 'busy' }
+
+export type InventoryReason =
+  | 'pickup' | 'use' | 'drop' | 'throw' | 'restart' | 'checkpoint' | 'equip' | 'cast' | 'give'
 
 /** A player action for `Game.act`. */
 export type Action =
@@ -254,6 +311,15 @@ export interface Game {
   useItem(uid: string): Promise<UseResult>
   /** Throw a pack potion (an item with Thrown set) at the monster in the faced cell; passes a turn. */
   throwItem(uid: string): Promise<ThrowResult>
+  /**
+   * Cast the spell of a pack item (a staff, a scroll), taking a charge and passing a turn. At a monster: `target`,
+   * else the first of spellTargets(). It needn't be wielded.
+   */
+  castItem(uid: string, opts?: { target?: string }): Promise<CastResult>
+  /** The monsters castItem(uid) could aim at now, the one it picks by itself first. */
+  spellTargets(uid: string): SpellTarget[]
+  /** Put a new catalogue item in the pack, wielded or worn with `equip`. Null when the pack is full. No turn passes, nothing is logged. */
+  giveItem(itemId: string, opts?: { equip?: boolean }): InventoryEntry | null
   /** Drop a pack item in front of the player, passing a turn. Keys can't be dropped. */
   dropItem(uid: string, amount?: number): Promise<DropResult>
   /** The items on the current level's floor (all, or only `reachable` ones), oldest first. */
@@ -365,6 +431,8 @@ export interface GameEvents {
     changed: InventoryEntry[]
     reason: InventoryReason
   }
+  /** castItem() cast a spell; `item` as it was before, `x`/`z` the target's cell or the party's. */
+  spellcast: SpellResult & { levelId: string; turn: number; uid: string; item: ItemFound; name: string; x: number; z: number }
   furnituremove: FurnitureMoveEvent
   /** Furniture that gives light was lit or put out, by a link or by setLight ("host"). */
   light: { levelId: string; turn: number; id: string; name: string; x: number; z: number; on: boolean; by: "link" | "host"; text: string }
@@ -378,6 +446,8 @@ export interface LoadOptions {
   texturePack?: { image: string; json: string; height?: string }
   /** Folder or URL (ending in "/") of the sky images, for a game loaded from JSON. Default: the page's own folder. */
   skyBase?: string
+  /** The game's own items, added to the export's catalogue; one with the id of an item there takes its place. */
+  items?: ItemDef[]
   /** Overrides of the export's graphics settings, e.g. `{ cornerShading: 0.5, mipmaps: true }`. */
   graphics?: { bumpAmount?: number; cornerShading?: number; mipmaps?: boolean }
   on?: { [K in keyof GameEvents]?: (event: GameEvents[K]) => void }

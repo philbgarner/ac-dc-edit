@@ -49,6 +49,14 @@ pack is used instead of them. The export's `textureRoles` choose the wall, floor
 every atlas surface; without it every surface is flat. A non-string `height` rejects `load`, and so does a failed fetch:
 `Roguelike.load: couldn't load texturePack.height <url> (…)`.
 
+### `items`
+
+*Default:* none
+
+The game's own item definitions (`ItemDef[]`, section 3b), added to the export's catalogue; one with the id of an item
+there takes its place. They are cleaned like the editor's, `game.items` lists them, and `giveItem()` puts one in the
+pack. Anything but a list of items with an id and a name, each id once, rejects `load`.
+
 ### `skyBase`
 
 *Default:* `""` (the page's own folder)

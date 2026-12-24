@@ -222,7 +222,7 @@ export default function DebugPane(props: DebugPaneProps) {
             {snap.inventory.map((e) => (
               <div key={e.uid} className={base.row} title={e.uid}>
                 <span className={base.muted}>{e.slot} {e.side === "left" ? "L" : "R"}</span>
-                <span className={base.grow}>{e.equipped ? "(E) " : ""}{e.kind === "coins" ? `${e.amount ?? e.value} gp` : e.name}</span>
+                <span className={base.grow}>{e.equipped ? "(E) " : ""}{e.kind === "coins" ? `${e.amount ?? e.value} gp` : e.name}{e.charges === undefined ? "" : ` [${e.charges}]`}</span>
                 <span className={base.muted}>{e.kind}</span>
                 <button
                   disabled={paused || busy}
@@ -234,6 +234,11 @@ export default function DebugPane(props: DebugPaneProps) {
                   title="Throw it at the faced monster (items with Thrown set; passes a turn; not while paused)"
                   onClick={() => tryDo(() => session.throwItem(e.uid).then((r) => { if (!r.ok) setErr(`${e.name}: ${r.reason}`); }))}
                 >Throw</button>
+                <button
+                  disabled={paused || busy || !e.charges}
+                  title="Cast its spell at the nearest hostile monster, or on the party (items with a Spell and charges left; passes a turn; not while paused)"
+                  onClick={() => tryDo(() => session.castItem(e.uid).then((r) => { if (!r.ok) setErr(`${e.name}: ${r.reason}`); }))}
+                >Cast</button>
                 <button
                   disabled={paused || busy}
                   title="Drop it in front of you (all of a coin slot; passes a turn; not while paused)"

@@ -105,9 +105,17 @@ treasure sprite.
   logging "You wield / put away / put on / take off the \<baseName>.", firing `inventory` with reason `"equip"` and
   passing a turn. One weapon and one worn item can be in use. A **carried** item works just by being in the pack, and
   copies of one catalogue item count once (different ones add up; a type is resisted once however many resist it). A
-  wielded weapon sets the party's melee damage type (none = the party's own); the party keeps its damage dice. Bonuses
-  are added when a blow is rolled, so the party's stats stay the base values. Dropping equipped gear takes it off, a
-  floor item is never equipped, and `restart()` empties the pack. Gear lasts across levels and is saved in checkpoints.
+  wielded weapon sets the party's melee damage type and dice (none = the party's own; the party's own `damageBonus`
+  still counts). Bonuses are added when a blow is rolled, so the party's stats stay the base values. Dropping equipped
+  gear takes it off, a floor item is never equipped, and `restart()` empties the pack. Gear lasts across levels and is
+  saved in checkpoints.
+- **Spells.** An item with a catalogue `spell` (section 3b), a staff or a scroll say, holds `charges` castings (on the
+  `ItemFound`, saved in checkpoints). `castItem(uid)` takes one and passes a turn; the item needn't be wielded. At 0 a
+  consumable is used up (leaving its `use.empty`), and any other item stays, spent. **damage**, **poison** and **charm**
+  go at a monster in range and sight and always hit, with no save; hostile monsters in sight within `radius` of it are
+  hit too (never the party or a peaceful or charmed monster). Damage is one roll for all, halved for those that resist
+  its type, and they turn on the party as after a blow; poison and charm then work as for a thrown potion. **heal**
+  rolls its dice for the party (refused at full HP) and **detectMagic** works as `detectMagic()`, radius 4 unless set.
 - **Keys.** Locked doors' `keyItemIds` are matched against the pack (unless the host passes `hasItem`). Using a key on a
   door doesn't consume it.
 - **Lifetime.** The pack persists across levels and empties on `restart()`.

@@ -11,7 +11,7 @@
  * Link actions can activate, toggle, enable/disable, open/close or lock/unlock targets,
  * so chains like plate → timer → darts → alarm fall out naturally.
  */
-import type { CellRef, Facing, ItemDef, Level, Link, PlacedObject, TriggerEvent } from "../model/types";
+import type { CellRef, Facing, ItemDef, ItemSpell, Level, Link, PlacedObject, TriggerEvent } from "../model/types";
 import { adHocItem, coinSlots, coinSprite, coinTier, deriveValue, gemTier, itemIdsOf, itemLookOf, placedItemGold, withCleanLook } from "../model/items";
 import type { SpriteEffect } from "../model/spriteEffects";
 import { articleFor, itemDisplayName, qualityValue, rollQuality, valueTierOf, type QualityId } from "../model/quality";
@@ -29,6 +29,7 @@ import { droppedFurnitureOf, leavesDebris, sealBlockIdOf, sealPieceId, sealPiece
 import { scatter, unitStep, type FloorPoint } from "./scatter";
 import { illusionBlocks, illusionLook, type IllusionLook } from "./illusion";
 import { magicTargets, seeThroughText } from "./detectMagic";
+import { fullCharges, spellDamageType, spellDice, spellNeedsTarget } from "../model/spells";
 import { ANY_FLUID } from "../model/fluids";
 import { givesLight, lightSwitch } from "../model/lights";
 import { DEFAULT_MELEE_DAMAGE_TYPE, damageTypeList, damageTypeOf, type DamageType, type Hit } from "../model/damage";
@@ -286,6 +287,8 @@ export interface ItemFound {
    * Hosts that draw floor items themselves must skip these.
    */
   noSprite?: boolean;
+  /** Items with a spell: the castings left in this one (0 = spent). */
+  charges?: number;
   /** Sprite tint (lowercase `#rrggbb`) copied from the catalogue item; absent = none. */
   tint?: string;
   /** Tint strength in (0, 1); absent = 1. */
@@ -334,9 +337,10 @@ export function coinFields(gp: number): Pick<ItemFound, "name" | "kind" | "value
  */
 export function itemFromDef(d: ItemDef, uid: string, rng: Rng, depth = 1): ItemFound {
   const base = deriveValue(d, rng);
+  const extra = { ...(d.spell ? { charges: fullCharges(d.spell) } : {}), ...itemLookOf(d) };
   if (!d.variableQuality) {
     const parts = { baseName: d.name, article: d.article };
-    return { uid, defId: d.id, name: itemDisplayName(parts), baseName: d.name, article: articleFor(parts), sprite: d.sprite, kind: d.kind, valueTier: d.valueTier, value: base, slots: d.slots, ...itemLookOf(d) };
+    return { uid, defId: d.id, name: itemDisplayName(parts), baseName: d.name, article: articleFor(parts), sprite: d.sprite, kind: d.kind, valueTier: d.valueTier, value: base, slots: d.slots, ...extra };
   }
   const q = rollQuality(depth, rng);
   const value = qualityValue(base, q);
@@ -344,7 +348,7 @@ export function itemFromDef(d: ItemDef, uid: string, rng: Rng, depth = 1): ItemF
   return {
     uid, defId: d.id, name: itemDisplayName(parts), baseName: d.name, article: articleFor(parts),
     quality: q.id, qualityWord: q.word, qualitySymbol: q.symbol,
-    sprite: d.sprite, kind: d.kind, valueTier: valueTierOf(value), value, slots: d.slots, ...itemLookOf(d),
+    sprite: d.sprite, kind: d.kind, valueTier: valueTierOf(value), value, slots: d.slots, ...extra,
   };
 }
 
@@ -825,6 +829,13 @@ export interface Simulator {
    * charmed, not hostile, disengaged. `player`: where the party stands.
    */
   throwAt(id: string, effect: "poison" | "charm", turn: number, player?: CellRef): SimEvent[];
+  /**
+   * The party's spell lands on active monster `id` (alive, not dormant; throws otherwise) and on the hostile
+   * ones standing on `burst` cells. It always hits. "damage" and "poison" roll the dice once for all of them;
+   * poison then poisons as throwAt does; "charm" charms. Whoever is hurt is provoked and (unless static)
+   * engaged as by a party attack. `player`: where the party stands, and the bolt starts.
+   */
+  castAt(id: string, spell: Pick<ItemSpell, "effect" | "dice" | "damageType">, burst: readonly CellRef[], turn: number, player: CellRef): SimEvent[];
   /**
    * The party walks into charmed monster `id`: it moves to `partyCell` (the party's cell; a "move"
    * event) and triggers set to who = monster or any go off under it, as for a pushed monster. Throws
@@ -1799,6 +1810,29 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
   }
 
   const hpNote = (ms: MonsterState) => (ms.dead ? " — it dies!" : ` (${ms.hp}/${ms.maxHp} HP)`);
+
+  /** After a hit with poison (a thrown bottle, a spell): the living are poisoned and, unless charmed, fight back. */
+  function poisonMonster(m: PlacedObject, ms: MonsterState) {
+    if (ms.dead) { monsterDied(m); return; }
+    const fresh = ms.poisoned <= 0;
+    ms.poisoned = POISON_TURNS;
+    emit({ kind: "effect", sourceId: m.id, poison: { id: m.id, turns: POISON_TURNS }, text: `${capital(theName(m))} ${fresh ? "is poisoned!" : "is poisoned afresh!"}` });
+    // Attacking anything makes it fight back, but only a party attack (bump, click, interact) breaks a charm.
+    if (ms.charmed) return;
+    provoke(m, ms);
+    afterPartyHit(m, ms);
+  }
+
+  /** Charmed for good (a thrown philter, a spell): peaceful, out of the fight, following the party. */
+  function charmMonster(m: PlacedObject, ms: MonsterState, fx: TrapFx) {
+    const brain = S.brains.get(m.id)!;
+    ms.charmed = true;
+    ms.hostile = false;
+    brain.lastSeen = null;
+    brain.returning = false;
+    setEngaged(m, ms, false);
+    emit({ kind: "effect", sourceId: m.id, charm: { id: m.id }, fx, text: `${capital(theName(m))} falls in love with you!` });
+  }
 
   /**
    * The party's attack (TurnInput.attack): one swing at the monster on `cell`. d20 + attackBonus
@@ -3807,33 +3841,51 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       if (player) S.lastPlayer = player;
       reserved = [];
       events = [];
-      const name = capital(theName(m));
       if (effect === "poison") {
         // The impact: 1d4, no save.
         const amount = Math.max(1, rollDice("1d4", rng));
         dealToMonster(m, { amount, type: "poison" }, (dealt) => ({
           sourceId: m.id, fx: { preset: "poison", cells: [posOf(m)] },
-          text: `${name} is splashed with poison for ${dealt}${hpNote(ms)}`,
+          text: `${capital(theName(m))} is splashed with poison for ${dealt}${hpNote(ms)}`,
         }));
-        if (ms.dead) monsterDied(m);
-        else {
-          const fresh = ms.poisoned <= 0;
-          ms.poisoned = POISON_TURNS;
-          emit({ kind: "effect", sourceId: m.id, poison: { id: m.id, turns: POISON_TURNS }, text: `${name} ${fresh ? "is poisoned!" : "is poisoned afresh!"}` });
-          // Attacking anything makes it fight back, but only a party attack (bump, click, interact) breaks a charm.
-          if (!ms.charmed) {
-            provoke(m, ms);
-            afterPartyHit(m, ms);
-          }
+        poisonMonster(m, ms);
+      } else charmMonster(m, ms, { preset: "charm", cells: [posOf(m)] });
+      processPending(0);
+      sweepEngaged();
+      return events;
+    },
+    castAt(id, spell, burst, t, player) {
+      const m = monsterById.get(id);
+      const ms = S.monsters.get(id);
+      if (!m || !ms) throw new Error(`No monster "${id}" on this level`);
+      if (!active(ms)) throw new Error(`${capital(theName(m))} can't be hit by a spell (${ms.dead ? "dead" : "dormant"})`);
+      if (!spellNeedsTarget(spell.effect)) throw new Error(`A "${spell.effect}" spell isn't cast at a monster`);
+      S.turn = t;
+      S.lastPlayer = player;
+      reserved = [];
+      events = [];
+      const type = spellDamageType(spell);
+      const to = posOf(m);
+      const others = monsterObjs.filter((k) => {
+        const ks = S.monsters.get(k.id)!;
+        return k.id !== id && active(ks) && ks.hostile && !ks.charmed && burst.some((c) => c.x === ks.x && c.z === ks.z);
+      });
+      // Only the first event draws the bolt; it bursts over every cell the spell reaches.
+      const bolt: TrapFx = { preset: `spell:${spell.effect === "charm" ? "charm" : type}`, cells: burst.length ? [...burst] : [to], from: { ...player }, to };
+      const amount = spell.effect === "charm" ? 0 : Math.max(1, rollDice(spellDice(spell), rng));
+      for (const k of [m, ...others]) {
+        const ks = S.monsters.get(k.id)!;
+        const fx = k === m ? { fx: bolt } : {};
+        if (spell.effect === "charm") {
+          charmMonster(k, ks, k === m ? bolt : { preset: "charm", cells: [posOf(k)] });
+          continue;
         }
-      } else {
-        const brain = S.brains.get(m.id)!;
-        ms.charmed = true;
-        ms.hostile = false;
-        brain.lastSeen = null;
-        brain.returning = false;
-        setEngaged(m, ms, false);
-        emit({ kind: "effect", sourceId: m.id, charm: { id: m.id }, fx: { preset: "charm", cells: [posOf(m)] }, text: `${name} falls in love with you!` });
+        dealToMonster(k, { amount, type }, (dealt) => ({ sourceId: k.id, ...fx, text: `${capital(theName(k))} takes ${dealt} ${type} damage${hpNote(ks)}` }));
+        if (spell.effect === "poison") poisonMonster(k, ks);
+        else {
+          provoke(k, ks);
+          afterPartyHit(k, ks);
+        }
       }
       processPending(0);
       sweepEngaged();

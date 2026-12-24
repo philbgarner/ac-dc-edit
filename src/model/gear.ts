@@ -1,5 +1,6 @@
 /** Gear rules: what wielded, worn and carried items do for the party. Pure. */
 import type { ItemDef, ItemGear } from "./types";
+import { parseDice } from "../traps/dice";
 import { isDamageType, type DamageType, type Hit } from "./damage";
 
 export const GEAR_SLOTS: readonly ItemGear["slot"][] = ["weapon", "worn", "carried"];
@@ -7,6 +8,8 @@ export const MAX_GEAR_BONUS = 9;
 
 /** What all the gear in use adds up to. */
 export interface GearTotals {
+  /** The dice of the wielded weapon, in place of the party's own; absent when it has none. */
+  damage?: string;
   /** The type of the party's melee damage now. */
   damageType: DamageType;
   /** The damage types halved for the party, each once. */
@@ -33,7 +36,7 @@ function bonusOf(v: unknown): number | undefined {
 
 /**
  * Valid gear, or undefined when `raw` isn't an object with a known slot. Unknown damage types and zero or
- * non-number bonuses are dropped; bonuses are rounded and clamped; damageType is kept on weapons only.
+ * non-number bonuses are dropped; bonuses are rounded and clamped; damage (readable dice) and damageType are kept on weapons only.
  * The key order is fixed (level import compares items as JSON).
  */
 export function normaliseGear(raw: unknown): ItemGear | undefined {
@@ -42,6 +45,7 @@ export function normaliseGear(raw: unknown): ItemGear | undefined {
   const slot = GEAR_SLOTS.find((s) => s === r.slot);
   if (!slot) return undefined;
   const gear: ItemGear = { slot };
+  if (slot === "weapon" && typeof r.damage === "string" && parseDice(r.damage)) gear.damage = r.damage.trim();
   const damageType = slot === "weapon" ? typeOrNone(r.damageType) : undefined;
   if (damageType) gear.damageType = damageType;
   const resist = typeOrNone(r.resist);
@@ -86,6 +90,7 @@ export function activeGear(entries: readonly GearEntry[], itemById: ReadonlyMap<
 export function gearTotals(entries: readonly GearEntry[], itemById: ReadonlyMap<string, ItemDef>, baseType: DamageType): GearTotals {
   const t: GearTotals = { damageType: baseType, resists: [], attackBonus: 0, damageBonus: 0, acBonus: 0 };
   for (const g of activeGear(entries, itemById)) {
+    if (g.slot === "weapon" && g.damage) t.damage = g.damage;
     if (g.slot === "weapon" && g.damageType) t.damageType = g.damageType;
     if (g.resist && !t.resists.includes(g.resist)) t.resists.push(g.resist);
     t.attackBonus += g.attackBonus ?? 0;
@@ -118,7 +123,7 @@ export function resistHit(hit: Hit, resists: readonly DamageType[]): { amount: n
 /** One line for the debugger: "fire · resists cold, acid · +1 to hit · +2 damage · -1 AC". */
 export function gearText(t: GearTotals): string {
   const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
-  const parts: string[] = [t.damageType];
+  const parts: string[] = [t.damage ? `${t.damage} ${t.damageType}` : t.damageType];
   if (t.resists.length) parts.push(`resists ${t.resists.join(", ")}`);
   if (t.attackBonus) parts.push(`${signed(t.attackBonus)} to hit`);
   if (t.damageBonus) parts.push(`${signed(t.damageBonus)} damage`);

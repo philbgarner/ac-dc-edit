@@ -1,8 +1,11 @@
 import { useState } from "react";
 import type { EditorStore } from "../../model/store";
-import type { ItemDef, ItemGear, ItemKind } from "../../model/types";
+import type { ItemDef, ItemGear, ItemKind, ItemSpell } from "../../model/types";
 import { DAMAGE_TYPES, PICKABLE_DAMAGE_TYPES, type DamageType } from "../../model/damage";
 import { MAX_GEAR_BONUS } from "../../model/gear";
+import { isValidDice } from "../../traps/dice";
+import { DETECT_MAGIC_RADIUS } from "../../traps/detectMagic";
+import { DEFAULT_SPELL_DAMAGE_TYPE, fullCharges, MAX_SPELL_BURST, MAX_SPELL_CHARGES, MAX_SPELL_NAME, MAX_SPELL_RANGE, spellDice, spellNeedsTarget, spellRange, spellRolls } from "../../model/spells";
 import type { AtlasBundle } from "../../engine/placeholderAtlas";
 import { ITEM_KINDS, MAX_ARTICLE, MAX_HEAL, MAX_SLOTS, TIER_LABELS, TIER_VALUES, type ValueTier } from "../../model/items";
 import { autoArticle, itemDisplayName } from "../../model/quality";
@@ -28,6 +31,7 @@ export default function ItemsPanel({ store, atlas }: { store: EditorStore; atlas
   const missingAtlas = store.missingAtlasItems().length;
   const set = (patch: Partial<ItemDef>) => sel && store.updateItem(sel.id, patch);
   const setGear = (patch: Partial<ItemGear>) => sel?.gear && set({ gear: { ...sel.gear, ...patch } });
+  const setSpell = (patch: Partial<ItemSpell>) => sel?.spell && set({ spell: { ...sel.spell, ...patch } });
   const used = sel ? store.itemUsage(sel.id) : 0;
 
   return (
@@ -52,7 +56,7 @@ export default function ItemsPanel({ store, atlas }: { store: EditorStore; atlas
           <div key={i.id} className={`${base.listItem} ${i.id === selId ? base.listItemActive : ""}`} onClick={() => setSelId(i.id)}>
             <SpriteThumb atlas={atlas} name={i.sprite} size={24} />
             <span className={base.grow}>{i.name}</span>
-            <span className={base.muted}>{i.variableQuality ? "{v} · " : ""}{i.kind}{i.gear && i.kind !== "consumable" ? ` · ${i.gear.slot}` : ""} · T{i.valueTier} · {i.slots}sl</span>
+            <span className={base.muted}>{i.variableQuality ? "{v} · " : ""}{i.gear && i.kind !== "consumable" ? i.gear.slot : i.kind}{i.spell ? ` · x${fullCharges(i.spell)}` : ""} · T{i.valueTier} · {i.slots}sl</span>
           </div>
         ))}
       </div>
@@ -149,6 +153,11 @@ export default function ItemsPanel({ store, atlas }: { store: EditorStore; atlas
               {sel.gear && (
                 <>
                   {sel.gear.slot === "weapon" && (
+                    <Row label="Damage" title="The dice a melee hit rolls while wielded, such as 1d8 or 2d4+1 (blank = the party's own)">
+                      <TextInput value={sel.gear.damage ?? ""} placeholder="(the party's own)" validate={(v) => v.trim() === "" || isValidDice(v)} onChange={(v) => setGear({ damage: v.trim() || undefined })} />
+                    </Row>
+                  )}
+                  {sel.gear.slot === "weapon" && (
                     <Row label="Damage type" title="The type of the party's melee damage while wielded">
                       <Select<string>
                         className={base.grow}
@@ -174,6 +183,53 @@ export default function ItemsPanel({ store, atlas }: { store: EditorStore; atlas
                   <NumberRow label="AC bonus" unit="" title="Positive is better: it lowers the party's AC" value={sel.gear.acBonus ?? 0} min={-MAX_GEAR_BONUS} max={MAX_GEAR_BONUS} onChange={(v) => setGear({ acBonus: v })} />
                 </>
               )}
+            </>
+          )}
+          <Row label="Spell" title="The magic in it, cast from the pack: at a monster in sight (Damage, Poison, Charm) or on the party (Heal, Detect magic). Each casting takes a charge">
+            <Select<"" | ItemSpell["effect"]>
+              className={base.grow}
+              value={sel.spell?.effect ?? ""}
+              options={[
+                { value: "", label: "None" }, { value: "damage", label: "Damage" }, { value: "poison", label: "Poison" }, { value: "charm", label: "Charm" },
+                { value: "heal", label: "Heal" }, { value: "detectMagic", label: "Detect magic" },
+              ]}
+              onChange={(effect) => set({ spell: effect ? { ...sel.spell, effect } : undefined })}
+            />
+          </Row>
+          {sel.spell && (
+            <>
+              <Row label="Spell name" title="The spell's own name, used in the log">
+                <TextInput value={sel.spell.name ?? ""} placeholder="fire bolt" validate={(v) => v.trim().length <= MAX_SPELL_NAME} onChange={(v) => setSpell({ name: v })} />
+              </Row>
+              <NumberRow
+                label="Charges" unit="" title="Castings a new one holds. With none left a consumable is used up (it leaves its Becomes item); anything else stays, spent"
+                value={fullCharges(sel.spell)} min={1} max={MAX_SPELL_CHARGES} onChange={(v) => setSpell({ charges: v })}
+              />
+              {spellRolls(sel.spell.effect) && (
+                <Row label="Spell dice" title="The damage or healing it rolls, such as 2d6">
+                  <TextInput value={sel.spell.dice ?? ""} placeholder={spellDice({ effect: sel.spell.effect })} validate={(v) => v.trim() === "" || isValidDice(v)} onChange={(v) => setSpell({ dice: v.trim() || undefined })} />
+                </Row>
+              )}
+              {sel.spell.effect === "damage" && (
+                <Row label="Spell type" title="The type of its damage">
+                  <Select<DamageType>
+                    className={base.grow} value={sel.spell.damageType ?? DEFAULT_SPELL_DAMAGE_TYPE}
+                    options={DAMAGE_TYPES.map((d) => ({ value: d, label: d }))} onChange={(damageType) => setSpell({ damageType })}
+                  />
+                </Row>
+              )}
+              {spellNeedsTarget(sel.spell.effect) && (
+                <>
+                  <NumberRow label="Range" unit="cells" title="How far away its target can be" value={spellRange(sel.spell)} min={1} max={MAX_SPELL_RANGE} onChange={(v) => setSpell({ range: v })} />
+                  <NumberRow label="Burst" unit="cells" title="Hostile monsters this close to the target are hit too (0 = the target only)" value={sel.spell.radius ?? 0} min={0} max={MAX_SPELL_BURST} onChange={(v) => setSpell({ radius: v })} />
+                </>
+              )}
+              {sel.spell.effect === "detectMagic" && (
+                <NumberRow label="Reach" unit="cells" title="How far it detects magic" value={sel.spell.radius ?? DETECT_MAGIC_RADIUS} min={0} max={MAX_SPELL_RANGE} onChange={(v) => setSpell({ radius: v })} />
+              )}
+              <Row label="Cast text" title="The log line when it's cast (blank = &quot;You cast <spell> from the <item>.&quot;)">
+                <TextInput value={sel.spell.text ?? ""} placeholder={`You cast ${sel.spell.name ?? "it"} from the ${sel.name}.`} onChange={(v) => setSpell({ text: v })} />
+              </Row>
             </>
           )}
           <Row label="Value tier" title="The player-facing value hint">

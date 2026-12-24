@@ -46,7 +46,7 @@
  * puts it (or a stored one) back. Doors are remembered per level, so revisits keep them as left.
  */
 import { attachKeybindings, isWalkableCell, type DungeonHandle, type VoxelPour } from "atomic-core";
-import type { CellRef, Facing, GraphicsSettings, ItemDef, Level, ObjectKind, PlacedObject, PlayMode } from "../model/types";
+import type { CellRef, Facing, GraphicsSettings, ItemDef, ItemSpell, Level, ObjectKind, PlacedObject, PlayMode } from "../model/types";
 import { isSnapped, isTripwire } from "../engine/tripwire";
 import { canDisarmNow, disarmBlock, disarmCandidates, reachCells, reachable as disarmReach, type DisarmBlock } from "../traps/disarm";
 import { withCleanLook } from "../model/items";
@@ -112,7 +112,8 @@ import { roomGraphView, type RoomGraph } from "../model/roomGraph";
 import { COMBAT_STAT_DEFAULTS, createParty, type HpChange, type PartyDef, type StatChange } from "./party";
 import { matchingKey, tokenUnlocks } from "./keys";
 import { describeHover, type HoverObject } from "./hover";
-import { createInventory, diffInventory, gpOf, itemThrowEffect, itemThrownOf, itemUseEffect, itemUseOf, bareItem, type DropResult, type InventoryEntry, type InventoryOptions, type ThrowResult, type UseResult } from "./inventory";
+import { createInventory, diffInventory, gpOf, itemThrowEffect, itemThrownOf, itemUseEffect, itemUseOf, bareItem, type CastResult, type DropResult, type InventoryEntry, type InventoryOptions, type SpellHit, type SpellResult, type SpellTarget, type ThrowResult, type UseResult } from "./inventory";
+import { castText, chargesLeft, itemSpellOf, spellDice, spellNeedsTarget, spellRange } from "../model/spells";
 import { equipSlotOf, gearTotals, resistHit, staleEquipped, type GearTotals } from "../model/gear";
 import { isTyping } from "./isTyping";
 import { createStateRng } from "./rng";
@@ -516,11 +517,18 @@ export interface SessionEvents {
    * "checkpoint" always fires after restoreCheckpoint() (with the saved pack). "throw": throwItem()
    * took the potion out of the pack (its empty bottle lands on the floor, not in the pack).
    * "equip": useItem() wielded, put on or took off gear (a swap lists both entries in `changed`).
+   * "cast": castItem() took a charge (the item in `changed`, or in `removed` when used up). "give": giveItem().
    */
   inventory: At & {
     items: InventoryEntry[]; added: InventoryEntry[]; removed: InventoryEntry[]; changed: InventoryEntry[];
-    reason: "pickup" | "use" | "drop" | "throw" | "restart" | "checkpoint" | "equip";
+    reason: "pickup" | "use" | "drop" | "throw" | "restart" | "checkpoint" | "equip" | "cast" | "give";
   };
+  /**
+   * castItem() cast the spell of pack item `uid`; `item` is as it was before. The other fields are the
+   * SpellResult; `x`/`z` is the target's cell, or the party's for a spell on itself. Fires after "inventory" (reason
+   * "cast") and the "monster", "hp", "magicdetected" and "encounter" events it causes, before the turn passes.
+   */
+  spellcast: At & SpellResult & { uid: string; item: ItemFound; name: string; x: number; z: number };
   /**
    * throwItem() threw a potion at the monster `target` on cell `x`/`z`. `item` is the thrown pack
    * item; `effect` what it did; `amount` (poison only) the impact damage, `hp` the monster's HP after
@@ -881,6 +889,26 @@ export interface Session {
    * or "busy" (paused, mid-action, dead or loading). Throws on a uid that isn't a non-empty string.
    */
   throwItem(uid: string): Promise<ThrowResult>;
+  /**
+   * Cast the spell of a pack item (ItemDef.spell: a staff, a scroll), taking one of its charges and passing a
+   * turn. It needn't be wielded. Damage, poison and charm go at `opts.target` (a monster's id), else at the
+   * first of spellTargets(uid), and always hit; hostile monsters within the spell's radius of it are hit too.
+   * At 0 charges a consumable leaves the pack (its `use.empty` takes the slot) and any other item stays, spent. Resolves
+   * CastResult; refusals pass no turn. Throws on a uid that isn't a string or bad opts.
+   */
+  castItem(uid: string, opts?: { target?: string }): Promise<CastResult>;
+  /**
+   * The monsters castItem(uid) could aim at now: alive, released, in the spell's range and in sight. The one it picks by
+   * itself comes first: fighting the party, then hostile, then nearest. Peaceful ones are listed last, and are only
+   * picked by a charm or when faced. Empty for a spell that takes no target or an unknown uid.
+   */
+  spellTargets(uid: string): SpellTarget[];
+  /**
+   * Put a new item of the catalogue in the pack (a starting kit, a quest reward): its entry, or null when the
+   * pack is full. `equip`: wield or wear it at once, taking off the one in its slot. Fires "inventory" (reason "give");
+   * logs nothing and passes no turn; works while paused. Throws on an unknown id or while no level is loaded.
+   */
+  giveItem(itemId: string, opts?: { equip?: boolean }): InventoryEntry | null;
   /**
    * Drop a pack item in front of the player, passing a turn (as useItem). A coin slot drops all its
    * gp, or `amount` gp (the slot empties at 0). Resolves "ok", "missing", "key" (keys can't be
@@ -1265,6 +1293,8 @@ export function createSession(opts: SessionOptions): Session {
   /** The party's pack (host input validated here too). */
   const pack = createInventory(opts.inventory);
   const itemById = new Map((opts.items ?? []).map((d) => [d.id, d]));
+  /** Items giveItem() has made. */
+  let givenSeq = 0;
   if (opts.depthOf !== undefined && typeof opts.depthOf !== "function") throw new Error("Roguelike: depthOf must be a function (levelId) => depth");
   if (opts.levelOrder !== undefined && (!Array.isArray(opts.levelOrder) || !opts.levelOrder.every((id) => typeof id === "string")))
     throw new Error("Roguelike: levelOrder must be an array of level id strings");
@@ -1700,10 +1730,12 @@ export function createSession(opts: SessionOptions): Session {
     const d = COMBAT_STAT_DEFAULTS;
     const p = party.state();
     const s = (k: keyof typeof d) => (Object.prototype.hasOwnProperty.call(p.stats, k) && Number.isFinite(p.stats[k]) ? p.stats[k]! : d[k]);
-    const count = Math.max(1, Math.round(s("damageDice")));
-    const die = Math.max(1, Math.round(s("damageDie")));
     const gear = gearNow();
-    const bonus = Math.round(s("damageBonus")) + gear.damageBonus;
+    // A weapon's own dice replace the party's; a flat number is 1d1 and the rest.
+    const own = gear.damage === undefined ? null : parseDice(gear.damage);
+    const count = own ? Math.max(1, own.count) : Math.max(1, Math.round(s("damageDice")));
+    const die = own ? Math.max(1, own.sides) : Math.max(1, Math.round(s("damageDie")));
+    const bonus = Math.round(s("damageBonus")) + gear.damageBonus + (own ? own.modifier - (own.count === 0 ? 1 : 0) : 0);
     return {
       damageType: gear.damageType,
       ac: s("ac") - gear.acBonus, attackBonus: s("attackBonus") + gear.attackBonus, down: p.down,
@@ -3313,18 +3345,22 @@ export function createSession(opts: SessionOptions): Session {
     }, () => true);
   }
 
+  /** Mark `uid` as the item in use in its slot, taking off the one there. */
+  function equipOnly(uid: string, slot: "weapon" | "worn"): void {
+    for (const k of pack.entries()) {
+      if (k.equipped && k.defId !== null && equipSlotOf(k.kind, itemById.get(k.defId)?.gear) === slot) pack.setEquipped(k.uid, false);
+    }
+    pack.setEquipped(uid, true);
+  }
+
   /** Put a weapon or worn item in use (taking off the one in its slot), or take it off. Passes a turn. */
   function toggleGear(cur: Current, e: InventoryEntry, slot: "weapon" | "worn"): Promise<UseResult> {
     interruptRest("input");
     return runTask(cur, async (): Promise<UseResult> => {
       const before = pack.entries();
       const on = !e.equipped;
-      if (on) {
-        for (const k of before) {
-          if (k.equipped && k.defId !== null && equipSlotOf(k.kind, itemById.get(k.defId)?.gear) === slot) pack.setEquipped(k.uid, false);
-        }
-      }
-      pack.setEquipped(e.uid, on);
+      if (on) equipOnly(e.uid, slot);
+      else pack.setEquipped(e.uid, false);
       const verb = slot === "weapon" ? (on ? "wield" : "put away") : on ? "put on" : "take off";
       const text = `You ${verb} the ${e.baseName ?? e.name}.`;
       log("info", text);
@@ -3435,6 +3471,118 @@ export function createSession(opts: SessionOptions): Session {
       if (!dead && current === cur && !destroyed) await passTurn(cur);
       return { ok: true, text: effect.text, target, effect: effect.effect, empty };
     }, () => true);
+  }
+
+  /** The monsters a spell could go at now, the one it picks by itself first (see spellTargets()). */
+  function spellTargetsOf(cur: Current, spell: ItemSpell): SpellTarget[] {
+    if (!spellNeedsTarget(spell.effect)) return [];
+    const p = playerCell(cur);
+    const w = cur.level.width;
+    const reach = new Set<number>();
+    visibleWithin(p, spellRange(spell), sightBlocked(cur), (x, z) => { reach.add(z * w + x); });
+    const list: { t: SpellTarget; rank: number; far: number }[] = [];
+    for (const o of cur.level.objects) {
+      const ms = o.kind === "monster" ? cur.sim.monsterState(o.id) : undefined;
+      if (!ms || ms.dead || ms.dormant || !reach.has(ms.z * w + ms.x)) continue;
+      list.push({
+        t: { id: o.id, name: monsterNameOf(o), x: ms.x, z: ms.z, hostile: ms.hostile },
+        rank: ms.engaged ? 0 : ms.hostile ? 1 : ms.charmed ? 3 : 2,
+        far: Math.hypot(ms.x - p.x, ms.z - p.z),
+      });
+    }
+    return list.sort((a, b) => a.rank - b.rank || a.far - b.far).map((k) => k.t);
+  }
+
+  function spellTargets(uidIn: string): SpellTarget[] {
+    const e = pack.get(requireUid(uidIn, "spellTargets"));
+    const spell = e && itemSpellOf(e, itemById);
+    return current && spell ? spellTargetsOf(current, spell) : [];
+  }
+
+  async function castFromPack(uidIn: string, optsIn?: { target?: string }): Promise<CastResult> {
+    const uid = requireUid(uidIn, "castItem");
+    if (optsIn !== undefined && (optsIn === null || typeof optsIn !== "object" || Array.isArray(optsIn)))
+      throw new Error('Roguelike: castItem(uid, opts) needs opts to be an object like { target: "monster id" }');
+    const want = optsIn?.target;
+    if (want !== undefined && (typeof want !== "string" || !want)) throw new Error("Roguelike: castItem target must be a monster's id");
+    const e = pack.get(uid);
+    if (!e) return { ok: false, reason: "missing" };
+    const spell = itemSpellOf(e, itemById);
+    if (!spell) return { ok: false, reason: "notCastable" };
+    const charges = chargesLeft(e, spell) - 1;
+    if (charges < 0) return { ok: false, reason: "noCharges" };
+    const cur = current;
+    if (!cur || paused || !canTask()) return { ok: false, reason: "busy" };
+    const p = playerCell(cur);
+    let target: SpellTarget | undefined;
+    if (spellNeedsTarget(spell.effect)) {
+      const list = spellTargetsOf(cur, spell);
+      const charmed = (id: string) => !!cur.sim.monsterState(id)?.charmed;
+      if (want !== undefined) target = list.find((t) => t.id === want);
+      else if (spell.effect === "charm") target = list.find((t) => !charmed(t.id)) ?? list[0];
+      else {
+        // Never at a peaceful one by itself, unless the party faces it.
+        const dir = facingStep(cur);
+        target = list.find((t) => t.hostile) ?? list.find((t) => t.x === p.x + dir.x && t.z === p.z + dir.z);
+      }
+      if (!target) return { ok: false, reason: "noTarget" };
+      if (spell.effect === "charm" && charmed(target.id)) return { ok: false, reason: "alreadyCharmed" };
+    }
+    if (spell.effect === "heal") {
+      const { hp, maxHp } = party.state();
+      if (hp >= maxHp) return { ok: false, reason: "unhurt" };
+    }
+    interruptRest("input");
+    return runTask(cur, async (): Promise<CastResult> => {
+      const before = pack.entries();
+      const item = bareItem(e);
+      if (charges > 0 || e.kind !== "consumable") pack.setCharges(uid, charges);
+      else {
+        const emptyId = itemUseOf(e, itemById)?.empty;
+        const emptyDef = emptyId === undefined ? undefined : itemById.get(emptyId);
+        if (!emptyDef || !pack.replace(uid, itemFromDef(emptyDef, `${uid}_empty`, rng, depthFor(cur.level.id)))) pack.remove(uid);
+      }
+      const text = castText(spell, e.baseName ?? e.name);
+      log("info", text);
+      emitInventory("cast", before);
+      const done: SpellResult = { effect: spell.effect, text, charges };
+      if (target) {
+        const cells: CellRef[] = [];
+        visibleWithin(target, spell.radius ?? 0, sightBlocked(cur), (x, z) => { cells.push({ x, z }); });
+        const evs = cur.sim.castAt(target.id, spell, cells, turn, p);
+        done.target = target.id;
+        done.hits = evs.flatMap((ev): SpellHit[] => {
+          if (ev.monster && ev.sourceId === ev.monster.id) return [{ id: ev.monster.id, amount: ev.monster.amount, hp: ev.monster.hp, dead: ev.monster.dead }];
+          return ev.charm ? [{ id: ev.charm.id, amount: 0, hp: cur.sim.monsterState(ev.charm.id)?.hp ?? 0, dead: false }] : [];
+        });
+        settle(cur, evs, null);
+        syncEncounter(cur, false);
+      } else if (spell.effect === "heal") {
+        done.healed = party.heal(Math.max(1, rollDice(spellDice(spell), rng)));
+        if (done.healed > 0) floatNumber(cur, PARTY_SPRITE_ID, "heal", done.healed);
+      } else done.found = runDetectMagic(cur, spell.radius ?? DETECT_MAGIC_RADIUS, uid).found;
+      events.emit("spellcast", { levelId: cur.level.id, turn, uid, item, name: spell.name ?? "", x: target?.x ?? p.x, z: target?.z ?? p.z, ...done });
+      if (!dead && current === cur && !destroyed) await passTurn(cur);
+      return { ok: true, ...done };
+    }, () => true);
+  }
+
+  function giveItem(itemId: string, optsIn?: { equip?: boolean }): InventoryEntry | null {
+    const def = typeof itemId === "string" ? itemById.get(itemId) : undefined;
+    if (!def) throw new Error(`Roguelike: giveItem(id) found no item "${String(itemId)}" in the catalogue`);
+    const cur = current;
+    if (!cur || destroyed) throw new Error("Roguelike: no level loaded");
+    // The turn keeps uids apart from those of an earlier session's checkpoint, the count within the turn.
+    const taken = new Set([...pack.entries().map((k) => k.uid), ...floorOf(cur).map((f) => f.item.uid)]);
+    let uid: string;
+    do uid = `given_${turn}_${++givenSeq}`; while (taken.has(uid));
+    const before = pack.entries();
+    const added = pack.add(itemFromDef(def, uid, rng, depthFor(cur.level.id))).added[0];
+    if (!added) return null;
+    const slot = equipSlotOf(def.kind, def.gear);
+    if (optsIn?.equip === true && slot) equipOnly(uid, slot);
+    emitInventory("give", before);
+    return pack.get(uid) ?? null;
   }
 
   async function dropFromPack(uidIn: string, amount?: number): Promise<DropResult> {
@@ -4764,6 +4912,9 @@ export function createSession(opts: SessionOptions): Session {
     detectMagic,
     useItem: useFromPack,
     throwItem: throwFromPack,
+    castItem: castFromPack,
+    spellTargets,
+    giveItem,
     dropItem: dropFromPack,
     floorItems(fOpts) {
       const cur = current;

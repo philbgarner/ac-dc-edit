@@ -68,6 +68,33 @@ On success it fires `log` (the throw text), `inventory` (`reason: "throw"`, the 
 `potionthrown`, then a turn passes. In a fight it takes the whole turn: the party doesn't attack, and monsters act.
 Throws for a uid that isn't a non-empty string. Gets the party up from a rest first (once past its refusals).
 
+### `castItem(uid, opts?)`
+
+Cast the spell of a pack item (catalogue `spell`, section 7.4), wielded or not. A damage, poison or charm spell goes at
+`opts.target` (a monster's id), else at the first of `spellTargets(uid)`; by itself it never picks a peaceful monster,
+except for a charm or one in the faced cell. Returns a promise of `CastResult`: `{ ok: true, effect, text, charges }`
+(`charges` left) plus, by effect, `target` and `hits` (`SpellHit[]`: `{ id, amount, hp, dead }`, the target first),
+`healed` or `found` (`MagicFound[]`); or `{ ok: false, reason }` with `"missing"` (not in the pack), `"notCastable"` (no
+spell), `"noCharges"`, `"noTarget"` (none in range and sight, or not the one asked for), `"alreadyCharmed"`, `"unhurt"`
+(a Heal at full HP) or `"busy"` (paused, mid-action, dead or loading). Refusals pass no turn and take no charge.
+
+On success it fires `log`, `inventory` (`reason: "cast"`), the effect's events, `spellcast`, then a turn passes; in a
+fight it takes the whole turn. Throws for a uid that isn't a non-empty string, or bad `opts`. Gets the party up from a
+rest first (once past its refusals).
+
+### `spellTargets(uid)`
+
+The monsters `castItem(uid)` could aim at now, as `SpellTarget[]` (`{ id, name, x, z, hostile }`): alive, released, in
+the spell's range and in sight. Best first: those fighting the party, then hostile ones, then peaceful, then charmed,
+the nearest of each first. Empty for an unknown uid or a spell that takes no target.
+
+### `giveItem(itemId, opts?)`
+
+Put a new item of the catalogue in the pack, e.g. a starting kit: returns its `InventoryEntry`, or `null` when the pack
+is full. `opts.equip: true` wields or wears it at once, taking off the one in its slot. Fires `inventory`
+(`reason: "give"`), logs nothing and passes no turn; works while paused. `restart()` empties the pack, so give a kit
+again after it. Throws on an id the catalogue doesn't have, or while no level is loaded.
+
 ### `dropItem(uid, amount?)`
 
 Drop a pack item in front of the player (as `dropItems`), passing a turn (as `useItem`, in combat too). A coin slot
@@ -169,8 +196,8 @@ can change during play.
 ### `getGear()`
 
 What the party's gear does now (a copy), as `GearTotals`: `{ damageType, resists, attackBonus, damageBonus, acBonus }`
-(section 7.4). `resists` lists each halved type once, and a positive `acBonus` is better. `getStats()` stays without
-these.
+(section 7.4), and `damage`, the wielded weapon's dice, when it has some. `resists` lists each halved type once, and a
+positive `acBonus` is better. `getStats()` stays without these.
 
 ### `getToken(key)`
 

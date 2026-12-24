@@ -11,7 +11,7 @@
  * coins tops up the existing coin slots first, then opens one on a side that has none, at that
  * side's lowest free slot (left first). Whatever doesn't fit is the `leftover`.
  */
-import type { ItemDef, ItemThrown, ItemUse } from "../model/types";
+import type { ItemDef, ItemSpell, ItemThrown, ItemUse } from "../model/types";
 import { coinFields, type FloorItem, type ItemFound } from "../traps/simulate";
 import type { MagicFound } from "../traps/detectMagic";
 import { withCleanLook } from "../model/items";
@@ -60,6 +60,38 @@ export type UseResult =
 export type ThrowResult =
   | { ok: true; text: string; target: string; effect: ItemThrown["effect"]; empty: FloorItem | null }
   | { ok: false; reason: "missing" | "notThrowable" | "noTarget" | "alreadyCharmed" | "busy" };
+
+/** A monster a spell hit: the damage it took, its HP after it and whether it died (a charm: amount 0). */
+export interface SpellHit { id: string; amount: number; hp: number; dead: boolean }
+
+/** A monster castItem() could aim at now (spellTargets()): the one it picks by itself comes first. */
+export interface SpellTarget { id: string; name: string; x: number; z: number; hostile: boolean }
+
+/** What a casting did, as castItem() resolves and "spellcast" reports. Only the fields of its effect are there. */
+export interface SpellResult {
+  effect: ItemSpell["effect"];
+  /** The log line. */
+  text: string;
+  /** Castings left in the item (0 = spent, or used up). */
+  charges: number;
+  /** The monster it was cast at. */
+  target?: string;
+  /** Every monster hit, the target first. */
+  hits?: SpellHit[];
+  /** HP the party got back. */
+  healed?: number;
+  /** What a Detect magic spell revealed. */
+  found?: MagicFound[];
+}
+
+/**
+ * castItem()'s result. Refusals pass no turn and use no charge: "missing" (not in the pack), "notCastable" (no
+ * spell), "noCharges" (spent), "noTarget" (no monster in range and sight, or not the one asked for),
+ * "alreadyCharmed", "unhurt" (a Heal at full HP) and "busy" (paused, mid-action, dead or loading).
+ */
+export type CastResult =
+  | ({ ok: true } & SpellResult)
+  | { ok: false; reason: "missing" | "notCastable" | "noCharges" | "noTarget" | "alreadyCharmed" | "unhurt" | "busy" };
 
 /** dropItem()'s result. "key": keys can't be dropped. "busy": paused, busy, dead or loading. */
 export type DropResult = "ok" | "missing" | "key" | "busy";
@@ -113,6 +145,8 @@ export interface Inventory {
    * unknown uid. It knows nothing of gear slots: the session keeps one item in each.
    */
   setEquipped(uid: string, on: boolean): InventoryEntry | null;
+  /** Set the spell charges left in the entry `uid`; returns the new entry, null (and no change) for an unknown uid. */
+  setCharges(uid: string, charges: number): InventoryEntry | null;
   /** Empty the pack and restart the coin uid counter. */
   clear(): void;
   /** The pack's contents (entries with their slots) and coin uid counter, as plain JSON data (a checkpoint). */
@@ -157,6 +191,7 @@ export function validatePackSnapshot(v: unknown, size: number): asserts v is Pac
     for (const k of ["name", "sprite", "kind"] as const) if (typeof it[k] !== "string") throw new Error(`Roguelike: ${what} ${k} must be text`);
     for (const k of ["valueTier", "value", "slots"] as const) if (typeof it[k] !== "number" || !Number.isFinite(it[k])) throw new Error(`Roguelike: ${what} ${k} must be a finite number`);
     if (it.amount !== undefined && (typeof it.amount !== "number" || !Number.isFinite(it.amount))) throw new Error(`Roguelike: ${what} amount must be a finite number`);
+    if (it.charges !== undefined && (typeof it.charges !== "number" || !Number.isInteger(it.charges) || it.charges < 0)) throw new Error(`Roguelike: ${what} charges must be a whole number of at least 0`);
     if (it.equipped !== undefined && it.equipped !== true) throw new Error(`Roguelike: ${what} equipped must be true or absent`);
     for (const k of OPTIONAL_TEXT) if (it[k] !== undefined && typeof it[k] !== "string") throw new Error(`Roguelike: ${what} ${k} must be text`);
   }
@@ -305,6 +340,13 @@ export function createInventory(opts?: InventoryOptions): Inventory {
       else equipped.delete(uid);
       return entryOf(s, slots.get(s)!);
     },
+    setCharges(uid, charges) {
+      const s = findSlot(uid);
+      if (s === undefined) return null;
+      const next = { ...slots.get(s)!, charges };
+      slots.set(s, next);
+      return entryOf(s, next);
+    },
     clear() {
       equipped.clear();
       slots.clear();
@@ -382,7 +424,7 @@ export function diffInventory(before: readonly InventoryEntry[], after: readonly
   const was = new Map(before.map((e) => [e.uid, e]));
   const now = new Set(after.map((e) => e.uid));
   const same = (a: InventoryEntry, b: InventoryEntry) =>
-    a.slot === b.slot && a.amount === b.amount && a.value === b.value && a.name === b.name && a.sprite === b.sprite && a.valueTier === b.valueTier && a.quality === b.quality && a.equipped === b.equipped;
+    a.slot === b.slot && a.amount === b.amount && a.value === b.value && a.name === b.name && a.sprite === b.sprite && a.valueTier === b.valueTier && a.quality === b.quality && a.equipped === b.equipped && a.charges === b.charges;
   return {
     added: after.filter((e) => !was.has(e.uid)),
     removed: before.filter((e) => !now.has(e.uid)),

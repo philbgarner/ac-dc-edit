@@ -149,6 +149,14 @@ export function fxSpecs(fx: TrapFx, ramps: FxRamps = FX_RAMPS): ParticleEmitterS
         velocity: { y: 0.4 }, jitter: 0.3, size: [0.03, 0.06], colors: [...ramps[GLYPH_RAMP[variant] ?? "teleport"]], emissive: true,
       }];
     }
+    case "spell": {
+      // A bolt from the middle of the caster's cell; impactSpecs() bursts it on arrival.
+      if (!fx.from || !fx.to) return [];
+      return [{
+        path: { from: { ...fx.from, y: 0.5 }, to: { ...fx.to, y: 0.5 }, speed: 10 },
+        rate: 90, spread: 0.06, lifetime: [0.12, 0.3], jitter: 0.2, size: [0.04, 0.07], colors: [...ramps[SPELL_RAMP[variant] ?? "teleport"]], emissive: true,
+      }];
+    }
     case "darts": {
       const c = fx.cells[0];
       if (!c) return [];
@@ -176,6 +184,12 @@ export function fxSpecs(fx: TrapFx, ramps: FxRamps = FX_RAMPS): ParticleEmitterS
       return [];
   }
 }
+
+/** Spell colours by damage type; "charm" for a charm, anything else (magic) the teleport blue. */
+const SPELL_RAMP: Record<string, RampName> = {
+  fire: "flame", cold: "frost", lightning: "lightning", acid: "acid", poison: "poison", charm: "charm", drowning: "frost",
+  piercing: "metal", slashing: "metal", bludgeoning: "metal",
+};
 
 /** Unit drift vectors for TrapFx.direction (see FX_DIRECTIONS in the registry). */
 const DIRECTION_VEC: Record<string, ParticleVec> = {
@@ -215,6 +229,7 @@ export function tuneSpec(spec: ParticleEmitterSpec, fx: Pick<TrapFx, "direction"
 /** The burst when a projectile lands (at fx.to). */
 export function impactSpecs(fx: TrapFx, ramps: FxRamps = FX_RAMPS): ParticleEmitterSpec[] {
   const [kind, variant = ""] = fx.preset.split(":");
+  if (kind === "spell") return [burst(fx.cells, [...ramps[SPELL_RAMP[variant] ?? "teleport"]], 60 + 20 * fx.cells.length)];
   if (kind !== "projectile" || !fx.to) return [];
   if (variant === "arrow") return [burst([fx.to], [...ramps.dust], 10, { emissive: false, jitter: 0.8 })];
   return [burst([fx.to], [...ramps[PROJECTILE_RAMP[variant] ?? "flame"]], 80)];

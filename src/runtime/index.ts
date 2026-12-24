@@ -32,6 +32,7 @@ import { startingTokens, type TokenValue } from "./tokens";
 import { ACTIONS, createSession, type KeyMap, type PlayMode, type Session, type SessionEvents } from "./session";
 import type { InitiativeOptions } from "./encounter";
 import { effectiveMode } from "../model/ops";
+import { withHostItems } from "../model/items";
 import { inventoryOptions, type InventoryOptions } from "./inventory";
 import { resolvePaletteCheck, validatePaletteTolerance } from "../engine/paletteCheck";
 
@@ -78,10 +79,10 @@ export type { SimEvent, SimEventKind, LootFound, ItemFound, FloorItem, DoorOp, C
 export type { FluidLevelAt } from "../traps/simulate";
 export type { FurnitureState, FurnitureStatePatch, LootState, LootStatePatch, TrapState, TrapStatePatch } from "../traps/simulate";
 export type { IllusionLook } from "../traps/illusion";
-export type { ItemDef, ItemGear, ItemKind, ItemThrown, ItemUse, LinkEvent, TriggerEvent } from "../model/types";
+export type { ItemDef, ItemGear, ItemKind, ItemSpell, ItemThrown, ItemUse, LinkEvent, TriggerEvent } from "../model/types";
 export type { SpriteEffect, SpriteEffectInput, SpriteEffectType } from "../model/spriteEffects";
 export type { DeathEffect, DeathEffectInput, DeathEffectType } from "../model/deathEffects";
-export type { DropResult, InventoryEntry, InventoryOptions, Side, ThrowResult, UseResult } from "./inventory";
+export type { CastResult, DropResult, InventoryEntry, InventoryOptions, Side, SpellHit, SpellResult, SpellTarget, ThrowResult, UseResult } from "./inventory";
 export { rowOf, sideOf } from "./inventory";
 export { coinSprite } from "../model/items";
 export { itemDisplayName, QUALITIES, qualityWeights } from "../model/quality";
@@ -191,6 +192,11 @@ export interface LoadOptions {
    */
   inventory?: InventoryOptions;
   /**
+   * The game's own item definitions, added to the export's catalogue; one with the id of an item there takes its
+   * place. giveItem() puts them in the pack. A list of items with an id and a name; anything else rejects load().
+   */
+  items?: ItemDef[];
+  /**
    * Art QA: draw every final screen pixel that isn't a palette colour (within `paletteTolerance`)
    * magenta. `true` checks against the current level's palette (it follows level changes and
    * `setPalette`); an array of `"#rrggbb"` (or `"#rgb"`) colours, 1 to 64, checks against that.
@@ -210,7 +216,7 @@ export interface LoadOptions {
 export interface Game extends Omit<Session, "setPaletteCheck"> {
   /** The loaded export. */
   readonly bundle: GameExport;
-  /** The item catalogue (same as bundle.items); look up sprites/names by an entry's `defId`. */
+  /** The item catalogue (bundle.items with the `items` option's); look up sprites/names by an entry's `defId`. */
   readonly items: readonly ItemDef[];
   /** destroy() also removes the runtime's canvas (a `canvas` you passed in stays). */
   destroy(): void;
@@ -322,6 +328,7 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
   try {
     validateParty(partyDefOf({ hp: 20, ac: 9, attackBonus: 0, dice: { count: 1, sides: 6, modifier: 0 } }, options));
     inventoryOptions(options.inventory);
+    withHostItems([], options.items);
     validatePaletteTolerance(options.paletteTolerance);
     const drawTops = options.graphics?.drawTops;
     if (drawTops !== undefined && typeof drawTops !== "boolean") throw new Error(`graphics.drawTops must be true or false (got ${drawTops === null ? "null" : typeof drawTops})`);
@@ -344,6 +351,7 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
   }
   const read = await readSource(source);
   const bundle = parseGameExport(read.game);
+  const items = withHostItems(bundle.items, options.items);
   const levels = levelsFromExport(bundle);
   const start = startLocation(bundle, levels);
 
@@ -404,7 +412,7 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     levels: (id) => levels.get(id),
     tiles: bundle.tiles,
     skies: (id) => skies.get(id),
-    items: bundle.items,
+    items,
     depthOf: (id) => levels.get(id)?.depth ?? 1,
     levelOrder: [...levels.keys()],
     ignoreIds: removedObjectIds(bundle),
@@ -447,5 +455,5 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
   }
   // setPaletteCheck is the editor preview's (internal); hosts set the check with load()'s options.
   const { setPaletteCheck: _internal, ...api } = session;
-  return { ...api, bundle, items: bundle.items, destroy: teardown };
+  return { ...api, bundle, items, destroy: teardown };
 }

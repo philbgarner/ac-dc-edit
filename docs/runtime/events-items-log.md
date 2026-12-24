@@ -41,10 +41,20 @@ from a pickup). A coin pile only partly picked up is in both: its uid in `remove
 The pack changed. `items` is the whole pack (`InventoryEntry[]`, sorted by slot): redraw your slots from it.
 `added`/`removed` are the entries that came or went, `changed` those whose slot or contents changed (a coin slot's
 `amount`, `name`, `value`, `valueTier` and `sprite`, or an item's `quality`). `reason` is `"pickup"`, `"use"`, `"drop"`,
-`"throw"` (`throwItem()` took the potion out; its empty bottle goes to the floor, not the pack), `"restart"`,
-`"checkpoint"` or `"equip"` (`useItem()` equipped or took off gear; a swap lists both entries in `changed`); a restart
-always sends one (with an empty pack) after its `levelchange`, even if the pack was already empty, and
-`restoreCheckpoint()` always sends one (with the saved pack) after its `levelchange`.
+`"cast"` (`castItem()` took a charge), `"give"` (`giveItem()`), `"throw"` (`throwItem()` took the potion out; its empty
+bottle goes to the floor, not the pack), `"restart"`, `"checkpoint"` or `"equip"` (`useItem()` equipped or took off
+gear; a swap lists both entries in `changed`); a restart always sends one (with an empty pack) after its `levelchange`,
+even if the pack was already empty, and `restoreCheckpoint()` always sends one (with the saved pack) after its
+`levelchange`.
+
+### `spellcast`
+
+*Payload:* `levelId, turn, uid, item, name, x, z, effect, text, charges, target?, hits?, healed?, found?`
+
+`castItem()` cast a pack item's spell (section 7.4). `uid`/`item` (`ItemFound`) the item as it was before, `name` the
+spell's name (`""` when it has none), `x`/`z` the target's cell, or the party's for a spell on itself; the rest as
+`castItem()` returns it. Fires after `inventory` (`reason: "cast"`) and the `monster`, `hp`, `magicdetected` and
+`encounter` events it causes, before the turn passes. The runtime draws the bolt and its burst.
 
 ### `potionthrown`
 

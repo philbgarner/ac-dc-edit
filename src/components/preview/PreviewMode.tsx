@@ -334,14 +334,23 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
   const infoLine = (text: string) => setLog((prev) => [...prev, { id: lineId.current++, kind: "info" as const, text }].slice(-LOG_LINES));
   /**
    * Pack overlay: click uses an item (or throws it at the faced monster, when it has a Thrown effect
-   * and nothing to drink), right-click drops it (each passes a turn); refusals go to the HUD log.
+   * and nothing to drink; or casts its spell, see below), right-click drops it (each passes a turn); refusals go to the HUD log.
    */
   const USE_REFUSALS = { missing: "not in the pack", notUsable: "can't be used", unhurt: "nobody is hurt", busy: "not now" } as const;
   const THROW_REFUSALS = { missing: "not in the pack", notThrowable: "can't be thrown", noTarget: "no target", alreadyCharmed: "already charmed", busy: "not now" } as const;
   const DROP_REFUSALS = { missing: "not in the pack", key: "keys can't be dropped", busy: "not now" } as const;
-  const clickPack = (e: InventoryEntry) => {
+  const CAST_REFUSALS = {
+    missing: "not in the pack", notCastable: "holds no spell", noCharges: "no charges left", noTarget: "no target in sight", alreadyCharmed: "already charmed",
+    unhurt: "nobody is hurt", busy: "not now",
+  } as const;
+  const clickPack = (e: InventoryEntry, shift: boolean) => {
     const def = e.defId ? store.project.items.find((d) => d.id === e.defId) : undefined;
     const drinkable = !!def?.use && (def.use.heal !== undefined || def.use.detectMagic === true);
+    // A scroll is cast; gear with a spell (a staff) with Shift, as a plain click wields it.
+    if (def?.spell && (shift || (!drinkable && !def.thrown && !equipSlotOf(e.kind, def.gear)))) {
+      void sessionRef.current?.castItem(e.uid).then((r) => { if (!r.ok) infoLine(`${e.name}: ${CAST_REFUSALS[r.reason]}`); });
+      return;
+    }
     // Gear is equipped, even one that can also be thrown (it goes first in useItem, as in the host's click).
     if (def?.thrown && !drinkable && !equipSlotOf(e.kind, def.gear)) {
       void sessionRef.current?.throwItem(e.uid).then((r) => { if (!r.ok) infoLine(`${e.name}: ${THROW_REFUSALS[r.reason]}`); });
@@ -466,10 +475,10 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
                       const e = pack.find((k) => k.side === side && k.row === row);
                       return e ? (
                         <div
-                          key={row} className={styles.hudPackItem} title={`${e.name} (slot ${e.slot}): click to use or equip, right-click to drop`}
-                          onClick={() => clickPack(e)}
+                          key={row} className={styles.hudPackItem} title={`${e.name} (slot ${e.slot}): click to use, cast or equip, Shift+click to cast from gear, right-click to drop`}
+                          onClick={(ev) => clickPack(e, ev.shiftKey)}
                           onContextMenu={(ev) => { ev.preventDefault(); rightClickPack(e); }}
-                        >{e.equipped ? "(E) " : ""}{e.kind === "coins" ? `${e.amount ?? e.value} gp` : e.name}</div>
+                        >{e.equipped ? "(E) " : ""}{e.kind === "coins" ? `${e.amount ?? e.value} gp` : e.name}{e.charges === undefined ? "" : ` [${e.charges}]`}</div>
                       ) : <div key={row} className={styles.hudPackEmpty}>·</div>;
                     })}
                   </div>
@@ -537,7 +546,7 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
       </div>
       <div className={styles.previewHelp}>
         {pause.paused ? "⏸ Paused (keys step) · " : combat ? "⚔ Combat (turn-based) · " : ""}
-        {mode === "auto" ? `Auto (${store.project.gameplay.tickMs} ms ticks exploring) · ` : mode === "realtime" ? `Realtime (${store.project.gameplay.tickMs} ms ticks) · ` : "Turn-based · "}W/S move · A/D strafe · Q/E turn · F/Space interact · walk into or click a monster beside you to attack it · click a door or object within {store.project.gameplay.clickRange ?? 3} cells to use it · hover a sign to see its text, click to read it · click an item to pick it up (no turn) · click a reachable trap to disarm it · with "Click damages furniture" on, clicks hit destructible furniture · pack: click to use or equip, right-click to drop · . wait · R restart · L checkpoint · H {showHidden ? "hide" : "show"} hidden traps · P pause · N step · ` debugger · {PREVIEW_W}×{PREVIEW_H} ×{scale}
+        {mode === "auto" ? `Auto (${store.project.gameplay.tickMs} ms ticks exploring) · ` : mode === "realtime" ? `Realtime (${store.project.gameplay.tickMs} ms ticks) · ` : "Turn-based · "}W/S move · A/D strafe · Q/E turn · F/Space interact · walk into or click a monster beside you to attack it · click a door or object within {store.project.gameplay.clickRange ?? 3} cells to use it · hover a sign to see its text, click to read it · click an item to pick it up (no turn) · click a reachable trap to disarm it · with "Click damages furniture" on, clicks hit destructible furniture · pack: click to use, cast or equip, Shift+click to cast from gear, right-click to drop · . wait · R restart · L checkpoint · H {showHidden ? "hide" : "show"} hidden traps · P pause · N step · ` debugger · {PREVIEW_W}×{PREVIEW_H} ×{scale}
       </div>
     </div>
   );

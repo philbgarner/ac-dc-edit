@@ -362,6 +362,8 @@ export interface ItemThrown {
  */
 export interface ItemGear {
   slot: "weapon" | "worn" | "carried";
+  /** Weapons only: the dice a melee hit rolls while wielded ("1d8", "2d4+1"), in place of the party's own. Absent = the party's own. */
+  damage?: string;
   /** Weapons only: the type of the party's melee damage while wielded. Absent = the party's own. */
   damageType?: DamageType;
   /** Damage of this type to the party is halved. */
@@ -372,6 +374,33 @@ export interface ItemGear {
   damageBonus?: number;
   /** How much better the party's AC is (-9..9, never 0); positive lowers the descending AC. */
   acBonus?: number;
+}
+
+/**
+ * The magic in an item, cast with the runtime's castItem (a staff, a wand, a scroll). Any kind of item can
+ * hold one, gear too. Each casting takes a charge: with none left a consumable is used up (leaving its
+ * `use.empty`), and any other item stays, spent.
+ */
+export interface ItemSpell {
+  /**
+   * "damage", "poison" (damage, then poisoned as by a thrown bottle) and "charm" go at a monster in sight and
+   * always hit; "heal" and "detectMagic" work on the party and what is around it.
+   */
+  effect: "damage" | "poison" | "charm" | "heal" | "detectMagic";
+  /** The spell's own name ("fire bolt"). */
+  name?: string;
+  /** What damage, poison and heal roll. Absent = 1d6 (poison 1d4). */
+  dice?: string;
+  /** Damage only. Absent = magic. */
+  damageType?: DamageType;
+  /** How far away the target can be, in cells (1..12). Absent = 6. */
+  range?: number;
+  /** Other hostile monsters within this many cells of the target are hit too (0..4, absent = 0); Detect magic: how far it reaches (0..12, absent = 4). */
+  radius?: number;
+  /** How many castings a new item holds (1..99). Absent = 1. */
+  charges?: number;
+  /** The log line when it's cast; blank = "You cast <spell> from the <item>.". */
+  text?: string;
 }
 
 /**
@@ -397,6 +426,8 @@ export interface ItemDef {
   thrown?: ItemThrown;
   /** What it does as gear; absent = nothing. */
   gear?: ItemGear;
+  /** The magic in it; absent = none. */
+  spell?: ItemSpell;
   /** Rolls a quality (src/model/quality.ts) when an instance spawns; deeper levels roll better ones. */
   variableQuality?: boolean;
   /** Absent = automatic "a"/"an"; "" = no article; anything else is used as written ("some", "a pair of"). */

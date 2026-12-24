@@ -15,6 +15,7 @@ interface ItemDef {                        // Project.items (project v3; older f
   use?: ItemUse;                           // what using it does (consumables); absent = can't be used
   thrown?: ItemThrown;                     // what throwing it at the faced monster does (consumables); absent = can't be thrown
   gear?: ItemGear;                         // what it does as gear (section 7.4); absent = nothing; ignored on consumables
+  spell?: ItemSpell;                       // the magic in it (section 7.4); absent = none
   variableQuality?: boolean;               // rolls a quality when an instance spawns (section 7.4); absent = never
   article?: string;                        // absent = automatic "a"/"an"; "" = none; else used as written ("some")
 }
@@ -26,6 +27,17 @@ interface ItemUse {                        // room for later effects (a token, a
   detectMagic?: boolean;                   // using it detects magic (radius 4, section 7.4); kept only when true
 }
 
+interface ItemSpell {                      // castItem(uid): any kind of item, gear too (section 7.4)
+  effect: "damage" | "poison" | "charm" | "heal" | "detectMagic";
+  name?: string;                           // the spell's own name (trimmed, max 40 chars)
+  dice?: string;                           // damage, poison, heal; absent = 1d6 (poison 1d4)
+  damageType?: DamageType;                 // damage only; absent = magic
+  range?: number;                          // cells to the target (1–12); absent = 6
+  radius?: number;                         // burst round the target (0–4, absent = 0); detectMagic: its reach (0–12, absent = 4)
+  charges?: number;                        // castings a new item holds (1–99); absent = 1
+  text?: string;                           // the log line (max 200 chars); blank = "You cast <spell> from the <item>."
+}
+
 interface ItemThrown {                     // throwItem(uid) at the faced monster (section 7.4)
   effect: "poison" | "charm";              // poison: 1d4, then poisoned 3 of its turns; charm: follows the party for good, never attacks
   text?: string;                           // the log line when thrown (trimmed, max 200 chars); blank = "You throw the <name>."
@@ -33,6 +45,7 @@ interface ItemThrown {                     // throwItem(uid) at the faced monste
 
 interface ItemGear {                       // weapons and worn items work while equipped; carried ones from the pack
   slot: "weapon" | "worn" | "carried";     // one weapon and one worn item can be in use at a time
+  damage?: string;                         // weapons only: the dice a melee hit rolls while wielded ("1d8"); absent = the party's own
   damageType?: DamageType;                 // weapons only: the party's melee type while wielded; absent = its own
   resist?: DamageType;                     // damage of this type to the party is halved
   attackBonus?: number;                    // added to the party's to-hit roll (-9..9, never 0)
@@ -50,7 +63,11 @@ dropped (a `use` holding only `empty` is kept); `thrown` kept only when it's an 
 `"charm"` (anything else drops the whole `thrown`), with `thrown.text` trimmed to 200 chars and dropped when blank;
 `variableQuality` kept only when `true`; `article` kept only when it's a string, trimmed and capped at 20 chars, `""`
 kept). `gear` is kept only when it is an object with a known `slot`: unknown damage types and zero or non-number bonuses
-are dropped, bonuses are rounded and clamped to -9..9, and `damageType` is kept on weapons only.
+are dropped, bonuses are rounded and clamped to -9..9, and `damage` (readable dice only) and `damageType` are kept on
+weapons only. `spell` is kept only when it is an object with a known `effect`: unreadable dice, defaults and fields the
+effect doesn't use are dropped, and numbers are rounded and clamped.
+
+A game can add items of its own to the catalogue without the editor: the `items` load option (section 11.3).
 
 **The atlas catalogue.** New projects start with one catalogue item per item-sheet frame (`atlasCatalogue` in
 `src/model/quality.ts`, built from `src/assets/items.json`; 164 items). The five coin frames (`gold coin`,
@@ -67,6 +84,10 @@ when the name ends in "key", `consumable` for a "healing potion" (`use.heal` tin
 before " of ") is plural (ends in "s" but not "ss") or armor/armour/attire, else automatic. The list is sorted by name,
 then value. Projects saved before version 5 are migrated to it when they load (section 10.1).
 
+Any item can have a **Spell** (None / Damage / Poison / Charm / Heal / Detect magic), which adds **Spell name**,
+**Charges**, **Spell dice**, **Spell type**, **Range**, **Burst** or **Reach**, and **Cast text** rows, as the effect
+needs them; the list line shows its charges (`x6`). A weapon's **Damage** row takes the dice it rolls.
+
 The **Items** panel (Project tab) edits the catalogue; it has an **Add** and an **Atlas items** button (adds the atlas
 items whose sprite and id the catalogue doesn't use yet, in one change; disabled when none are missing), and item edits
 are not part of undo history, like the Gameplay settings. The list shows `{v}` for variable-quality items.
@@ -77,7 +98,7 @@ A **consumable** item also shows **Heal** (HP points shared out; 0 = no healing)
 `thrown`; None removes it) and, when it is set, **Throw text** (`thrown.text`). An item that isn't consumable shows
 **Gear** (None / Weapon / Worn / Carried) and, when set, **Damage type** (weapons only; "(the party's own)" writes
 none), **Resists** (any damage type, drowning included), **To hit**, **Damage bonus** and **AC bonus** rows, which write
-`gear`; the list line then shows the slot. Under **Sprite** are **Tint** (swatch picker with None and custom), **Tint
+`gear`; the list line shows the slot. Under **Sprite** are **Tint** (swatch picker with None and custom), **Tint
 strength** (shown with a tint) and the **Effects** stack editor (the same as the Inspector's): the look is copied onto
 each item instance when it is made, so after editing it restart the level to see it in play. Tint and effects are not
 drawn on the list thumbnail, and do not follow level palette edits. The usage line counts loot containers' `itemIds` and

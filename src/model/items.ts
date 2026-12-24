@@ -7,6 +7,7 @@ import type { Rng } from "../traps/dice";
 import { newId } from "./ops";
 import { cleanTint } from "./tint";
 import { normaliseGear } from "./gear";
+import { normaliseSpell } from "./spells";
 import { normaliseEffects, type SpriteEffect } from "./spriteEffects";
 
 export const ITEM_KINDS: readonly ItemKind[] = ["treasure", "consumable", "key", "junk"];
@@ -148,6 +149,8 @@ export function normaliseItem(raw: Partial<ItemDef> | null | undefined): ItemDef
   if (thrown) item.thrown = thrown;
   const gear = normaliseGear(r.gear);
   if (gear) item.gear = gear;
+  const spell = normaliseSpell(r.spell);
+  if (spell) item.spell = spell;
   if (r.variableQuality === true) item.variableQuality = true;
   if (typeof r.article === "string") item.article = r.article.trim().slice(0, MAX_ARTICLE);
   Object.assign(item, cleanItemLook(r));
@@ -165,6 +168,26 @@ export function mergeItems(items: readonly ItemDef[], defs: readonly ItemDef[]):
     out.push(item);
   }
   return out;
+}
+
+/**
+ * The catalogue a game plays with: `items` with the host's own definitions added (cleaned). One with the id of
+ * an item already there takes its place. Throws a readable Error unless `defs` is a list of items with an id
+ * and a name, each id once.
+ */
+export function withHostItems(items: readonly ItemDef[], defs: unknown): ItemDef[] {
+  if (defs === undefined) return [...items];
+  if (!Array.isArray(defs)) throw new Error("items must be a list of item definitions");
+  const own = new Map<string, ItemDef>();
+  for (const d of defs as unknown[]) {
+    const { id, name } = (d ?? {}) as Partial<ItemDef>;
+    if (typeof id !== "string" || !id || typeof name !== "string" || !name) throw new Error("items: every item needs an id and a name");
+    if (own.has(id)) throw new Error(`items lists "${id}" twice`);
+    own.set(id, normaliseItem(d as ItemDef));
+  }
+  const out = items.map((i) => own.get(i.id) ?? i);
+  const known = new Set(items.map((i) => i.id));
+  return [...out, ...[...own.values()].filter((i) => !known.has(i.id))];
 }
 
 /** The look an item carries: tint, strength and effect stack, each present only when it changes something. */
