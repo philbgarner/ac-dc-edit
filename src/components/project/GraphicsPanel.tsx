@@ -44,7 +44,7 @@ export default function GraphicsPanel({ store }: { store: EditorStore }) {
       />
       <NumberRow
         label="Camera pitch" unit="° down" title="How far the first-person camera looks down; more keeps the ceiling from feeling close"
-        value={g.cameraPitch} min={0} max={45} onChange={(v) => set({ cameraPitch: v })}
+        value={g.cameraPitch} min={0} max={90} onChange={(v) => set({ cameraPitch: v })}
       />
       <Row label="Camera" title="Linear: fixed-duration steps that stop exactly (no end-of-move creep). Smooth: per-frame ease-out">
         <Select
