@@ -301,4 +301,10 @@ describe("newDialogueLine", () => {
       { itemId: "choices:a", message: "Line a, choice 1: {gold > 3}: a test needs ? and a text after it" },
     ]);
   });
+  it("keeps a choice's action, trimmed and capped; blank or not text = none", () => {
+    const choice = (action: unknown) => normaliseDialogue({ lines: [{ id: "a", pages: "Hi", choices: [{ label: "Go", token: null, goto: null, action }] }] }).lines[0].choices[0];
+    expect(choice(" buy ")).toEqual({ label: "Go", token: null, goto: null, action: "buy" });
+    expect(choice("x".repeat(60)).action).toHaveLength(40);
+    for (const none of ["  ", 3, null, undefined]) expect(choice(none)).toEqual({ label: "Go", token: null, goto: null });
+  });
 });

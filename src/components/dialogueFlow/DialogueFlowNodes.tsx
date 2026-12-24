@@ -13,7 +13,7 @@ import styles from "../../styles/dialogue.module.css";
 
 export type StartNodeData = { lines: { id: string; title: string }[]; problem: boolean; onMoveLine?: (lineId: string, d: -1 | 1) => void };
 export type LineNodeData = { line: DialogueLine; priority: number | null; title: string; problem: boolean };
-export type ChoicesNodeData = { line: DialogueLine; rows: { label: string; end: "ends" | "missing" | null }[]; problem: boolean };
+export type ChoicesNodeData = { line: DialogueLine; rows: { label: string; action?: string; end: "ends" | "missing" | null }[]; problem: boolean };
 export type CondNodeData = { node: DialogueConditionNode; label: string; problem: boolean };
 
 const cls = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
@@ -78,6 +78,7 @@ export function ChoicesNode({ data, selected }: NodeProps<Node<ChoicesNodeData>>
       {data.rows.map((c, j) => (
         <div key={j} className={cls(styles.flowRow, styles.flowChoice)}>
           <span className={styles.flowRowText}>{cut(c.label, 20)}</span>
+          {c.action && <span className={styles.flowEnds}>[{cut(c.action, 10)}]</span>}
           {c.end === "ends" && <span className={styles.flowEnds}>ends talk</span>}
           {c.end === "missing" && <span className={cls(styles.flowEnds, styles.flowMissing)}>missing line</span>}
           <Handle type="source" position={Position.Right} id={`c:${j}`} className={styles.flowHandle} />

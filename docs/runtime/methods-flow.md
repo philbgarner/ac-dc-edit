@@ -58,11 +58,11 @@ pickups and disarming) until `answerTalk` or `endTalk` closes it.
 Take choice `index` (0-based) of the open NPC line. Emits `talkchoice`, then applies the choice's token change
 (`tokenchange`, and the `quest` broadcast; a `set` with no value sets `true`, increment and decrement default to 1),
 then shows the line it jumps to (`talk` with `via: "jump"`; the jump ignores that line's condition and Once) or closes
-the talk (`talkend`, reason `"choice"`; also when the target line is missing). If a handler closes or replaces the talk
-inside `talkchoice` or `tokenchange`, it stays as that handler left it. Returns `false` when no talk is open or `index`
-isn't one of the line's choices (a line with no choices: show its pages, then call `endTalk()`). Throws a readable
-`Error` for a non-integer. No turn passes. Quest token triggers react to the choice's token change just after the talk
-closes, not while it goes on.
+the talk (`talkend`, reason `"choice"`; also when the target line is missing). A choice with an Action then emits
+`talkaction`. If a handler closes or replaces the talk inside `talkchoice` or `tokenchange`, it stays as that handler
+left it. Returns `false` when no talk is open or `index` isn't one of the line's choices (a line with no choices: show
+its pages, then call `endTalk()`). Throws a readable `Error` for a non-integer. No turn passes. Quest token triggers
+react to the choice's token change just after the talk closes, not while it goes on.
 
 ### `endTalk()`
 

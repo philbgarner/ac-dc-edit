@@ -487,6 +487,11 @@ export interface SessionEvents {
   talk: At & TalkView;
   /** answerTalk took a choice: before its token change and before the next "talk" or the "talkend". */
   talkchoice: At & { npcId: string; lineId: string; index: number; label: string; token: { key: string; op: TokenOp; value: TokenValue | null } | null; goto: string | null };
+  /**
+   * The choice just taken carries an action for the game ("buy", "sell" or the designer's own): open your shop here. Last
+   * of the choice's events: the next line is open, or the talk has closed.
+   */
+  talkaction: At & { action: string; npcId: string; name: string; lineId: string; index: number; label: string };
   /** The talk closed (`reason`: host, choice, level, restart, death, checkpoint). */
   talkend: At & { npcId: string; lineId: string; reason: TalkEndReason };
   /** An NPC stepped to a neighbouring cell ("monstermove" never fires for NPCs). */
@@ -517,11 +522,12 @@ export interface SessionEvents {
    * "checkpoint" always fires after restoreCheckpoint() (with the saved pack). "throw": throwItem()
    * took the potion out of the pack (its empty bottle lands on the floor, not in the pack).
    * "equip": useItem() wielded, put on or took off gear (a swap lists both entries in `changed`).
-   * "cast": castItem() took a charge (the item in `changed`, or in `removed` when used up). "give": giveItem().
+   * "cast": castItem() took a charge (the item in `changed`, or in `removed` when used up). "give": giveItem() or
+   * giveCoins(). "take": takeItem().
    */
   inventory: At & {
     items: InventoryEntry[]; added: InventoryEntry[]; removed: InventoryEntry[]; changed: InventoryEntry[];
-    reason: "pickup" | "use" | "drop" | "throw" | "restart" | "checkpoint" | "equip" | "cast" | "give";
+    reason: "pickup" | "use" | "drop" | "throw" | "restart" | "checkpoint" | "equip" | "cast" | "give" | "take";
   };
   /**
    * castItem() cast the spell of pack item `uid`; `item` is as it was before. The other fields are the
@@ -910,6 +916,19 @@ export interface Session {
    */
   giveItem(itemId: string, opts?: { equip?: boolean }): InventoryEntry | null;
   /**
+   * Put `amount` gp in the pack (what a shop pays, a reward) and return how much went in: less when the coin slots are
+   * full. Fires "inventory" (reason "give"); logs nothing and passes no turn; works while paused. Throws on an amount
+   * that isn't a whole number >= 1 or while no level is loaded.
+   */
+  giveCoins(amount: number): number;
+  /**
+   * Take a pack item away for good (sold, handed over), keys and gear in use too, and return it. For a coin slot,
+   * `amount` gp of it (default: all). Null, with nothing taken, for an unknown uid or more gp than the slot holds. Fires
+   * "inventory" (reason "take"); logs nothing and passes no turn; works while paused. Throws on a uid that isn't a string
+   * or an amount that isn't a whole number >= 1.
+   */
+  takeItem(uid: string, amount?: number): ItemFound | null;
+  /**
    * Drop a pack item in front of the player, passing a turn (as useItem). A coin slot drops all its
    * gp, or `amount` gp (the slot empties at 0). Resolves "ok", "missing", "key" (keys can't be
    * dropped) or "busy". Throws on a uid that isn't a string or an amount that isn't a whole number >= 1.
@@ -1021,7 +1040,7 @@ export interface Session {
   /**
    * Take choice `index` (0-based) of the open NPC line: emits "talkchoice", applies its token change
    * ("tokenchange"), then shows the line it jumps to ("talk", via "jump") or closes the talk
-   * ("talkend", reason "choice"). False when no talk is open or `index` isn't one of its choices.
+   * ("talkend", reason "choice"), then emits "talkaction" when the choice has an action. False when no talk is open or `index` isn't one of its choices.
    * Throws on a non-integer. No turn passes.
    */
   answerTalk(index: number): boolean;
@@ -1906,16 +1925,21 @@ export function createSession(opts: SessionOptions): Session {
     const t = talk;
     const r = answerChoice(t.lines, t.line, index);
     if (!r) return false;
+    const { action } = t.line.choices[index];
     events.emit("talkchoice", { levelId: t.cur.level.id, turn, npcId: t.view.npcId, lineId: t.line.id, ...r.choice, label: t.view.choices[index].label, token: r.choice.token ? { ...r.choice.token } : null });
     if (r.choice.token) {
       const { key, op, value } = r.choice.token;
       tokens.apply(key, op, op === "set" ? (value ?? true) : (value ?? undefined), t.view.npcId);
     }
-    // A handler closed or replaced the talk: leave it as it is now.
-    if (talk !== t) return true;
-    const o = r.next ? t.cur.level.objects.find((k) => k.id === t.view.npcId) : undefined;
-    if (r.next && o) showLine(t.cur, o, t.lines, r.next, "jump");
-    else closeTalk("choice");
+    // Unless a handler closed or replaced the talk: then it stays as it is now.
+    if (talk === t) {
+      const o = r.next ? t.cur.level.objects.find((k) => k.id === t.view.npcId) : undefined;
+      if (r.next && o) showLine(t.cur, o, t.lines, r.next, "jump");
+      else closeTalk("choice");
+    }
+    if (action !== undefined && !destroyed) {
+      events.emit("talkaction", { levelId: t.cur.level.id, turn, action, npcId: t.view.npcId, name: t.view.name, lineId: t.line.id, index, label: t.view.choices[index].label });
+    }
     return true;
   }
 
@@ -3585,10 +3609,40 @@ export function createSession(opts: SessionOptions): Session {
     return pack.get(uid) ?? null;
   }
 
+  function checkAmount(amount: unknown, method: string): void {
+    if (typeof amount !== "number" || !Number.isInteger(amount) || amount < 1)
+      throw new Error(`Roguelike: ${method} amount must be a whole number of at least 1 (got ${String(amount)})`);
+  }
+
+  function giveCoins(amount: number): number {
+    checkAmount(amount, "giveCoins");
+    if (!current || destroyed) throw new Error("Roguelike: no level loaded");
+    const before = pack.entries();
+    const { leftover } = pack.add({ uid: "", defId: null, ...coinFields(amount), slots: 1 });
+    emitInventory("give", before);
+    return amount - leftover;
+  }
+
+  function takeItem(uidIn: string, amount?: number): ItemFound | null {
+    const uid = requireUid(uidIn, "takeItem");
+    if (amount !== undefined) checkAmount(amount, "takeItem");
+    const e = pack.get(uid);
+    if (!e || destroyed) return null;
+    if (e.kind === "coins" && amount !== undefined && amount > gpOf(e)) return null;
+    const before = pack.entries();
+    let taken: ItemFound;
+    if (e.kind === "coins") taken = pack.takeCoins(uid, amount)!.pile;
+    else {
+      pack.remove(uid);
+      taken = bareItem(e);
+    }
+    emitInventory("take", before);
+    return taken;
+  }
+
   async function dropFromPack(uidIn: string, amount?: number): Promise<DropResult> {
     const uid = requireUid(uidIn, "dropItem");
-    if (amount !== undefined && (typeof amount !== "number" || !Number.isInteger(amount) || amount < 1))
-      throw new Error(`Roguelike: dropItem amount must be a whole number of at least 1 (got ${String(amount)})`);
+    if (amount !== undefined) checkAmount(amount, "dropItem");
     const e = pack.get(uid);
     if (!e) return "missing";
     if (e.kind === "key") return "key";
@@ -4915,6 +4969,8 @@ export function createSession(opts: SessionOptions): Session {
     castItem: castFromPack,
     spellTargets,
     giveItem,
+    giveCoins,
+    takeItem,
     dropItem: dropFromPack,
     floorItems(fOpts) {
       const cur = current;

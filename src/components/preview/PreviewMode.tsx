@@ -221,6 +221,10 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
     // An NPC talk: the overlay shows its pages, then its choices (the sign text makes way).
     session.on("talk", (e) => { dispatchSign({ type: "clear" }); dispatchTalk({ type: "open", view: e }); });
     session.on("talkend", () => dispatchTalk({ type: "close" }));
+    // A game would open its shop here.
+    session.on("talkaction", (e) => {
+      setLog((prev) => [...prev, { id: lineId.current++, kind: "info" as const, text: `${e.name}: action "${e.action}" goes to the game` }].slice(-LOG_LINES));
+    });
     session.on("turn", (e) => { turnRef.current = e.turn; setTurn(e.turn); redrawMinimapSoon(); });
     session.on("floor", redrawMinimap);
     // The session logs "Combat!" with the initiative order ("combat_initiative") and "Combat over" ("combat_over").

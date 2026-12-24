@@ -320,6 +320,13 @@ export interface Game {
   spellTargets(uid: string): SpellTarget[]
   /** Put a new catalogue item in the pack, wielded or worn with `equip`. Null when the pack is full. No turn passes, nothing is logged. */
   giveItem(itemId: string, opts?: { equip?: boolean }): InventoryEntry | null
+  /** Put coins in the pack; returns how many went in (less when the coin slots are full). No turn passes, nothing is logged. */
+  giveCoins(amount: number): number
+  /**
+   * Take a pack item away for good, or `amount` gp of a coin slot (default: all). Null, with nothing taken, for an unknown
+   * uid or more gp than the slot holds. No turn passes, nothing is logged.
+   */
+  takeItem(uid: string, amount?: number): ItemFound | null
   /** Drop a pack item in front of the player, passing a turn. Keys can't be dropped. */
   dropItem(uid: string, amount?: number): Promise<DropResult>
   /** The items on the current level's floor (all, or only `reachable` ones), oldest first. */

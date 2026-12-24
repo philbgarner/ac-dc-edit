@@ -74,6 +74,7 @@ interface DialogueChoice {
   label: string;          // trimmed, 1..400 chars as written; may hold {tokens}
   token: { key: string; op: "set" | "clear" | "increment" | "decrement"; value: string | number | boolean | null } | null; // applied when chosen
   goto: string | null;    // a line id to jump to (kept even if no line has it), or null = end the talk
+  action?: string;        // for the game: "buy", "sell" or any other name (trimmed, 1..40 chars), sent as the `talkaction` event; missing = none
 }
 
 interface Link {

@@ -75,6 +75,33 @@ While the talk is open `act()` resolves `false` and the clock is stopped, so you
 number keys for the box. `pause()` keeps the talk open (call `endTalk()` first if your pause menu should close it).
 `getTalk()` returns the open line, for a box drawn late (after a reload of your UI).
 
+**Shops.** Give a choice the Action Buy or Sell in the dialogue editor, and open your own window on `talkaction`:
+
+```js
+game.on("talkaction", (e) => {
+  if (e.action !== "buy" && e.action !== "sell") return;
+  game.pause();
+  openShop(e.action, e.npcId, { onClose: () => game.resume() }); // your own window
+});
+function pay(price) {                              // the pack can have two coin slots
+  const purse = game.inventory().filter((i) => i.kind === "coins");
+  if (purse.reduce((gp, i) => gp + i.amount, 0) < price) return false;
+  for (const { uid, amount } of purse) {
+    const part = Math.min(amount, price);
+    if (part > 0) game.takeItem(uid, part);
+    price -= part;
+  }
+  return true;
+}
+function buy(itemId, price) {
+  const got = game.giveItem(itemId);               // null: the pack is full
+  if (got && !pay(price)) game.takeItem(got.uid);  // too expensive: back on the shelf
+}
+function sell(uid, price) {
+  if (game.takeItem(uid)) game.giveCoins(price);   // returns less than the price when the purse is full
+}
+```
+
 **Drive a quest log and save progress.** Every token change reaches the host as `tokenchange` (and as a `broadcast` on
 the reserved channel `quest`).
 

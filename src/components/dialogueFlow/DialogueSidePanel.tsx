@@ -5,7 +5,7 @@
  */
 import { useId } from "react";
 import {
-  dialogueProblems, lineById, MAX_DIALOGUE_LINES, MAX_LINE_CHOICES, openingLines, type DialogueChoice, type DialogueFlow, type DialogueLine,
+  CHOICE_ACTIONS, dialogueProblems, lineById, MAX_DIALOGUE_LINES, MAX_LINE_CHOICES, openingLines, type DialogueChoice, type DialogueFlow, type DialogueLine,
 } from "../../model/dialogue";
 import { COMPARE_OP_SYMBOL, COMPARE_OPS, type DialogueCompareOp, type DialogueConditionNode } from "../../model/dialogueCondition";
 import {
@@ -136,6 +136,19 @@ function ChoicesFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; 
                 />
               </Row>
             )}
+            <Row label="Action" title="For the game: the talkaction event names it when this choice is taken">
+              <Select
+                className={base.grow} value={c.action === undefined || CHOICE_ACTIONS.includes(c.action) ? c.action ?? "" : "other"}
+                options={[{ value: "", label: "None" }, { value: "buy", label: "Buy" }, { value: "sell", label: "Sell" }, { value: "other", label: "Other" }]}
+                // Like a new token's key, Other starts from a name to change.
+                onChange={(v) => setChoice(j, { action: v === "" ? undefined : v === "other" ? "action" : v })}
+              />
+            </Row>
+            {c.action !== undefined && !CHOICE_ACTIONS.includes(c.action) && (
+              <Row label="Name">
+                <TextInput value={c.action} placeholder="action name" validate={(v) => v.trim() !== ""} onChange={(v) => setChoice(j, { action: v.trim() })} />
+              </Row>
+            )}
             <Row label="Leads to">
               {target && <span className={base.grow}>{lineTitle(target)} <span className={base.muted}>{target.id}</span></span>}
               {c.goto === null && <span className={`${base.grow} ${base.muted}`}>ends talk</span>}
@@ -146,6 +159,7 @@ function ChoicesFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; 
           </div>
         );
       })}
+      {line.choices.some((c) => c.action) && <div className={base.help}>An action tells the game what the player chose, such as to open its shop. The preview only names it.</div>}
       <div className={base.row}>
         <button disabled={line.choices.length >= MAX_LINE_CHOICES} onClick={() => onChange(addChoice(flow, line.id))}>Add choice</button>
         <button onClick={() => onChange(clearChoices(flow, line.id))}>Delete choices</button>

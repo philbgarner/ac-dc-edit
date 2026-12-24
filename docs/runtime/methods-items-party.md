@@ -95,6 +95,20 @@ is full. `opts.equip: true` wields or wears it at once, taking off the one in it
 (`reason: "give"`), logs nothing and passes no turn; works while paused. `restart()` empties the pack, so give a kit
 again after it. Throws on an id the catalogue doesn't have, or while no level is loaded.
 
+### `giveCoins(amount)`
+
+Put `amount` gp in the pack, e.g. what a shop pays: returns how much went in, less when the coin slots are full. Fires
+`inventory` (`reason: "give"`), logs nothing and passes no turn; works while paused. Throws for an `amount` that isn't a
+whole number ≥ 1, or while no level is loaded.
+
+### `takeItem(uid, amount?)`
+
+Take a pack item away for good, e.g. sold or handed over: returns it (`ItemFound`), or `null` for a uid the pack doesn't
+have. Keys and gear in use can be taken too. Of a coin slot it takes all the gp, or `amount` gp; when the slot holds
+less, it takes nothing and returns `null`. The pack can have two coin slots, so a price may need both ("Shops", 11.8c).
+Fires `inventory` (`reason: "take"`), logs nothing and passes no turn; works while paused. Throws for a uid that isn't a
+non-empty string, or an `amount` that isn't a whole number ≥ 1.
+
 ### `dropItem(uid, amount?)`
 
 Drop a pack item in front of the player (as `dropItems`), passing a turn (as `useItem`, in combat too). A coin slot

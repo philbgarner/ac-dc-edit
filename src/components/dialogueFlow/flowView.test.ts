@@ -57,6 +57,14 @@ describe("toNodes", () => {
   });
 });
 
+describe("a choice's action", () => {
+  it("is on its row", () => {
+    const l = line("a", { choices: [{ label: "Shop", token: null, goto: null, action: "buy" }], choicesAt: { x: 1, y: 1 } });
+    const node = toNodes({ flow: { ...emptyDialogueFlow(), lines: [l] }, selected: null, problemsById: new Set() }).find((n) => n.id === "choices:a");
+    expect(node?.data.rows).toEqual([{ label: "Shop", action: "buy", end: "ends" }]);
+  });
+});
+
 describe("parseSource and parseTarget", () => {
   it("invert the handle ids", () => {
     expect(parseSource("start", "new")).toEqual({ kind: "start" });

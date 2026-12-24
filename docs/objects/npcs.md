@@ -37,7 +37,7 @@ a side panel on the right. Talking to the NPC plays the **first line on Start wh
   shows it only when a condition is already wired) and an enter pin (where choices and Start arrive); on the right one
   output, to the line's choices block.
 - **Choices blocks**: one per line that has choices, with one output pin per choice. A choice that ends the talk shows
-  "ends talk" and has no wire; one whose target line is gone shows "missing line" in orange.
+  "ends talk" and has no wire; one whose target line is gone shows "missing line" in orange. An action shows as "[buy]".
 - **Comparators** test one quest token, read "gold ≥ 10" or "met is set", and have one output pin. **AND / OR / NOT
   gates** take any number of inputs (up to 16) and have one output pin.
 
@@ -84,10 +84,11 @@ Clicking a block edits it in the side panel:
   or **Put on Start** (which makes it last in priority), **Delete line**, and ▲ / ▼ for an opening. A line taken off
   Start keeps its condition and Once, but a jump ignores both (and marks the line played).
 - **Choices** (up to 4): for each a **Label**, an optional **Token** change (None, set, increment, decrement, clear,
-  with a key and, except for clear, a value; a blank value means `true` for set and 1 for increment/decrement), ✕ to
-  remove it, and **Leads to**: the target line, with **New line** when there is none (a way to add the next block
-  without dragging) and **End talk** to unwire it. Then **Add choice** and **Delete choices**. The block goes with its
-  last choice.
+  with a key and, except for clear, a value; a blank value means `true` for set and 1 for increment/decrement), an
+  optional **Action** for the game (None, Buy, Sell, or Other with a name of your own; the runtime sends it as
+  `talkaction`, so the game can open its shop, and the preview only names it in the log), ✕ to remove it, and **Leads
+  to**: the target line, with **New line** when there is none (a way to add the next block without dragging) and **End
+  talk** to unwire it. Then **Add choice** and **Delete choices**. The block goes with its last choice.
 - **Comparator**: **Key** (suggesting the project's token keys), **Operator** and **Value** (hidden for is set / is not
   set; typed like a token value: `true` / `false` are booleans, plain decimals numbers, anything else trimmed text;
   blank = none). The rules: `=` holds when the token equals the value exactly (so `10` matches the number 10, not the

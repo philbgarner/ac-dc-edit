@@ -173,6 +173,15 @@ and no turn passes. The first page is also logged (`Bob: "Hello there."`). The p
 or the `talkend`. `token` is `{ key, op, value }` (`value` `null` = the op's default) or `null`; `goto` the line id it
 jumps to, or `null`. `label` is the one that was shown.
 
+### `talkaction`
+
+*Payload:* `action, npcId, name, lineId, index, label`
+
+The choice just taken has an **Action** for the game: `"buy"`, `"sell"` or the designer's own name. Open your shop (or
+whatever the name stands for) here; the runtime only reports it. It is the last of the choice's events, after its
+`talkend`, or after the `talk` of the line it leads to, which is then still open. `name` is the NPC's, and `lineId`,
+`index` and `label` are the choice's. The game runs on once the talk has closed: call `pause()` while your shop is open.
+
 ### `talkend`
 
 *Payload:* `npcId, lineId, reason`

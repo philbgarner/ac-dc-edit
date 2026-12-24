@@ -15,6 +15,9 @@ export const MAX_DIALOGUE_LINES = 64;
 export const MAX_LINE_CHOICES = 4;
 /** As written: room for a few texts to pick from (dialogueText.ts). */
 export const MAX_CHOICE_LABEL = 400;
+export const MAX_CHOICE_ACTION = 40;
+/** The actions the editor offers by name; any other text is as good. */
+export const CHOICE_ACTIONS: readonly string[] = ["buy", "sell"];
 export const MAX_PAGES_TEXT = 4000;
 /** Caps old condition text before it is converted to nodes (the migration only). */
 export const MAX_CONDITION_TEXT = 500;
@@ -28,6 +31,8 @@ export interface DialogueChoice {
   token: DialogueChoiceToken | null;
   /** A line id to jump to; null = end the talk. */
   goto: string | null;
+  /** For the game: the runtime's "talkaction" event names it when this is chosen, e.g. "buy" to open a shop. */
+  action?: string;
 }
 
 export interface DialogueLine {
@@ -88,7 +93,8 @@ function normaliseChoice(c: Record<string, unknown>): DialogueChoice | null {
       token = { key, op: op as TokenOp, value: isTokenValue(c.token.value) ? c.token.value : null };
   }
   const goto = typeof c.goto === "string" && c.goto.trim() ? c.goto.trim() : null;
-  return { label, token, goto };
+  const action = typeof c.action === "string" ? c.action.trim().slice(0, MAX_CHOICE_ACTION) : "";
+  return { label, token, goto, ...(action ? { action } : {}) };
 }
 
 const posOrNull = (v: unknown): { x: number; y: number } | null =>

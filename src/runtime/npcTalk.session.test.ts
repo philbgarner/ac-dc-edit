@@ -313,3 +313,58 @@ describe("quest tokens in the text", () => {
     s.destroy();
   });
 });
+
+describe("choice actions", () => {
+  const shop = [
+    { id: "l1", pages: "Welcome, {name}.", choices: [
+      { label: "Show {name} your wares", action: "buy", token: { key: "met", op: "set", value: null }, goto: null },
+      { label: "I have things to sell", action: "sell", goto: "l2" },
+      { label: "Bye" },
+    ] },
+    { id: "l2", pages: "Let me see." },
+  ];
+  const start = async () => {
+    const r = await setup([npc("n", 2, 1, shop)], { tokens: { name: "Mira" } });
+    for (const k of ["talkchoice", "tokenchange", "talk", "talkend"] as const) r.on(k);
+    const actions = r.on("talkaction");
+    await r.s.act("interact");
+    r.order.length = 0;
+    return { ...r, actions };
+  };
+
+  it("comes last, once the talk has closed", async () => {
+    const { s, order, actions } = await start();
+    let talking: boolean | undefined;
+    s.on("talkaction", () => { talking = s.getState().talking; });
+    s.answerTalk(0);
+    expect(order).toEqual(["talkchoice", "tokenchange", "talkend", "talkaction"]);
+    expect(actions).toEqual([{ levelId: "A", turn: 0, action: "buy", npcId: "n", name: "Bob", lineId: "l1", index: 0, label: "Show Mira your wares" }]);
+    expect(talking).toBe(false);
+    s.destroy();
+  });
+
+  it("comes after the next line has opened, and names the line of the choice", async () => {
+    const { s, order, actions } = await start();
+    s.answerTalk(1);
+    expect(order).toEqual(["talkchoice", "talk", "talkaction"]);
+    expect(actions[0]).toMatchObject({ action: "sell", lineId: "l1", index: 1 });
+    expect(s.getTalk()?.lineId).toBe("l2");
+    s.destroy();
+  });
+
+  it("still comes when a handler closed the talk, not after destroy(), and never for a choice without one", async () => {
+    const a = await start();
+    a.s.answerTalk(2);
+    expect(a.actions).toEqual([]);
+    await a.s.act("interact");
+    const off = a.s.on("talkchoice", () => a.s.endTalk());
+    a.s.answerTalk(1);
+    expect(a.actions).toHaveLength(1);
+    expect(a.s.getTalk()).toBeNull();
+    off();
+    await a.s.act("interact");
+    a.s.on("talkchoice", () => a.s.destroy());
+    a.s.answerTalk(0);
+    expect(a.actions).toHaveLength(1);
+  });
+});

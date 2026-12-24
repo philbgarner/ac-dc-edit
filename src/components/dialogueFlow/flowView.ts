@@ -37,7 +37,7 @@ export function toNodes(d: FlowViewData): Node[] {
     out.push({ id, type: "line", position: { x: line.x, y: line.y }, selected: sel(id), data: { line, priority: line.opening ? ++priority : null, title: lineTitle(line), problem: problem(id) } });
     if (line.choices.length === 0 || !line.choicesAt) continue;
     const choicesId = `choices:${line.id}`;
-    const rows = line.choices.map((c) => ({ label: c.label, end: c.goto === null ? "ends" : lineIds.has(c.goto) ? null : "missing" }));
+    const rows = line.choices.map((c) => ({ label: c.label, ...(c.action ? { action: c.action } : {}), end: c.goto === null ? "ends" : lineIds.has(c.goto) ? null : "missing" }));
     out.push({ id: choicesId, type: "choices", position: { ...line.choicesAt }, selected: sel(choicesId), data: { line, rows, problem: problem(choicesId) } });
   }
   for (const node of flow.nodes) {
