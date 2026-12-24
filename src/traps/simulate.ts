@@ -833,9 +833,10 @@ export interface Simulator {
    * The party's spell lands on active monster `id` (alive, not dormant; throws otherwise) and on the hostile
    * ones standing on `burst` cells. It always hits. "damage" and "poison" roll the dice once for all of them;
    * poison then poisons as throwAt does; "charm" charms. Whoever is hurt is provoked and (unless static)
-   * engaged as by a party attack. `player`: where the party stands, and the bolt starts.
+   * engaged as by a party attack. `player`: where the party stands, and the bolt starts. A cell in place of the id:
+   * the spell lands there, and only those on `burst` cells are hit, if any.
    */
-  castAt(id: string, spell: Pick<ItemSpell, "effect" | "dice" | "damageType">, burst: readonly CellRef[], turn: number, player: CellRef): SimEvent[];
+  castAt(at: string | CellRef, spell: Pick<ItemSpell, "effect" | "dice" | "damageType">, burst: readonly CellRef[], turn: number, player: CellRef): SimEvent[];
   /**
    * The party walks into charmed monster `id`: it moves to `partyCell` (the party's cell; a "move"
    * event) and triggers set to who = monster or any go off under it, as for a pushed monster. Throws
@@ -3854,18 +3855,19 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       sweepEngaged();
       return events;
     },
-    castAt(id, spell, burst, t, player) {
-      const m = monsterById.get(id);
-      const ms = S.monsters.get(id);
-      if (!m || !ms) throw new Error(`No monster "${id}" on this level`);
-      if (!active(ms)) throw new Error(`${capital(theName(m))} can't be hit by a spell (${ms.dead ? "dead" : "dormant"})`);
+    castAt(at, spell, burst, t, player) {
+      const id = typeof at === "string" ? at : null;
+      const m = id === null ? null : monsterById.get(id);
+      const ms = id === null ? null : S.monsters.get(id);
+      if (m === undefined || ms === undefined) throw new Error(`No monster "${id}" on this level`);
+      if (m && ms && !active(ms)) throw new Error(`${capital(theName(m))} can't be hit by a spell (${ms.dead ? "dead" : "dormant"})`);
       if (!spellNeedsTarget(spell.effect)) throw new Error(`A "${spell.effect}" spell isn't cast at a monster`);
       S.turn = t;
       S.lastPlayer = player;
       reserved = [];
       events = [];
       const type = spellDamageType(spell);
-      const to = posOf(m);
+      const to = typeof at === "string" ? posOf(m!) : { x: at.x, z: at.z };
       const others = monsterObjs.filter((k) => {
         const ks = S.monsters.get(k.id)!;
         return k.id !== id && active(ks) && ks.hostile && !ks.charmed && burst.some((c) => c.x === ks.x && c.z === ks.z);
@@ -3873,11 +3875,13 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       // Only the first event draws the bolt; it bursts over every cell the spell reaches.
       const bolt: TrapFx = { preset: `spell:${spell.effect === "charm" ? "charm" : type}`, cells: burst.length ? [...burst] : [to], from: { ...player }, to };
       const amount = spell.effect === "charm" ? 0 : Math.max(1, rollDice(spellDice(spell), rng));
-      for (const k of [m, ...others]) {
+      const hit = m ? [m, ...others] : others;
+      if (!hit.length) emit({ kind: "effect", text: "It hits nobody", fx: bolt });
+      for (const k of hit) {
         const ks = S.monsters.get(k.id)!;
-        const fx = k === m ? { fx: bolt } : {};
+        const fx = k === hit[0] ? { fx: bolt } : {};
         if (spell.effect === "charm") {
-          charmMonster(k, ks, k === m ? bolt : { preset: "charm", cells: [posOf(k)] });
+          charmMonster(k, ks, k === hit[0] ? bolt : { preset: "charm", cells: [posOf(k)] });
           continue;
         }
         dealToMonster(k, { amount, type }, (dealt) => ({ sourceId: k.id, ...fx, text: `${capital(theName(k))} takes ${dealt} ${type} damage${hpNote(ks)}` }));

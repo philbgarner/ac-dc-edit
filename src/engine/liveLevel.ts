@@ -311,7 +311,8 @@ export interface LiveLevel {
    */
   dispatchHover(clientX: number, clientY: number): { cx: number; cz: number; entityId?: string } | null;
   /** Edit mode: in-world coloured cell markers (brush ghost, selection, room tint). */
-  setOverlay(name: string, cells: { x: number; z: number; color: string; opacity?: number }[], level: Level): void;
+  /** Colour cells' floors, replacing the layer `name`. `behind`: walls and sprites in front of a cell hide it. */
+  setOverlay(name: string, cells: { x: number; z: number; color: string; opacity?: number }[], level: Level, behind?: boolean): void;
   /**
    * Preview: freeze (true) or unfreeze the visual-only animations (idle sway, attack lunges, glide
    * facing, item tosses); they pick up where they stopped. Also asks the renderer to pause, when
@@ -1914,12 +1915,14 @@ function createOverlays(scene: THREE.Scene) {
   let order = 10;
   const orders = new Map<string, number>();
   return {
-    set(name: string, cells: { x: number; z: number; color: string; opacity?: number }[], level: Level) {
+    set(name: string, cells: { x: number; z: number; color: string; opacity?: number }[], level: Level, behind = false) {
       const prev = layers.get(name);
       if (prev) { scene.remove(prev); prev.dispose(); (prev.material as THREE.Material).dispose(); layers.delete(name); }
       if (!cells.length) return;
       const opacity = cells[0].opacity ?? 0.45;
-      const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false, depthTest: false, fog: false });
+      const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false, depthTest: behind, fog: false });
+      // Seen from low down, the floor itself would flicker through.
+      if (behind) Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       const mesh = new THREE.InstancedMesh(geo, mat, cells.length);
       cells.forEach((c, i) => {
         const y = (inside(level, c.x, c.z) ? floorY(level, c.x, c.z) : 0) + 0.02;
@@ -3134,8 +3137,8 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       }
       return c;
     },
-    setOverlay(name, cells, lv) {
-      overlays.set(name, cells, lv);
+    setOverlay(name, cells, lv, behind) {
+      overlays.set(name, cells, lv, behind);
     },
     setFrozen(on) {
       animClock.freeze(on);

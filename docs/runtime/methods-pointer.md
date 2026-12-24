@@ -27,6 +27,20 @@ restarts and checkpoint restores. While on, `hoverAt` furniture and signs that a
 The canvas the game is drawing into (`null` while a level loads). Without a `canvas` option, a new canvas is made for
 every level, so call this again after `levelchange`.
 
+### `cellAt(clientX, clientY)`
+
+The cell under page (client) coordinates, as `{ x, z, id? }`: also a bare floor, a wall (its solid cell) or a ceiling,
+which `hoverAt` ignores. `id` is the object or monster whose sprite is under the pointer, and the cell then the one it
+stands on. Read-only and works while paused. `null` outside the canvas, on a miss, and while loading, dead or destroyed.
+Throws on non-finite coordinates. It probes as `hoverAt` does.
+
+### `markCells(cells)`
+
+Colour the floor of cells in the 3D view, e.g. what a spell would hit: `{ x, z, colour, opacity? }[]`, `colour` as
+`"#rrggbb"`, `opacity` 0 to 1 (default 0.45). Each call replaces the cells marked before, and `[]` clears them; a level
+load does too. Walls and sprites in front hide them. Cells off the map are skipped, and of a cell listed twice the last
+one counts. Only a picture: no event, no turn. Throws on a bad cell or colour.
+
 ### `clickAt(clientX, clientY)`
 
 Click at page (client) coordinates, like a `MouseEvent`'s, through the same path as a real click: `itemclick` then the

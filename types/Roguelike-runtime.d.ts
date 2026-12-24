@@ -218,6 +218,9 @@ export interface SpellHit { id: string; amount: number; hp: number; dead: boolea
 /** A monster castItem() could aim at now. */
 export interface SpellTarget { id: string; name: string; x: number; z: number; hostile: boolean }
 
+/** A cell coloured by Game.markCells(): `colour` "#rrggbb", `opacity` 0-1 (default 0.45). */
+export interface CellMark { x: number; z: number; colour: string; opacity?: number }
+
 /** What a casting did; only the fields of its effect are there. */
 export interface SpellResult {
   effect: ItemSpell['effect']
@@ -313,11 +316,21 @@ export interface Game {
   throwItem(uid: string): Promise<ThrowResult>
   /**
    * Cast the spell of a pack item (a staff, a scroll), taking a charge and passing a turn. At a monster: `target`,
-   * else the first of spellTargets(). It needn't be wielded.
+   * else the first of spellTargets(). It needn't be wielded. `at`: at a cell instead (one of spellCells()): the
+   * monster on it, if any, else the floor, hitting the hostile monsters within the spell's radius.
    */
-  castItem(uid: string, opts?: { target?: string }): Promise<CastResult>
+  castItem(uid: string, opts?: { target?: string; at?: { x: number; z: number } }): Promise<CastResult>
   /** The monsters castItem(uid) could aim at now, the one it picks by itself first. */
   spellTargets(uid: string): SpellTarget[]
+  /** The cells castItem(uid, { at }) could aim at now; with `at`, those the spell would reach from there ([] = can't aim there). */
+  spellCells(uid: string, at?: { x: number; z: number }): { x: number; z: number }[]
+  /**
+   * The cell under page (client) coordinates, also a bare floor or wall; `id`: the object whose sprite is there. Works
+   * while paused. Null outside the game.
+   */
+  cellAt(clientX: number, clientY: number): { x: number; z: number; id?: string } | null
+  /** Colour the floor of these cells in the 3D view until the next call ([] clears) or level load. */
+  markCells(cells: readonly CellMark[]): void
   /** Put a new catalogue item in the pack, wielded or worn with `equip`. Null when the pack is full. No turn passes, nothing is logged. */
   giveItem(itemId: string, opts?: { equip?: boolean }): InventoryEntry | null
   /** Put coins in the pack; returns how many went in (less when the coin slots are full). No turn passes, nothing is logged. */

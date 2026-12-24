@@ -72,11 +72,14 @@ Throws for a uid that isn't a non-empty string. Gets the party up from a rest fi
 
 Cast the spell of a pack item (catalogue `spell`, section 7.4), wielded or not. A damage, poison or charm spell goes at
 `opts.target` (a monster's id), else at the first of `spellTargets(uid)`; by itself it never picks a peaceful monster,
-except for a charm or one in the faced cell. Returns a promise of `CastResult`: `{ ok: true, effect, text, charges }`
-(`charges` left) plus, by effect, `target` and `hits` (`SpellHit[]`: `{ id, amount, hp, dead }`, the target first),
-`healed` or `found` (`MagicFound[]`); or `{ ok: false, reason }` with `"missing"` (not in the pack), `"notCastable"` (no
-spell), `"noCharges"`, `"noTarget"` (none in range and sight, or not the one asked for), `"alreadyCharmed"`, `"unhurt"`
-(a Heal at full HP) or `"busy"` (paused, mid-action, dead or loading). Refusals pass no turn and take no charge.
+except for a charm or one in the faced cell. `opts.at` (`{ x, z }`, one of `spellCells(uid)`) aims at a cell instead: at
+the monster on it, if any, else the spell lands on the floor and hits the hostile monsters within its radius, maybe none
+(`hits: []`, no `target`; the charge and the turn are spent). `target` and `at` together throw. Returns a promise of
+`CastResult`: `{ ok: true, effect, text, charges }` (`charges` left) plus, by effect, `target` and `hits` (`SpellHit[]`:
+`{ id, amount, hp, dead }`, the target first), `healed` or `found` (`MagicFound[]`); or `{ ok: false, reason }` with
+`"missing"` (not in the pack), `"notCastable"` (no spell), `"noCharges"`, `"noTarget"` (none in range and sight, or not
+the one asked for), `"alreadyCharmed"`, `"unhurt"` (a Heal at full HP) or `"busy"` (paused, mid-action, dead or
+loading). Refusals pass no turn and take no charge.
 
 On success it fires `log`, `inventory` (`reason: "cast"`), the effect's events, `spellcast`, then a turn passes; in a
 fight it takes the whole turn. Throws for a uid that isn't a non-empty string, or bad `opts`. Gets the party up from a
@@ -87,6 +90,14 @@ rest first (once past its refusals).
 The monsters `castItem(uid)` could aim at now, as `SpellTarget[]` (`{ id, name, x, z, hostile }`): alive, released, in
 the spell's range and in sight. Best first: those fighting the party, then hostile ones, then peaceful, then charmed,
 the nearest of each first. Empty for an unknown uid or a spell that takes no target.
+
+### `spellCells(uid, at?)`
+
+The cells `castItem(uid, { at })` could aim at now, as `{ x, z }[]`: in the spell's range and in sight, the party's own
+included, without walls, closed doors and furniture that blocks sight. With `at` (a cell): the cells the spell would
+reach from there, `[]` when it can't be aimed there. Empty for an unknown uid or a spell that takes no target. Works
+while paused, so a game can pause while the player aims: `cellAt` gives the cell under the pointer, `markCells` shows
+the area.
 
 ### `giveItem(itemId, opts?)`
 

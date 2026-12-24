@@ -96,6 +96,101 @@ describe("castItem at monsters", () => {
   });
 });
 
+describe("castItem at a cell", () => {
+  it("bursts on an empty cell over the hostile monsters beside it, and reports the cell", async () => {
+    const { s, on, give, hp } = await setup([monster("a", 4, 2), monster("b", 6, 2), monster("calm", 5, 1, { hostile: false }), monster("c", 8, 2)]);
+    const cast = on("spellcast");
+    const uid = give("burst");
+    const r = await s.castItem(uid, { at: { x: 5, z: 2 } });
+    expect(r).toMatchObject({ ok: true, charges: 8 });
+    expect(r.ok && r.target).toBeUndefined();
+    expect(r.ok && r.hits!.map((h) => h.id)).toEqual(["a", "b"]);
+    expect([hp("calm").hp, hp("c").hp]).toEqual([200, 200]);
+    expect(cast[0]).toMatchObject({ x: 5, z: 2 });
+    s.destroy();
+  });
+
+  it("may hit nobody, which still takes the charge and the turn", async () => {
+    const { s, give } = await setup([monster("far", 11, 11)]);
+    const uid = give("burst");
+    const turn = s.getState().turn;
+    expect(await s.castItem(uid, { at: { x: 5, z: 3 } })).toMatchObject({ ok: true, hits: [], charges: 8 });
+    expect(s.getState().turn).toBe(turn + 1);
+    s.destroy();
+  });
+
+  it("takes the monster on the cell as its target, also a peaceful one", async () => {
+    const { s, give } = await setup([monster("calm", 5, 2, { hostile: false })]);
+    expect(await s.castItem(give("staff"), { at: { x: 5, z: 2 } })).toMatchObject({ ok: true, target: "calm" });
+    s.destroy();
+  });
+
+  it("refuses walls, cells behind them and cells too far away; throws on bad input", async () => {
+    const level = open();
+    level.cells.solid[5 * 12 + 7] = 1;
+    const { s, give } = await setup([], level);
+    const uid = give("burst");
+    for (const at of [{ x: 7, z: 5 }, { x: 9, z: 5 }, { x: 5, z: 12 }]) {
+      expect(await s.castItem(uid, { at })).toEqual({ ok: false, reason: "noTarget" });
+      expect(s.spellCells(uid, at)).toEqual([]);
+    }
+    expect(s.inventory()[0]!.charges).toBe(9);
+    await expect(s.castItem(uid, { at: { x: 1.5, z: 2 } })).rejects.toThrow(/cell/);
+    await expect(s.castItem(uid, { at: { x: 5, z: 2 }, target: "a" })).rejects.toThrow(/not both/);
+    s.destroy();
+  });
+
+  it("spellCells lists the reach, and the burst around a cell, also while paused", async () => {
+    const level = open();
+    level.cells.solid[5 * 12 + 7] = 1;
+    const { s, give } = await setup([], level);
+    const uid = give("burst");
+    s.pause();
+    const reach = s.spellCells(uid).map((c) => `${c.x},${c.z}`);
+    expect(reach).toContain("5,5");
+    expect(reach).toContain("6,5");
+    expect(reach).not.toContain("7,5");
+    expect(reach).not.toContain("9,5");
+    expect(new Set(reach).size).toBe(reach.length);
+    expect(s.spellCells(uid, { x: 3, z: 3 })).toHaveLength(9);
+    // The wall is left out.
+    expect(s.spellCells(uid, { x: 6, z: 5 })).toHaveLength(8);
+    expect(s.spellCells(give("staff"), { x: 3, z: 3 })).toEqual([{ x: 3, z: 3 }]);
+    expect(s.spellCells(give("mend"))).toEqual([]);
+    expect(s.spellCells("nope")).toEqual([]);
+    s.destroy();
+  });
+});
+
+describe("cellAt and markCells", () => {
+  it("gives the bare cell, or the one a monster stands on", async () => {
+    const { s, fake } = await setup([monster("a", 5, 2)]);
+    fake.pick = (x) => (x === 1 ? { cx: 3.4, cz: 7.9 } : x === 2 ? { cx: 9, cz: 9, entityId: "a" } : null);
+    s.pause();
+    expect(s.cellAt(1, 0)).toEqual({ x: 3, z: 7 });
+    expect(s.cellAt(2, 0)).toEqual({ x: 5, z: 2, id: "a" });
+    expect(s.cellAt(3, 0)).toBeNull();
+    expect(() => s.cellAt(NaN, 0)).toThrow();
+    s.destroy();
+  });
+
+  it("draws the cells, a layer per opacity, and clears what was there", async () => {
+    const { s, fake } = await setup([]);
+    const calls = fake.calls.setOverlay;
+    s.markCells([{ x: 1, z: 1, colour: "#f80" }, { x: 99, z: 1, colour: "#ff8800" }, { x: 2, z: 1, colour: "#ff8800", opacity: 0.2 }, { x: 1, z: 1, colour: "#00ff00" }]);
+    expect(calls.map((c) => [c[0], c[1]])).toEqual([
+      ["marks:0.2", [{ x: 2, z: 1, color: "#ff8800", opacity: 0.2 }]],
+      ["marks:0.45", [{ x: 1, z: 1, color: "#00ff00", opacity: 0.45 }]],
+    ].reverse());
+    calls.length = 0;
+    s.markCells([]);
+    expect(calls.map((c) => [c[0], c[1]])).toEqual([["marks:0.45", []], ["marks:0.2", []]]);
+    expect(() => s.markCells([{ x: 1, z: 1, colour: "red" }])).toThrow(/rrggbb/);
+    expect(() => s.markCells([{ x: 1.5, z: 1, colour: "#ffffff" }])).toThrow(/cell/);
+    s.destroy();
+  });
+});
+
 describe("charges and scrolls", () => {
   it("a staff stays when spent; a scroll is used up and leaves its empty item", async () => {
     const { s, give, hp } = await setup([monster("a", 5, 2)]);

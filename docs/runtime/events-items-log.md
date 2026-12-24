@@ -52,7 +52,7 @@ one (with the saved pack) after its `levelchange`.
 *Payload:* `levelId, turn, uid, item, name, x, z, effect, text, charges, target?, hits?, healed?, found?`
 
 `castItem()` cast a pack item's spell (section 7.4). `uid`/`item` (`ItemFound`) the item as it was before, `name` the
-spell's name (`""` when it has none), `x`/`z` the target's cell, or the party's for a spell on itself; the rest as
+spell's name (`""` when it has none), `x`/`z` the cell it was cast at, or the party's for a spell on itself; the rest as
 `castItem()` returns it. Fires after `inventory` (`reason: "cast"`) and the `monster`, `hp`, `magicdetected` and
 `encounter` events it causes, before the turn passes. The runtime draws the bolt and its burst.
 

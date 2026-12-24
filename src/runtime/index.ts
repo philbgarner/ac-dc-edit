@@ -43,6 +43,7 @@ export type { MinimapColors } from "./minimap";
 export { ACTIONS, COMBAT_STAT_DEFAULTS, DEFAULT_KEYS, DEFAULT_PLAY_MODE, PLAY_MODES } from "./session";
 export type { Action, CombatInitiativeData, CombatOverData, CombatOverMonster, CombatOverReason, KeyMap, Location, LogLine, PlayMode, RespawnResult, Session, SessionEvents, SessionState, TravelReason } from "./session";
 export type { FurnitureSnapshot, GateSnapshot, HoverItem, HoverTarget, InspectReason, LootSnapshot, MonsterPatch, MonsterSnapshot, ObjectPatch, SessionSnapshot, TrapSnapshot } from "./session";
+export type { CellMark } from "./session";
 export type { AddFluidOptions, FluidAt, FluidChangeReason } from "./session";
 export type { ApplyDamageResult, CheckpointEvent, DetectMagicOptions, DetectMagicResult, DisarmableTrap, DisarmOptions, DisarmResult, MagicFound } from "./session";
 export type { SkillCheck, SkillCheckKind } from "../traps/skillcheck";

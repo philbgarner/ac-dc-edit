@@ -74,9 +74,9 @@ export interface SpellResult {
   text: string;
   /** Castings left in the item (0 = spent, or used up). */
   charges: number;
-  /** The monster it was cast at. */
+  /** The monster it was cast at; absent for one cast at a cell without a monster. */
   target?: string;
-  /** Every monster hit, the target first. */
+  /** Every monster hit, the target first; may be empty for one cast at a cell. */
   hits?: SpellHit[];
   /** HP the party got back. */
   healed?: number;
@@ -86,7 +86,7 @@ export interface SpellResult {
 
 /**
  * castItem()'s result. Refusals pass no turn and use no charge: "missing" (not in the pack), "notCastable" (no
- * spell), "noCharges" (spent), "noTarget" (no monster in range and sight, or not the one asked for),
+ * spell), "noCharges" (spent), "noTarget" (no monster in range and sight, or not the one or the cell asked for),
  * "alreadyCharmed", "unhurt" (a Heal at full HP) and "busy" (paused, mid-action, dead or loading).
  */
 export type CastResult =

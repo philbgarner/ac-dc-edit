@@ -782,6 +782,9 @@ export interface SessionOptions {
   partySprite?: PartySpriteConfig | null;
 }
 
+/** A cell coloured by `Session.markCells`. */
+export interface CellMark { x: number; z: number; colour: string; opacity?: number }
+
 /** What `Session.hoverAt` found under the pointer. */
 export type HoverTarget = HoverItem | HoverObject;
 
@@ -901,14 +904,23 @@ export interface Session {
    * first of spellTargets(uid), and always hit; hostile monsters within the spell's radius of it are hit too.
    * At 0 charges a consumable leaves the pack (its `use.empty` takes the slot) and any other item stays, spent. Resolves
    * CastResult; refusals pass no turn. Throws on a uid that isn't a string or bad opts.
+   *
+   * `opts.at` aims at a cell instead (one of spellCells(uid)): at the monster on it, if any, else the spell lands on
+   * the floor there and hits the hostile monsters within its radius, maybe none.
    */
-  castItem(uid: string, opts?: { target?: string }): Promise<CastResult>;
+  castItem(uid: string, opts?: { target?: string; at?: CellRef }): Promise<CastResult>;
   /**
    * The monsters castItem(uid) could aim at now: alive, released, in the spell's range and in sight. The one it picks by
    * itself comes first: fighting the party, then hostile, then nearest. Peaceful ones are listed last, and are only
    * picked by a charm or when faced. Empty for a spell that takes no target or an unknown uid.
    */
   spellTargets(uid: string): SpellTarget[];
+  /**
+   * The open cells castItem(uid, { at }) could aim at now: in the spell's range and in sight, the party's own included.
+   * With `at`: the cells the spell would reach from there, [] when it can't be aimed there. Empty for a spell that
+   * takes no target or an unknown uid.
+   */
+  spellCells(uid: string, at?: CellRef): CellRef[];
   /**
    * Put a new item of the catalogue in the pack (a starting kit, a quest reward): its entry, or null when the
    * pack is full. `equip`: wield or wear it at once, taking off the one in its slot. Fires "inventory" (reason "give");
@@ -1037,6 +1049,18 @@ export interface Session {
    * destroyed. Throws on non-finite coordinates.
    */
   hoverAt(clientX: number, clientY: number): HoverTarget | null;
+  /**
+   * The cell under page (client) coordinates, also a bare floor, wall (the solid cell) or ceiling, e.g. to aim a spell.
+   * `id`: the object or monster there whose sprite is under the pointer; the cell is then the one it stands on.
+   * Read-only, works while paused. Null as for hoverAt, but not for bare surfaces.
+   */
+  cellAt(clientX: number, clientY: number): { x: number; z: number; id?: string } | null;
+  /**
+   * Colour the floor of these cells in the 3D view, e.g. a spell's reach, until the next call or level load. It replaces
+   * the cells marked before; [] clears them. Colours are "#rrggbb"; `opacity` 0..1, default 0.45. Only a picture: no
+   * event or turn. Later cells win where one is listed twice. Throws on bad cells.
+   */
+  markCells(cells: readonly CellMark[]): void;
   /**
    * Take choice `index` (0-based) of the open NPC line: emits "talkchoice", applies its token change
    * ("tokenchange"), then shows the line it jumps to ("talk", via "jump") or closes the talk
@@ -1259,6 +1283,8 @@ interface Current {
   level: Level;
   live: LiveLevel;
   sim: Simulator;
+  /** The overlay layers markCells() drew. */
+  marks?: string[];
   /** Where pushed furniture has ended up on this level. */
   pos: Map<string, CellRef>;
   /** Player cell at the end of the last simulated turn. */
@@ -3497,13 +3523,36 @@ export function createSession(opts: SessionOptions): Session {
     }, () => true);
   }
 
+  /** The cells within `range` of `from` in sight of it, without walls, closed doors and what else blocks sight. */
+  function openCellsWithin(cur: Current, from: CellRef, range: number): CellRef[] {
+    const blocked = sightBlocked(cur);
+    const cells = new Map<number, CellRef>();
+    visibleWithin(from, range, blocked, (x, z) => { if (!blocked(x, z)) cells.set(z * cur.level.width + x, { x, z }); });
+    return [...cells.values()];
+  }
+
+  function requireCell(cell: unknown, method: string): CellRef {
+    const c = cell as Partial<CellRef> | null;
+    if (!c || typeof c !== "object" || !Number.isInteger(c.x) || !Number.isInteger(c.z)) throw new Error(`Roguelike: ${method} needs a cell like { x: 3, z: 5 }`);
+    return { x: c.x!, z: c.z! };
+  }
+
+  function spellCells(uidIn: string, atIn?: CellRef): CellRef[] {
+    const e = pack.get(requireUid(uidIn, "spellCells"));
+    const at = atIn === undefined ? undefined : requireCell(atIn, "spellCells at");
+    const spell = e && itemSpellOf(e, itemById);
+    if (!current || !spell || !spellNeedsTarget(spell.effect)) return [];
+    const reach = openCellsWithin(current, playerCell(current), spellRange(spell));
+    if (!at) return reach;
+    return reach.some((c) => c.x === at.x && c.z === at.z) ? openCellsWithin(current, at, spell.radius ?? 0) : [];
+  }
+
   /** The monsters a spell could go at now, the one it picks by itself first (see spellTargets()). */
   function spellTargetsOf(cur: Current, spell: ItemSpell): SpellTarget[] {
     if (!spellNeedsTarget(spell.effect)) return [];
     const p = playerCell(cur);
     const w = cur.level.width;
-    const reach = new Set<number>();
-    visibleWithin(p, spellRange(spell), sightBlocked(cur), (x, z) => { reach.add(z * w + x); });
+    const reach = new Set(openCellsWithin(cur, p, spellRange(spell)).map((c) => c.z * w + c.x));
     const list: { t: SpellTarget; rank: number; far: number }[] = [];
     for (const o of cur.level.objects) {
       const ms = o.kind === "monster" ? cur.sim.monsterState(o.id) : undefined;
@@ -3523,12 +3572,14 @@ export function createSession(opts: SessionOptions): Session {
     return current && spell ? spellTargetsOf(current, spell) : [];
   }
 
-  async function castFromPack(uidIn: string, optsIn?: { target?: string }): Promise<CastResult> {
+  async function castFromPack(uidIn: string, optsIn?: { target?: string; at?: CellRef }): Promise<CastResult> {
     const uid = requireUid(uidIn, "castItem");
     if (optsIn !== undefined && (optsIn === null || typeof optsIn !== "object" || Array.isArray(optsIn)))
       throw new Error('Roguelike: castItem(uid, opts) needs opts to be an object like { target: "monster id" }');
     const want = optsIn?.target;
     if (want !== undefined && (typeof want !== "string" || !want)) throw new Error("Roguelike: castItem target must be a monster's id");
+    const at = optsIn?.at === undefined ? undefined : requireCell(optsIn.at, "castItem at");
+    if (at && want !== undefined) throw new Error("Roguelike: castItem takes a target or a cell to cast at, not both");
     const e = pack.get(uid);
     if (!e) return { ok: false, reason: "missing" };
     const spell = itemSpellOf(e, itemById);
@@ -3543,14 +3594,18 @@ export function createSession(opts: SessionOptions): Session {
       const list = spellTargetsOf(cur, spell);
       const charmed = (id: string) => !!cur.sim.monsterState(id)?.charmed;
       if (want !== undefined) target = list.find((t) => t.id === want);
+      else if (at) {
+        if (!spellCells(uid, at).length) return { ok: false, reason: "noTarget" };
+        target = list.find((t) => t.x === at.x && t.z === at.z);
+      }
       else if (spell.effect === "charm") target = list.find((t) => !charmed(t.id)) ?? list[0];
       else {
         // Never at a peaceful one by itself, unless the party faces it.
         const dir = facingStep(cur);
         target = list.find((t) => t.hostile) ?? list.find((t) => t.x === p.x + dir.x && t.z === p.z + dir.z);
       }
-      if (!target) return { ok: false, reason: "noTarget" };
-      if (spell.effect === "charm" && charmed(target.id)) return { ok: false, reason: "alreadyCharmed" };
+      if (!target && !at) return { ok: false, reason: "noTarget" };
+      if (target && spell.effect === "charm" && charmed(target.id)) return { ok: false, reason: "alreadyCharmed" };
     }
     if (spell.effect === "heal") {
       const { hp, maxHp } = party.state();
@@ -3570,11 +3625,12 @@ export function createSession(opts: SessionOptions): Session {
       log("info", text);
       emitInventory("cast", before);
       const done: SpellResult = { effect: spell.effect, text, charges };
-      if (target) {
+      const centre = !spellNeedsTarget(spell.effect) ? undefined : (target ?? at);
+      if (centre) {
         const cells: CellRef[] = [];
-        visibleWithin(target, spell.radius ?? 0, sightBlocked(cur), (x, z) => { cells.push({ x, z }); });
-        const evs = cur.sim.castAt(target.id, spell, cells, turn, p);
-        done.target = target.id;
+        visibleWithin(centre, spell.radius ?? 0, sightBlocked(cur), (x, z) => { cells.push({ x, z }); });
+        const evs = cur.sim.castAt(target?.id ?? { x: centre.x, z: centre.z }, spell, cells, turn, p);
+        if (target) done.target = target.id;
         done.hits = evs.flatMap((ev): SpellHit[] => {
           if (ev.monster && ev.sourceId === ev.monster.id) return [{ id: ev.monster.id, amount: ev.monster.amount, hp: ev.monster.hp, dead: ev.monster.dead }];
           return ev.charm ? [{ id: ev.charm.id, amount: 0, hp: cur.sim.monsterState(ev.charm.id)?.hp ?? 0, dead: false }] : [];
@@ -3585,7 +3641,7 @@ export function createSession(opts: SessionOptions): Session {
         done.healed = party.heal(Math.max(1, rollDice(spellDice(spell), rng)));
         if (done.healed > 0) floatNumber(cur, PARTY_SPRITE_ID, "heal", done.healed);
       } else done.found = runDetectMagic(cur, spell.radius ?? DETECT_MAGIC_RADIUS, uid).found;
-      events.emit("spellcast", { levelId: cur.level.id, turn, uid, item, name: spell.name ?? "", x: target?.x ?? p.x, z: target?.z ?? p.z, ...done });
+      events.emit("spellcast", { levelId: cur.level.id, turn, uid, item, name: spell.name ?? "", x: centre?.x ?? p.x, z: centre?.z ?? p.z, ...done });
       if (!dead && current === cur && !destroyed) await passTurn(cur);
       return { ok: true, ...done };
     }, () => true);
@@ -4968,6 +5024,7 @@ export function createSession(opts: SessionOptions): Session {
     throwItem: throwFromPack,
     castItem: castFromPack,
     spellTargets,
+    spellCells,
     giveItem,
     giveCoins,
     takeItem,
@@ -5286,6 +5343,41 @@ export function createSession(opts: SessionOptions): Session {
         canUnlock: locked && (matchingKey(o, holds) !== null || tokenUnlocks(o, tokens.get) !== null),
         ...(npcCanTalk !== undefined ? { npcCanTalk } : {}),
       });
+    },
+    cellAt(clientX, clientY) {
+      if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) throw new Error("Roguelike: cellAt needs finite client coordinates (clientX, clientY)");
+      const cur = current;
+      if (!cur || dead || destroyed) return null;
+      const info = cur.live.dispatchHover(clientX, clientY);
+      if (!info) return null;
+      const id = info.entityId;
+      if (id === undefined || id.startsWith(ITEM_ID_PREFIX)) return { x: Math.floor(info.cx), z: Math.floor(info.cz) };
+      return { ...judgeClick(cur, info, true).cell, id };
+    },
+    markCells(cells) {
+      if (!Array.isArray(cells)) throw new Error("Roguelike: markCells needs a list of cells like { x: 3, z: 5, colour: \"#ff8800\" }");
+      const marks = new Map<string, Map<string, { x: number; z: number; color: string; opacity: number }>>();
+      const cur = current;
+      const seen = new Map<string, { x: number; z: number; color: string; opacity: number }>();
+      for (const c of cells as readonly CellMark[]) {
+        const { x, z } = requireCell(c, "markCells");
+        const color = normaliseHex(c.colour);
+        if (!color) throw new Error(`Roguelike: markCells colours are "#rrggbb" (got ${String(c.colour)})`);
+        const opacity = c.opacity ?? 0.45;
+        if (typeof opacity !== "number" || !Number.isFinite(opacity)) throw new Error("Roguelike: markCells opacity must be a number");
+        seen.set(`${x},${z}`, { x, z, color, opacity: Math.max(0, Math.min(1, opacity)) });
+      }
+      if (!cur || destroyed) return;
+      // The live level draws one opacity per layer.
+      for (const [key, c] of seen) {
+        if (c.x < 0 || c.z < 0 || c.x >= cur.level.width || c.z >= cur.level.height) continue;
+        const layer = `marks:${c.opacity}`;
+        if (!marks.has(layer)) marks.set(layer, new Map());
+        marks.get(layer)!.set(key, c);
+      }
+      for (const layer of cur.marks ?? []) if (!marks.has(layer)) cur.live.setOverlay(layer, [], cur.level, true);
+      for (const [layer, list] of marks) cur.live.setOverlay(layer, [...list.values()], cur.level, true);
+      cur.marks = [...marks.keys()];
     },
     getDungeon() { return current?.live.game.dungeon ?? null; },
     getRoomGraph(levelId) {
