@@ -12,6 +12,8 @@
   emits an `effect` event (and its particles). A wall of flame keeps burning everyone inside it each turn for its
   `duration`. A gas trap's release hurts nobody itself: its cloud does, each turn, to whoever ends the turn on a cell of
   it with gas at or above the threshold (a save per victim and per turn, `sim.gasExposure`, section 7).
+  A falling block's rolling furniture hits whoever is in each cell it enters, once per entry, with the block as
+  `sourceId` (see `fallingBlock`); its saves raise `skillcheck` at the block's cell, not the piece's.
 - **Saving throws.** If `saveVs` is not `none`, the save succeeds on d20 ≥ `saveTarget`. A successful save gives 0
   damage with `onSave: negate`, or `floor(damage / 2)` with `half`.
 - **Save or die.** If `lethal` is set and the save fails, the effect emits `damage` with `lethal: true` and `amount: 0`.

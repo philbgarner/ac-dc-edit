@@ -55,6 +55,9 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
 - corner shading: which corners of a floor, ceiling or wall darken (`src/engine/cornerShading.test.ts`), the clamp
   (`src/model/ops.test.ts`), and the host methods and load option (`src/runtime/cornerShading.session.test.ts`). The
   shader is checked by `scripts/fxcheck` and by eye.
+- mipmaps: atomic-core's smaller texture levels (`src/engine/mipLevels.test.ts`: averages, clear pixels, no bleeding
+  between sprites, normals), and the host methods and load option (`src/runtime/mipmaps.session.test.ts`). The shader's
+  blending needs WebGL and is checked by eye.
 - placed lights: atomic-core's light map (`src/engine/cellLighting.test.ts`: walls, diagonal gaps, doors, shared
   corners, falloff), a light's settings and the link actions (`src/model/lights.test.ts`), light state, links and
   snapshots in the simulator (`src/traps/lights.test.ts`), and `setLight`, `getLights`, the `light` event, pushing,
@@ -85,6 +88,10 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   checkpoints (`src/runtime/checkpoint.test.ts`) and the session flow, `furnitureremoved`, interruptions, overrides and
   falling-block pieces (`src/runtime/furnitureDeath.session.test.ts`). The GLSL is checked by the `scripts/fxcheck`
   smoke test and by eye.
+- rolling furniture: costs, settings, side cells and the editor's path (`src/traps/roll.test.ts`), the shove that avoids
+  the path (`src/traps/sealPush.test.ts`), the roll phase in the simulator (`src/traps/simulate.roll.test.ts`), and
+  `furnituremove`, the party's shove, pushing, leaving, checkpoints, rebuilds and pausing in a session
+  (`src/runtime/roll.session.test.ts`). The sprite's glide needs WebGL: it is checked by eye.
 - tint: `tintOf` and the runtime merge (`src/model/tint.test.ts`), the registry params (`src/traps/registry.test.ts`),
   placements (`src/engine/liveLevel.test.ts`), decal tint faces (`src/engine/decals.test.ts`), `setTint` on billboards
   and decals and its checkpoint round trip (`src/runtime/tint.session.test.ts`), the exported props

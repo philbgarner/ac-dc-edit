@@ -15,6 +15,7 @@ import { DEFAULT_LIGHT, MAX_LIGHT_BRIGHTNESS, MAX_LIGHT_RADIUS, MIN_LIGHT_BRIGHT
 import { emptyDialogueFlow } from "../model/dialogue";
 import { DAMAGE_TYPES, DEFAULT_MELEE_DAMAGE_TYPE, damageTypeOf, isDamageType, PICKABLE_DAMAGE_TYPES, type DamageType } from "../model/damage";
 import { formatDice, parseDice, type Dice } from "./dice";
+import { DEFAULT_ROLL_SPEED, MAX_ROLL_ENERGY, MAX_ROLL_SPEED, ROLL_DIRECTIONS } from "./rollConfig";
 import { DEFAULT_CLOUD_SIZE, DEFAULT_FADE_TURNS, MAX_CLOUD_SIZE, MAX_FADE_TURNS } from "./gas";
 
 /**
@@ -382,6 +383,19 @@ export const DEFAULT_DROPPED_FURNITURE: Readonly<Record<string, unknown>> = Obje
   name: "Fallen block", type: "rubble", sprite: "", blocksMove: true, destructible: false,
 });
 
+/** A falling block that leaves furniture behind, and one whose furniture rolls off (see traps/roll). */
+const hasDrop = (o: Pick<PlacedObject, "props">) => typeof o.props.furniture === "object" && o.props.furniture !== null;
+const rolls = (o: Pick<PlacedObject, "props">) => hasDrop(o) && typeof o.props.rollEnergy === "number" && o.props.rollEnergy > 0;
+
+/** A falling block's roll settings. */
+const rollParams: ParamSchema[] = [
+  { key: "rollEnergy", label: "Roll energy", type: "int", min: 0, max: MAX_ROLL_ENERGY, default: 0, enabledWhen: hasDrop,
+    help: "0 = it stays where it lands. Otherwise the dropped furniture rolls off: each cell costs 1, +2 per floor step up, -1 per step down, +1 in shallow fluid, +3 in a full cell" },
+  { key: "rollDirection", label: "Roll direction", type: "enum", options: ROLL_DIRECTIONS, default: "north", enabledWhen: rolls },
+  { key: "rollSpeed", label: "Roll speed (cells per turn)", type: "int", min: 1, max: MAX_ROLL_SPEED, default: DEFAULT_ROLL_SPEED, enabledWhen: rolls },
+  { key: "rollDamage", label: "Roll damage", type: "dice", default: "", allowBlank: true, enabledWhen: rolls, help: "What it does to whoever it rolls into; blank = the same as Damage" },
+];
+
 // ── Trap / trigger types ───────────────────────────────────────────────────────
 
 /** A logic gate's only settings (traps/gates): no sprite, Hidden, Enabled or re-arm. */
@@ -491,7 +505,7 @@ const TRAP_DEFS: TrapTypeDef[] = [
       { key: "fadeTurns", label: "Fades over (turns)", type: "int", min: 1, max: MAX_FADE_TURNS, default: DEFAULT_FADE_TURNS, help: "Turns until the cloud is gone, counting the turn it goes off" },
       ...damage("2d6", "poison"), ...save("death", "negate"), ...rearm("once"), ...hidden(2), ...disarmParams(), enabled, ...particles()] },
   { id: "fallingBlock", label: "Falling block", category: "effect", footprint: "cell", icon: "■", target: "cell",
-    params: [...damage("1d10", "bludgeoning"), ...save("petrify", "negate"), { key: "furniture", label: "Dropped furniture", type: "furniture", default: DEFAULT_DROPPED_FURNITURE, help: "Left in the cell after it falls (anyone there is shoved aside first). None = the block only deals damage. Every fall drops a new piece; one still on the cell is crushed" }, ...rearm("reset"), ...hidden(2), ...disarmParams(), enabled, ...particles()] },
+    params: [...damage("1d10", "bludgeoning"), ...save("petrify", "negate"), { key: "furniture", label: "Dropped furniture", type: "furniture", default: DEFAULT_DROPPED_FURNITURE, help: "Left in the cell after it falls (anyone there is shoved aside first). None = the block only deals damage. Every fall drops a new piece; one still on the cell is crushed" }, ...rollParams, ...rearm("reset"), ...hidden(2), ...disarmParams(), enabled, ...particles()] },
   { id: "pit", label: "Pit", category: "effect", footprint: "area", icon: "◘", target: "footprint",
     description: "Hurts whoever steps in (Damage per 10ft of Depth). The party then drops to the same cell on the level below if it is open there; otherwise it stays in the pit. Monsters and furniture never fall.",
     params: [{ key: "depth", label: "Depth (10ft)", type: "int", min: 1, max: 20, default: 1 },

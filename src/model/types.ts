@@ -288,6 +288,8 @@ export interface GraphicsSettings {
   bumpAmount?: number;
   /** Corner shading ("AO" in the Graphics panel) 0..1: how dark inner corners get in first person. Absent = 0 (off). */
   cornerShading?: number;
+  /** Smaller, blended copies of wall, floor, ceiling and door textures at distance in first person: less shimmer, softer look. Absent = off. */
+  mipmaps?: boolean;
 }
 
 /**

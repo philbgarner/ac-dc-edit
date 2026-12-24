@@ -213,6 +213,11 @@ export interface LiveLevel {
   /** Preview: move an object placement (pushed furniture); the renderer glides it there. */
   moveObject(id: string, x: number, z: number): boolean;
   /**
+   * Preview: roll a dropped piece one cell on. Its blocked (and opaque) cell moves at once; its sprite
+   * catches up cell by cell. False (nothing done) for an unknown or removed id, or in edit mode.
+   */
+  rollObject(id: string, x: number, z: number): boolean;
+  /**
    * Preview: take an object out of play (a slain monster, furniture destroyed with no destroyed
    * sprite): hide it and free its cell for walking and sight, unless something else still blocks
    * it (a blocking illusory wall, another blocking object or a live monster).
@@ -329,6 +334,8 @@ export interface LiveLevel {
   setBumpAmount(amount: number): void;
   /** Preview: corner shading strength 0..1 (Graphics "AO"). A no-op in the edit view. */
   setCornerShading(amount: number): void;
+  /** Preview: mipmaps on solid surfaces (Graphics "Mipmaps"). A no-op in the edit view. */
+  setMipmaps(on: boolean): void;
   /** Preview: the lights shining now, over the level's ambient light. Replaces the last list; pushed or switched lights need a new call. A no-op in the edit view. */
   setLights(lights: readonly CellLight[]): void;
   /**
@@ -2055,6 +2062,7 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     // The extra walls around open sky are lit like the wall below them (atomic-core's default is 1.3).
     outsideLight: { brightness: 1 },
     bumpAmount: clampBumpAmount(opts.bumpAmount ?? opts.graphics?.bumpAmount ?? 1),
+    mipmaps: mode === "preview" && opts.graphics?.mipmaps === true, // authoring shows the true texels
     ...(mode === "edit"
       ? {
           cameraMode: "topDown" as const, topDownHeight: 40, fogNear: 1000, fogFar: 2000, lerpFactor: 0.35,
@@ -2128,6 +2136,11 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
   const sway = new Map<string, SwayerEntry>();
   /** Running blade slides (the serrated disc), by placement id. */
   const slides = new Map<string, SlideEntry>();
+  /**
+   * Rolling furniture whose sprite is still behind: the cells it has yet to glide through, by placement
+   * id. The last one is where the piece really is (see liveCellOf); `next`: the animClock time of the next glide.
+   */
+  const rolling = new Map<string, { cells: { x: number; z: number }[]; next: number }>();
   /** Spinning blades by placement id: the sprite they spin from, when the spin began and the pose last drawn. */
   const spins = new Map<string, { tile: string; base: string; turn: number; start: number; pose: number }>();
   const SPIN_POSES: readonly SpriteRotation[] = [0, 90, 180, 270];
@@ -2250,6 +2263,17 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
         looks.set(id, s.thenTile);
         if (p) swapBillboardTile(p, s.thenTile);
       }
+    }
+  }
+
+  /** Glide each rolling sprite on to its next cell. A queue plays out in about two glides, however long it is. */
+  function stepRolls(now: number) {
+    for (const [id, r] of rolling) {
+      if (now < r.next) continue;
+      const c = r.cells.shift();
+      if (c) game.dungeon.moveObject(id, c.x, c.z);
+      if (r.cells.length) r.next = now + Math.min(GLIDE_MS, (2 * GLIDE_MS) / (r.cells.length + 1));
+      else rolling.delete(id);
     }
   }
 
@@ -2530,6 +2554,7 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     const dt = animLastNow ? Math.min(now - animLastNow, 250) : 0;
     animLastNow = now;
     if (slides.size) stepSlides(now);
+    if (rolling.size) stepRolls(now);
     if (spins.size) stepSpins(now);
     if (partyPlacement) stepParty(now);
     stepDissolves(now);
@@ -2722,8 +2747,10 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
   const shownObjects = () => game.dungeon.objects.filter((o) => !(o.id && removed.has(o.id)));
   /** A level object (or one added mid-session) by id. */
   const objectOf = (id: string): PlacedObject | undefined => addedObjects.get(id) ?? shownLevel.objects.find((o) => o.id === id);
-  /** Where an object stands now: its placement's live cell (moved / pushed), else where the level put it. */
+  /** Where an object stands now: the cell a rolling one has reached, else its placement's live cell (moved / pushed), else where the level put it. */
   const liveCellOf = (o: PlacedObject): { x: number; z: number } => {
+    const roll = rolling.get(o.id)?.cells;
+    if (roll?.length) return { ...roll[roll.length - 1]! };
     const p = game.dungeon.objects.find((k) => k.id === o.id);
     return p ? { x: p.x, z: p.z } : { x: o.x, z: o.z };
   };
@@ -2771,13 +2798,28 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     moveObject(id, x, z) {
       // A pushed vision blocker takes its opaque cell with it (the old cell goes back to open floor).
       const o = mode === "preview" ? objectOf(id) : undefined;
-      const from = o && blocksSightObject(o) ? liveCellOf(o) : undefined;
+      const from = o && (blocksSightObject(o) || rolling.has(id)) ? liveCellOf(o) : undefined;
+      rolling.delete(id);
       const moved = game.dungeon.moveObject(id, x, z);
       if (moved && from) {
         refreshCell(from.x, from.z);
         refreshCell(x, z);
       }
       return moved;
+    },
+    rollObject(id, x, z) {
+      const o = mode === "preview" && !removed.has(id) ? objectOf(id) : undefined;
+      if (!o) return false;
+      const from = liveCellOf(o);
+      if (!game.dungeon.objects.some((k) => k.id === id)) addedObjects.set(id, { ...o, x, z }); // a floor or wall sprite: only its blocked cell moves
+      else {
+        const r = rolling.get(id);
+        if (r) r.cells.push({ x, z });
+        else rolling.set(id, { cells: [{ x, z }], next: animClock.now() });
+      }
+      refreshCell(from.x, from.z);
+      refreshCell(x, z);
+      return true;
     },
     setObjectSprite(id, look) {
       looks.set(id, look);
@@ -2844,6 +2886,7 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       syncTripwireSprites();
     },
     addObject(o) {
+      rolling.delete(o.id);
       addedObjects.set(o.id, o);
       // Back after a removeObject (a falling block's piece spawning again): forget the old placement,
       // its look and its blocking override, so it is drawn and blocks afresh.
@@ -2985,7 +3028,8 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       const p = game.dungeon.objects.find((k) => k.id === id);
       const o = objectOf(id);
       if ((!p && !o) || removed.has(id)) return;
-      const cell = p ? { x: p.x, z: p.z } : { x: o!.x, z: o!.z };
+      const cell = o ? liveCellOf(o) : { x: p!.x, z: p!.z };
+      rolling.delete(id);
       removed.add(id);
       sway.delete(id);
       if (p) renderer.setObjects(game.dungeon.objects.filter((k) => !(k.id && removed.has(k.id))));
@@ -3179,6 +3223,9 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     },
     setCornerShading(amount) {
       if (mode === "preview") renderer.setAmbientOcclusion(clampCornerShading(amount));
+    },
+    setMipmaps(on) {
+      if (mode === "preview") renderer.setMipmaps(on);
     },
     setLights,
     setPartyLook(state, before) {

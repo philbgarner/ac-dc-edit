@@ -316,7 +316,7 @@ describe("serialization", () => {
     expect(back.brushes[0].floorTile.value).toEqual(["tiles/light0/flagstones"]);
     expect(back.brushes[0].wallTile.value).toEqual([]);
     expect(back.brushes[0].ceilTile.value).toEqual([]);
-    expect(back.graphics).toEqual({ fogNear: 1, fogFar: 7, cameraPitch: 12, wallLightOffset: 0.5, cameraMotion: "linear", cameraMoveMs: 130, cameraTurnMs: 130, cameraOffsetX: 0, cameraOffsetY: 0, cameraOffsetZ: 0, drawTops: true, bumpAmount: 1, cornerShading: 0 }); // older files get the defaults
+    expect(back.graphics).toEqual({ fogNear: 1, fogFar: 7, cameraPitch: 12, wallLightOffset: 0.5, cameraMotion: "linear", cameraMoveMs: 130, cameraTurnMs: 130, cameraOffsetX: 0, cameraOffsetY: 0, cameraOffsetZ: 0, drawTops: true, bumpAmount: 1, cornerShading: 0, mipmaps: false }); // older files get the defaults
     expect(back.gameplay).toEqual({ realtime: true, tickMs: 250, clickRange: 3 });
   });
 

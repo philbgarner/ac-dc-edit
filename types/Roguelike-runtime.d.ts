@@ -272,6 +272,10 @@ export interface Game {
   setCornerShading(amount: number): void
   /** The corner shading in effect (0..1). */
   getCornerShading(): number
+  /** Smaller, blended textures on distant walls, floors, ceilings and doors: less shimmer, a softer look. Throws unless a boolean. */
+  setMipmaps(on: boolean): void
+  /** Whether mipmaps are on. */
+  getMipmaps(): boolean
 
   /** Light furniture that gives light on the current level, or put it out. False (with a warning) for anything else; no turn passes. */
   setLight(id: string, on: boolean): boolean
@@ -289,6 +293,30 @@ export interface LightInfo {
   colour: string
   brightness: number
   radius: number
+}
+
+/** Why rolling furniture came to rest. */
+export type RollStop = 'energy' | 'wall' | 'door' | 'furniture' | 'creature' | 'pit' | 'stairs'
+
+/**
+ * A falling block's dropped furniture (`id`, from block `sourceId`) rolled one cell, `fromX`/`fromZ` to
+ * `x`/`z` (`stopped` null), or came to rest (`stopped` says why; both cells are where it rests).
+ */
+export interface FurnitureMoveEvent {
+  levelId: string
+  turn: number
+  id: string
+  name: string
+  sourceId: string
+  x: number
+  z: number
+  fromX: number
+  fromZ: number
+  cause: 'roll'
+  /** Roll energy left. */
+  energy: number
+  stopped: RollStop | null
+  text: string
 }
 
 export interface GameEvents {
@@ -337,6 +365,7 @@ export interface GameEvents {
     changed: InventoryEntry[]
     reason: InventoryReason
   }
+  furnituremove: FurnitureMoveEvent
   /** Furniture that gives light was lit or put out, by a link or by setLight ("host"). */
   light: { levelId: string; turn: number; id: string; name: string; x: number; z: number; on: boolean; by: "link" | "host"; text: string }
   partyremoved: object
@@ -349,8 +378,8 @@ export interface LoadOptions {
   texturePack?: { image: string; json: string; height?: string }
   /** Folder or URL (ending in "/") of the sky images, for a game loaded from JSON. Default: the page's own folder. */
   skyBase?: string
-  /** Overrides of the export's graphics settings, e.g. `{ cornerShading: 0.5 }`. */
-  graphics?: { bumpAmount?: number; cornerShading?: number }
+  /** Overrides of the export's graphics settings, e.g. `{ cornerShading: 0.5, mipmaps: true }`. */
+  graphics?: { bumpAmount?: number; cornerShading?: number; mipmaps?: boolean }
   on?: { [K in keyof GameEvents]?: (event: GameEvents[K]) => void }
 }
 

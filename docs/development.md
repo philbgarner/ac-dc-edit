@@ -87,7 +87,7 @@ in a real (headless) browser:
 
 ## 13c Engine dependency
 
-atomic-core is installed from GitHub (`github:philbgarner/atomic-core#v1.0.32`, which has
+atomic-core is installed from GitHub (`github:philbgarner/atomic-core#v1.0.33`, which has mipmaps on solid surfaces,
 `VoxelFluidSurfaceHandle.setPours` (Water source streams), and has the billboard effects API (`registerBillboardEffect`,
 `ObjectPlacement.effects` / `tint` / `tintStrength`, the `effectClock` renderer option) used for sprite effects and
 tint, a 256-colour palette check, `renderer.getCameraPosition()` (the camera's tweened base position and yaw) used to

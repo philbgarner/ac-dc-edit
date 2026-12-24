@@ -73,7 +73,7 @@ dying corpse; no `data`; see `blocked`), `"combat_initiative"` or `"combat_over"
 behind their text in `data`, so a host can write its own line (or none): `"combat_initiative"` has
 `data: { turn, order, ahead }` (`order` is the `InitiativeEntry[]` the text lists, highest score first, with the party
 as one entry `id: "party"`; `ahead` is the monster ids that beat the party and get the opening strike); `"combat_over"`
-has `data: { turn, reason, monster, monsters }`.
+has `data: { turn, reason, monster, monsters }`. A `roll` (rolling furniture) is logged only when it comes to rest.
 
 `reason` is `"monsterdeath"` (the last engaged monster just died), `"resolved"` (the last engaged monster stopped
 pursuing: gave up, lost the party, went home or turned peaceful), `"death"` (the party died), `"levelchange"` (stairs,
@@ -109,7 +109,9 @@ A level failed to build.
 ### Notes
 
 **`SimEvent`** fields: `kind` (`trigger`, `effect`, `damage`, `monster`, `loot`, `message`, `teleport`, `state`,
-`broadcast`, `token`, `combat`, `move`, `alert`, `engage` or `furniture`), `turn`, `text`, and optionally `sourceId`,
+`broadcast`, `token`, `combat`, `move`, `alert`, `engage`, `furniture` or `roll`), `turn`, `text`, and optionally
+`sourceId`, `roll` (`{ id, from, to, energy, stopped?, push? }`, on a `roll` event: a falling block's piece rolled one
+cell, `push` the cell the party was shoved to, or came to rest; the runtime turns it into `furnituremove`),
 `event` (`TriggerEvent`: `enter`, `leave`, `interact`, `tamper`, `on` or `off`, on the `trigger` event of a pressure
 plate, tripwire, wall button, lever, area trigger or treasure tamper: which of its events went off; a logic gate's
 `trigger` event carries `on` or `off` when its result changes; a plate's release reads "\<name> (released)"; not set for

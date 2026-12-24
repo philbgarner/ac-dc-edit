@@ -93,6 +93,7 @@ import { createGasWorld, type GasWorld } from "./gasCloud";
 import type { ParsedGasSave } from "./gasSave";
 import { gasVariant, type GasAt } from "../traps/gas";
 import { overCheck, type SkillCheck } from "../traps/skillcheck";
+import type { RollStop } from "../traps/roll";
 import { spawnTemplateOf } from "../traps/spawn";
 import { ambushTemplates, restParamsOf, restPointToUse, restRefusal, restShare, usesLeft, type RestAmbusher, type RestPhase, type RestRefusal, type RestStopReason } from "./rest";
 import { DETECT_MAGIC_RADIUS, MAX_DETECT_MAGIC_RADIUS, NO_MAGIC_TEXT, type MagicFound } from "../traps/detectMagic";
@@ -556,6 +557,16 @@ export interface SessionEvents {
    * "floor" and "furnituredestroyed"). `text`: the log line.
    */
   furniturehit: At & { id: string; name: string; x: number; z: number; amount: number; damageType: DamageType; hp: number; maxHp: number; destroyed: boolean; stage: FurnitureStage; text: string };
+  /**
+   * A falling block's dropped furniture (`id`, from block `sourceId`) rolled one cell, `fromX`/`fromZ`
+   * to `x`/`z` (`stopped` null), or came to rest: `stopped` says why, and both cells are where it
+   * rests. `energy`: what it has left. One per cell, then one for the stop; a piece destroyed as it
+   * rolls has a "furnituredestroyed" and no stop. The party pushing furniture doesn't fire it.
+   */
+  furnituremove: At & {
+    id: string; name: string; sourceId: string; x: number; z: number; fromX: number; fromZ: number;
+    cause: "roll"; energy: number; stopped: RollStop | null; text: string;
+  };
   /** A trap or the party hurt a monster (`dead`: it was slain and removed from play). `resisted`: how much its resistance took off `amount` (already applied); absent when nothing. */
   monster: At & { id: string; amount: number; damageType?: DamageType; lost?: number; resisted?: number; hp: number; dead: boolean; sourceId?: string; text: string };
   /**
@@ -1059,6 +1070,14 @@ export interface Session {
   /** The corner shading in effect: the setCornerShading override, else `graphics.cornerShading`, else 0. */
   getCornerShading(): number;
   /**
+   * Mipmaps on distant walls, floors, ceilings and doors: less shimmer, a softer look. Overrides
+   * `graphics.mipmaps` until called again; kept across level changes, rebuilds and restart(); not in
+   * checkpoints. With no level loaded it is applied at the next build. Throws unless `on` is a boolean.
+   */
+  setMipmaps(on: boolean): void;
+  /** Whether mipmaps are on: the setMipmaps override, else `graphics.mipmaps`, else false. */
+  getMipmaps(): boolean;
+  /**
    * Fluid (section 11.5), on the current level only. addFluid adds `amount` floor steps (default 1)
    * of fluid type `type` (a project fluid id) to each open cell within `radius` cells (default 0 =
    * just that cell); cells holding another fluid are skipped. `drowns` sets the type's drowning dice
@@ -1211,6 +1230,10 @@ interface Current {
   pendingWalls?: Set<string>;
   /** Falling blocks waiting for the party's push-aside move to finish before their newest piece is shown. */
   sealPushes?: Map<string, CellRef>;
+  /** Rolling pieces that shoved the party out of the cell they took (see flushSealPushes). */
+  rollPushes?: string[];
+  /** The party's move those shoves add up to: from where it stood at the first to where the last left it. */
+  partyPush?: { from: CellRef; to: CellRef };
   /** Falling blocks with Dropped furniture on this level, and the cached playLevel (see there). */
   pieceBlocks?: PlacedObject[];
   play?: { key: string; level: Level };
@@ -1264,6 +1287,12 @@ export function createSession(opts: SessionOptions): Session {
   /** Per level, kept across stairs/teleports so revisited levels remember their traps and furniture. */
   const sims = new Map<string, Simulator>();
   const moved = new Map<string, Map<string, CellRef>>();
+  /** What a level's simulator calls when it moves furniture (a rolling piece): the one record of where it stands. */
+  const placeFurnitureOn = (levelId: string) => (id: string, cell: CellRef) => {
+    let at = moved.get(levelId);
+    if (!at) moved.set(levelId, (at = new Map()));
+    at.set(id, cell);
+  };
   let current: Current | null = null;
   /** Doors per level (open/locked by door id), remembered on leaving and rebuilding a level; restart() forgets them. */
   const doorsByLevel = new Map<string, Map<string, { open: boolean; locked: boolean }>>();
@@ -1352,8 +1381,8 @@ export function createSession(opts: SessionOptions): Session {
   const seenMonstersByLevel = new Map<string, SeenMonsters>();
   let minimap: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; image: ImageData } | null = null;
   let minimapDirty = true;
-  /** Levels whose pending falling-block pushes are being run (see flushSealPushes). */
-  const flushingPushes = new WeakSet<Current>();
+  /** Levels whose pending shoves of the party are being run, and that run (see flushSealPushes). */
+  const flushingPushes = new WeakMap<Current, Promise<void>>();
   let minimapColors: ResolvedColors = resolveDefaultColors();
   let fogWarned = false;
   /** The party sprite (re-checked: sprite names must be strings, the threshold is clamped), or null for none. */
@@ -1457,6 +1486,9 @@ export function createSession(opts: SessionOptions): Session {
   let bumpOverride: number | null = null;
   /** setCornerShading's override of graphics.cornerShading (null = follow the graphics). Configuration: not in checkpoints. */
   let cornerOverride: number | null = null;
+  /** setMipmaps's override of graphics.mipmaps (null = follow the graphics). Configuration: not in checkpoints. */
+  let mipmapOverride: boolean | null = null;
+  const mipmapsNow = () => mipmapOverride ?? opts.graphics.mipmaps === true;
   const cornerNow = () => cornerOverride ?? clampCornerShading(opts.graphics.cornerShading);
   const bumpNow = () => bumpOverride ?? clampBumpAmount(opts.graphics.bumpAmount ?? 1);
   let mode: PlayMode = opts.mode ?? (opts.realtime === undefined ? DEFAULT_PLAY_MODE : opts.realtime ? "realtime" : "turnBased");
@@ -2052,7 +2084,7 @@ export function createSession(opts: SessionOptions): Session {
     };
   }
 
-  /** What the simulator asks about the level as it stands: where monsters can walk, and what jams a blade. */
+  /** What the simulator asks about the level as it stands: where monsters can walk, what jams a blade, and what stops or slows a rolling piece. */
   function surroundings(cur: Current) {
     return {
       walkable: monsterWalkable(cur),
@@ -2060,6 +2092,8 @@ export function createSession(opts: SessionOptions): Session {
         const d = trapDestroyerAt(playLevel(cur), cur.pos, x, z, furnitureGone(cur));
         return d ? String(d.props.name || d.props.type || "furniture").trim() : undefined;
       },
+      doorShut: (x: number, z: number) => { const d = cur.live.game.dungeon.doors.at(x, z); return !!d && !d.open; },
+      fluidLevelAt: (x: number, z: number) => fluidByLevel.get(cur.level.id)?.levelAt(x, z)?.level ?? 0,
     };
   }
 
@@ -2610,7 +2644,7 @@ export function createSession(opts: SessionOptions): Session {
         data: { turn, order, ahead: [...ahead] },
       });
       // Monsters that beat the party strike first: the party loses a turn (traps tick too).
-      if (openingStrike && ahead.length) endTurn(cur, playerCell(cur), null, [], null, ahead);
+      if (openingStrike && ahead.length) endTurn(cur, cur.partyPush?.to ?? playerCell(cur), null, [], null, ahead);
     } else if (change.ended) {
       combat = false;
       syncMode();
@@ -2705,6 +2739,8 @@ export function createSession(opts: SessionOptions): Session {
     if (reason !== "rebuild" && reason !== "checkpoint") { inside = new Set(); due = null; }
     // A rebuild while a falling block's push-aside move is pending: the move (and the piece) carry over.
     const carriedPushes = reason === "rebuild" && current?.level.id === base.id && current.sealPushes?.size ? current.sealPushes : undefined;
+    const carriedRolls = reason === "rebuild" && current?.level.id === base.id && current.rollPushes?.length ? current.rollPushes : undefined;
+    const carriedParty = carriedPushes || carriedRolls ? current?.partyPush : undefined;
     // Death effects still playing end here: interrupted when leaving or rebuilding, silently when
     // a restart or restore replaces the world.
     if (current) endDeaths(current, reason === "restart" || reason === "checkpoint");
@@ -2715,7 +2751,7 @@ export function createSession(opts: SessionOptions): Session {
     syncMode();
 
     let sim = sims.get(base.id);
-    if (!sim) sims.set(base.id, (sim = createSimulator(base, rng, opts.items ?? [], { depth, furnitureAt: (id) => moved.get(base.id)?.get(id), onCheck: onCheckFor(base.id), holdsCellOnDeath: holdsCellFor(base), startToken: startTokens.get, partyResists: () => gearNow().resists })));
+    if (!sim) sims.set(base.id, (sim = createSimulator(base, rng, opts.items ?? [], { depth, furnitureAt: (id) => moved.get(base.id)?.get(id), placeFurniture: placeFurnitureOn(base.id), onCheck: onCheckFor(base.id), holdsCellOnDeath: holdsCellFor(base), startToken: startTokens.get, partyResists: () => gearNow().resists })));
     // Ambush copies (rest points) are monsters of the level from here on (the host's level is never mutated).
     const level: Level = { ...base, objects: [...base.objects, ...sim.spawned()] };
     let pos = moved.get(level.id);
@@ -2745,6 +2781,8 @@ export function createSession(opts: SessionOptions): Session {
     const cur: Current = {
       level, live, sim, pos, lastPos: { x: to.x, z: to.z }, fx: createTrapFx(live.renderer, paletteOf(level)), blades: createBladeAnimator(), gasShown: new Set(),
       ...(carriedPushes ? { sealPushes: carriedPushes } : {}),
+      ...(carriedRolls ? { rollPushes: carriedRolls } : {}),
+      ...(carriedParty ? { partyPush: carriedParty } : {}),
     };
     current = cur;
     live.setFrozen(paused);
@@ -2754,6 +2792,7 @@ export function createSession(opts: SessionOptions): Session {
     if (topsOverride !== null) live.setTopsDrawn(topsOn()); // the host's setTopsVisible beats graphics.drawTops
     if (bumpOverride !== null) live.setBumpAmount(bumpOverride); // the host's setBumpAmount beats graphics.bumpAmount
     if (cornerOverride !== null) live.setCornerShading(cornerOverride); // and its setCornerShading graphics.cornerShading
+    if (mipmapOverride !== null) live.setMipmaps(mipmapOverride); // and its setMipmaps graphics.mipmaps
     if (level.objects.some(givesLight)) refreshLights(cur);
     live.addItems(sim.floorItems());
     // Effect stacks the host set on this level (a revisit, rebuild or checkpoint restore).
@@ -2829,7 +2868,7 @@ export function createSession(opts: SessionOptions): Session {
     // A checkpoint restore replays the saved timeline, so it doesn't roll either.
     if (reason !== "rebuild" && reason !== "checkpoint") look(cur);
     if (reason !== "rebuild" && current === cur) checkCheckpoints(cur);
-    if (carriedPushes && !busy) void flushSealPushes(cur); // busy: the running task flushes it
+    if ((carriedPushes || carriedRolls) && !busy) void flushSealPushes(cur); // busy: the running task flushes it
     return "ok";
   }
 
@@ -3028,7 +3067,7 @@ export function createSession(opts: SessionOptions): Session {
         return;
       case "attack":
         // A monster beside the party (peaceful ones too: a deliberate click): turn to it and attack, one turn.
-        if (canTask()) void runTask(cur, () => (current === cur && canAct() ? attackAt(cur, cell) : Promise.resolve(false)), (ok) => ok);
+        if (canTask()) void runTask(cur, async () => { await flushingPushes.get(cur); return current === cur && canAct() ? attackAt(cur, cell) : false; }, (ok) => ok);
         return;
       case "too-far": log("info", "Too far to attack"); return;
       case "out-of-reach": log("info", "Out of reach"); return;
@@ -3129,6 +3168,8 @@ export function createSession(opts: SessionOptions): Session {
   /** A use or drop passes a turn like a wait. */
   async function passTurn(cur: Current) {
     const { game } = cur.live;
+    await flushSealPushes(cur); // the turn sees the party where a shove put it
+    if (current !== cur || destroyed) return;
     await game.turns.commit(game.player.wait());
     if (current !== cur || destroyed) return;
     endTurn(cur, playerCell(cur), null, []);
@@ -3514,13 +3555,27 @@ export function createSession(opts: SessionOptions): Session {
     let dest: Destination | null = null;
     for (const ev of evs) {
       // Monster footsteps and engagement would drown the log; hosts get "monstermove"/"monsterengage" instead.
-      if (ev.kind !== "move" && ev.kind !== "engage") log(ev.kind, ev.text);
+      // Rolling furniture is logged only when it comes to rest ("furnituremove" has every cell).
+      if (ev.kind !== "move" && ev.kind !== "engage" && !(ev.roll && !ev.roll.stopped)) log(ev.kind, ev.text);
       events.emit("sim", { ...at, event: ev });
       if (ev.detected) onDetected(cur, ev.detected);
       if (ev.move) {
         const { id, from, to } = ev.move;
         cur.live.moveBlocker(id, from, to.x, to.z);
         events.emit(cur.sim.npcState(id) ? "npcmove" : "monstermove", { ...at, id, x: to.x, z: to.z, fromX: from.x, fromZ: from.z });
+      }
+      if (ev.roll) {
+        const { id, from, to, energy, stopped, push } = ev.roll;
+        if (!stopped) {
+          cur.live.rollObject(id, to.x, to.z);
+          minimapDirty = true;
+          if (push) { (cur.rollPushes ??= []).push(id); pushParty(cur, push); }
+        }
+        const piece = sealPieceFor(cur.level, id);
+        events.emit("furnituremove", {
+          ...at, id, name: piece ? furnitureNameOf(piece) : "furniture", sourceId: ev.sourceId ?? "", x: to.x, z: to.z, fromX: from.x, fromZ: from.z,
+          cause: "roll", energy, stopped: stopped ?? null, text: ev.text,
+        });
       }
       if (ev.kind === "alert" && ev.sourceId) {
         const ms = cur.sim.monsterState(ev.sourceId);
@@ -3575,6 +3630,7 @@ export function createSession(opts: SessionOptions): Session {
       if (ev.seal?.active && ev.seal.push) {
         // The party is moved aside first; the piece appears once that move finishes (see flushSealPushes).
         (cur.sealPushes ??= new Map()).set(ev.seal.id, ev.seal.push);
+        pushParty(cur, ev.seal.push);
       }
       if (ev.seal?.cleared) {
         // Pieces the sim forgot as this one dropped (debris under it, or gone ones): off the level for good.
@@ -3737,33 +3793,77 @@ export function createSession(opts: SessionOptions): Session {
     }
   }
 
-  /** Move the party aside for any block that just landed on it, then show the block's piece. */
-  async function flushSealPushes(cur: Current) {
-    const pushes = cur.sealPushes;
-    if (!pushes?.size || flushingPushes.has(cur)) return;
-    // Each entry stays in cur.sealPushes until its move is done, so a rebuild meanwhile carries it over.
-    flushingPushes.add(cur);
+  /** Note a shove of the party. Several in one turn (two boulders, a block and a boulder) become one move. */
+  function pushParty(cur: Current, to: CellRef) {
+    cur.partyPush = { from: cur.partyPush?.from ?? playerCell(cur), to: { ...to } };
+  }
+
+  /**
+   * Move the party aside for anything that rolled into it or any block that just landed on it, then
+   * show the block's piece. It goes straight to the last cell it was shoved to: the ones between may
+   * already hold a boulder. Repeats while a turn that ran meanwhile adds more.
+   */
+  function flushSealPushes(cur: Current): Promise<void> {
+    const running = flushingPushes.get(cur);
+    if (running) return running;
+    if (!cur.sealPushes?.size && !cur.rollPushes?.length) return Promise.resolve();
+    let over = false; // it may finish before it returns, when there is no move to wait for
+    const run = runPushes(cur, () => { over = true; flushingPushes.delete(cur); });
+    if (!over) flushingPushes.set(cur, run);
+    return run;
+  }
+
+  async function runPushes(cur: Current, onOver: () => void) {
+    const waiting = () => !!cur.sealPushes?.size || !!cur.rollPushes?.length;
+    // Each entry stays on cur until its move is done, so a rebuild meanwhile carries it over.
     try {
-      if (current === cur && !dead && !destroyed) {
-        const { game } = cur.live;
-        for (const [id, to] of [...pushes]) {
-          const p = playerCell(cur);
-          if (Math.abs(to.x - p.x) + Math.abs(to.z - p.z) === 1) {
-            await game.turns.commit(game.player.move(to.x - p.x, to.z - p.z));
-            if (current !== cur || destroyed) return; // rebuilt or left: the new level takes it from here
-            cur.lastPos = playerCell(cur); // not a step: nothing re-triggers
-            syncParty(cur);
-          } // else already elsewhere (teleported, moved)
-          pushes.delete(id);
+      while (waiting()) {
+        if (current !== cur) return;
+        if (dead || destroyed) { // the party is dead: just show the pieces
+          cur.sealPushes = cur.rollPushes = cur.partyPush = undefined;
+          break;
+        }
+        const push = cur.partyPush;
+        const seals = [...(cur.sealPushes?.keys() ?? [])], rolls = [...(cur.rollPushes ?? [])];
+        const p = playerCell(cur);
+        // Elsewhere already (teleported, moved): it stays there.
+        if (push && p.x === push.from.x && p.z === push.from.z && (push.to.x !== p.x || push.to.z !== p.z)) {
+          const { game } = cur.live;
+          await game.turns.commit(game.player.move(push.to.x - p.x, push.to.z - p.z));
+          if (current !== cur || destroyed) return; // rebuilt or left meanwhile: the new one takes it from here
+          // Something took that cell since (a monster, a door): any other open cell, rather than inside the boulder.
+          const inside = () => {
+            const q = playerCell(cur);
+            return rolls.some((id) => { const at = cur.pos.get(id); return at?.x === q.x && at.z === q.z && cur.sim.furnitureState(id)?.destroyed === false; });
+          };
+          const dx = Math.sign(push.to.x - p.x), dz = Math.sign(push.to.z - p.z);
+          for (const s of [{ x: -dx, z: -dz }, ...FACING_STEP]) {
+            if (!inside()) break;
+            if (Math.abs(s.x) + Math.abs(s.z) !== 1) continue;
+            if (cur.level.objects.some((o) => o.kind === "stairs" && o.x === p.x + s.x && o.z === p.z + s.z)) continue;
+            await game.turns.commit(game.player.move(s.x, s.z));
+            if (current !== cur || destroyed) return;
+          }
+          cur.lastPos = playerCell(cur); // not a step: nothing re-triggers
+          syncParty(cur);
+        }
+        if (cur.partyPush === push) cur.partyPush = undefined;
+        else if (cur.partyPush) cur.partyPush.from = playerCell(cur); // shoved again meanwhile: on from here
+        cur.rollPushes = cur.rollPushes?.slice(rolls.length);
+        // The piece took the party's cell, and the live level never blocks the party's own: block it now.
+        for (const id of new Set(rolls)) if (cur.sim.furnitureState(id)?.destroyed === false) cur.live.setObjectBlocking(id, true);
+        for (const id of seals) {
+          cur.sealPushes?.delete(id);
           // The move failed (something took the cell): the piece doesn't spawn on top of the party.
           const q = playerCell(cur), b = cur.level.objects.find((k) => k.id === id);
           if (b && q.x === b.x && q.z === b.z) { cur.sim.patchState(id, { sealed: false }); cur.play = undefined; }
         }
         trackFog(cur);
-      } else if (current === cur) pushes.clear(); // the party is dead: just show the pieces
-      if (cur.sealPushes === pushes && !pushes.size) cur.sealPushes = undefined;
+      }
+      if (!cur.sealPushes?.size) cur.sealPushes = undefined;
+      if (!cur.rollPushes?.length) cur.rollPushes = undefined;
     } finally {
-      flushingPushes.delete(cur);
+      onOver();
     }
     syncSealed(cur);
   }
@@ -3842,7 +3942,9 @@ export function createSession(opts: SessionOptions): Session {
 
   /** Run one action at a time; afterwards, the queued press (if any) gets its go. */
   function run(cur: Current, action: Action, opts: { click?: boolean; target?: CellRef; wallIds?: string[] } = {}): Promise<boolean> {
-    return runTask(cur, () => perform(cur, action, opts), (ok) => ok && !isTurning(action));
+    // A shove still being played goes first, so the turn starts from the party's new cell.
+    const shove = flushingPushes.get(cur);
+    return runTask(cur, async () => { if (shove) await shove; return perform(cur, action, opts); }, (ok) => ok && !isTurning(action));
   }
 
   /**
@@ -4059,7 +4161,10 @@ export function createSession(opts: SessionOptions): Session {
       }
       const newest = o.trapType === "fallingBlock" && patch.sealed === false ? sealPieceId(id, cur.sim.stateOf(id)?.pieces ?? 0) : undefined;
       cur.sim.patchState(id, patch);
-      if (o.trapType === "fallingBlock" && patch.sealed !== undefined) cur.sealPushes?.delete(id);
+      if (o.trapType === "fallingBlock" && patch.sealed !== undefined) {
+        cur.sealPushes?.delete(id);
+        if (!cur.sealPushes?.size && !cur.rollPushes?.length) cur.partyPush = undefined;
+      }
       // A removed piece is forgotten: it no longer stands anywhere (one still playing its death effect ends now).
       if (newest !== undefined && !cur.sim.furnitureState(newest)) {
         if (cur.dying?.has(newest)) {
@@ -4279,6 +4384,13 @@ export function createSession(opts: SessionOptions): Session {
         reportBlocked(cur, r.object, target, { text: `The ${name} won't budge`, line: false, pushable: true });
         return undefined;
       }
+      if (r.kind === "push" && cur.sim.rolling(r.plan.id)) {
+        const o = playLevel(cur).objects.find((k) => k.id === r.plan.id);
+        const text = `The ${o ? furnitureNameOf(o) : "furniture"} is rolling`;
+        log("info", text);
+        if (o) reportBlocked(cur, o, target, { text, line: false, pushable: true });
+        return undefined;
+      }
       if (r.kind === "push") {
         cur.live.moveObject(r.plan.id, r.plan.to.x, r.plan.to.z);
         pos.set(r.plan.id, r.plan.to);
@@ -4403,7 +4515,7 @@ export function createSession(opts: SessionOptions): Session {
     const { state } = parsed;
     const nextSims = new Map<string, Simulator>();
     for (const [levelId, l] of parsed.levels) {
-      nextSims.set(levelId, createSimulator(l.level, rng, opts.items ?? [], { depth: depthFor(levelId), from: l.sim, furnitureAt: (id) => moved.get(levelId)?.get(id), ignoreIds, onCheck: onCheckFor(levelId), holdsCellOnDeath: holdsCellFor(l.level), startToken: startTokens.get, partyResists: () => gearNow().resists }));
+      nextSims.set(levelId, createSimulator(l.level, rng, opts.items ?? [], { depth: depthFor(levelId), from: l.sim, furnitureAt: (id) => moved.get(levelId)?.get(id), placeFurniture: placeFurnitureOn(levelId), ignoreIds, onCheck: onCheckFor(levelId), holdsCellOnDeath: holdsCellFor(l.level), startToken: startTokens.get, partyResists: () => gearNow().resists }));
     }
 
     const packBefore = pack.entries();
@@ -4728,6 +4840,16 @@ export function createSession(opts: SessionOptions): Session {
     },
     getCornerShading() {
       return cornerNow();
+    },
+    setMipmaps(on) {
+      if (typeof on !== "boolean") {
+        throw new Error(`Roguelike: setMipmaps(on) needs true or false (got ${on === null ? "null" : typeof on})`);
+      }
+      mipmapOverride = on;
+      if (current && !destroyed) current.live.setMipmaps(on);
+    },
+    getMipmaps() {
+      return mipmapsNow();
     },
     getPalette() {
       return current && !destroyed ? [...paletteOf(current.level)] : [];

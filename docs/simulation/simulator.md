@@ -20,10 +20,12 @@ interface TurnInput {
   order?: string[];              // monster ids in initiative order: they act first, in this order (section 7.5)
   only?: string[];               // when set, only these monsters act this step (the opening strike)
   gasAt?: GasAt;                 // the level's gas now, (x, z) => { sourceId, density } | null (the session's gas world); monsters won't step into it (section 7.5). Default: no gas
+  doorShut?: (x: number, z: number) => boolean;     // was there a closed door here when the step began? It stops rolling furniture. Default: none
+  fluidLevelAt?: (x: number, z: number) => number;  // the drawn fluid level here (0 = dry); it slows rolling furniture. Default: dry
 }
 interface SimEvent {
   kind: "trigger" | "effect" | "damage" | "monster" | "loot" | "message" | "teleport" | "state" | "broadcast"
-      | "token" | "combat" | "move" | "alert" | "engage" | "furniture";
+      | "token" | "combat" | "move" | "alert" | "engage" | "furniture" | "roll";
   turn: number;
   text: string;
   sourceId?: string;
@@ -36,6 +38,7 @@ interface SimEvent {
   furniture?: { id: string; amount: number; hp: number; maxHp: number; destroyed: boolean; dropped: FloorItem[] }; // a trap hurt destructible furniture
   combat?: CombatRoll;           // the melee roll behind a "monster"/"damage" hit or a "combat" miss
   move?: { id: string; from: CellRef; to: CellRef }; // a monster stepped
+  roll?: { id: string; from: CellRef; to: CellRef; energy: number; stopped?: RollStop; push?: CellRef }; // a falling block's piece rolled one cell (push = where the party was shoved), or came to rest (stopped; from = to)
   engage?: { id: string; engaged: boolean }; // a monster joined or left the fight (only on a change)
   loot?: { id: string; gold: number; gems: number[]; items: string[]; entries: ItemFound[]; spilled: FloorItem[]; opened: boolean; firstOpen: boolean }; // the player opened loot
   fx?: TrapFx;                   // particle effect to draw (src/runtime/trapFx.ts; its colour ramps snap to the nearest colours of the level palette)
@@ -82,6 +85,13 @@ value | undefined` gives the starting tokens, which a trigger without a conditio
 (default: none set). The option `partyResists: () =>
 DamageType[]` names the damage types halved for the party (its gear, section 7.4), asked at every hit on it (default:
 none). `TrapState.held` is also true for a trigger whose `on` went off, until its `off`.
+
+**Rolling furniture.** `sim.rolling(id)`: is this falling block's piece still rolling (see `fallingBlock`)? A host must
+not let it be pushed then. The simulator moves the piece itself, so it needs somewhere to record that: the option
+`placeFurniture: (id, cell) => void` is called in the middle of a step for every cell rolled, and `furnitureAt(id)` must
+answer with that cell from then on. Without it the simulator remembers the cells itself, but `snapshot()` doesn't hold
+them. A `roll` event with `push` means the party now stands on that cell: the host moves it there, without treating it
+as a step.
 
 **Detection.** `sim.look({ turn, player, facing })` is the automatic spotting roll for hidden traps. Call it after every
 cell entry (a move, or arriving on the level) and after every turn in place, never after a wait, an interact or a

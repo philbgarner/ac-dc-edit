@@ -24,7 +24,7 @@
     "@react-three/fiber": "^9.5.0",
     "@types/three": "^0.183.1",
     "@xyflow/react": "^12.12.1",
-    "atomic-core": "github:philbgarner/atomic-core#v1.0.32",
+    "atomic-core": "github:philbgarner/atomic-core#v1.0.33",
     "fflate": "^0.8.4",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",

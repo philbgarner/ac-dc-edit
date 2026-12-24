@@ -49,7 +49,8 @@ a `HoverObject`, the union of `HoverSign`, `HoverDoor`, `HoverLever`, `HoverButt
 payload) with `RestPhase`, `RestStopReason`, `RestRefusal` and `RestAmbusher`, `TalkEvent` (the `talk` event payload)
 with `TalkView`, `TalkChoiceView`, `TalkVia` and `TalkEndReason`, `DialogueFlow`, `DialogueLine`, `DialogueChoice`,
 `DialogueChoiceToken`, `DialogueConditionNode` and `DialogueCompareOp` (an NPC's `props.dialogue`, section 3),
-`PartyRemovedEvent` (the `partyremoved` event payload), `LogLine` (the `log` event payload), `CombatInitiativeData`,
+`PartyRemovedEvent` (the `partyremoved` event payload), `FurnitureMoveEvent` (the `furnituremove` event payload) with
+`RollStop`, `LogLine` (the `log` event payload), `CombatInitiativeData`,
 `CombatOverData`, `CombatOverMonster`, `CombatOverReason`, `RespawnResult` (`"checkpoint" | "restart"`, what `respawn()`
 resolves), `GameExport` and `RoguelikeLevelExt`, the checkpoint types `CheckpointState`, `CheckpointLevelState`,
 `CheckpointEvent` (the `checkpoint` payload), `FluidSave` (`CheckpointLevelState.fluid`), `GasSave` and `GasSaveCloud`

@@ -212,7 +212,9 @@ draws the cell tops in play; they only show with a raised camera. A non-boolean 
 (`graphics.bumpAmount must be a number from 0 to 2 (got …)`). `setBumpAmount` overrides it later. `cornerShading`
 (default the export's, else `0`) darkens the inner corners of rooms (0 = off, 1 = black in the corner); values outside
 0..1 are clamped, and a value that isn't a finite number rejects `load` (`graphics.cornerShading must be a number from 0
-to 1 (got …)`). `setCornerShading` overrides it later.
+to 1 (got …)`). `setCornerShading` overrides it later. `mipmaps` (default the export's, else `false`) makes distant
+walls, floors, ceilings and doors shimmer less and look softer; anything but `true` or `false` rejects `load`
+(`graphics.mipmaps must be true or false (got …)`). `setMipmaps` overrides it later.
 
 ### `paletteTolerance`
 

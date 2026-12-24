@@ -67,6 +67,9 @@ export type { DialogueChoice, DialogueChoiceToken, DialogueLine, DialogueFlow, D
 export type PartyRemovedEvent = SessionEvents["partyremoved"];
 /** The payload of the "furnitureremoved" event (destroyed furniture done: its death effect over, debris and drops out). */
 export type FurnitureRemovedEvent = SessionEvents["furnitureremoved"];
+/** The payload of the "furnituremove" event (a falling block's dropped furniture rolled one cell, or came to rest). */
+export type FurnitureMoveEvent = SessionEvents["furnituremove"];
+export type { RollStop } from "../traps/roll";
 export type { GameExport, RoguelikeLevelExt } from "../export/exportGame";
 export { QUEST_CHANNEL, SIGN_CHANNEL } from "../traps/registry";
 export { startingTokens } from "./tokens";
@@ -329,6 +332,8 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     const cornerShading: unknown = options.graphics?.cornerShading;
     if (cornerShading !== undefined && (typeof cornerShading !== "number" || !Number.isFinite(cornerShading)))
       throw new Error(`graphics.cornerShading must be a number from 0 to 1 (got ${cornerShading === null ? "null" : typeof cornerShading === "number" ? String(cornerShading) : typeof cornerShading})`);
+    const mipmaps: unknown = options.graphics?.mipmaps;
+    if (mipmaps !== undefined && typeof mipmaps !== "boolean") throw new Error(`graphics.mipmaps must be true or false (got ${mipmaps === null ? "null" : typeof mipmaps})`);
     const height: unknown = options.texturePack?.height;
     if (height !== undefined && typeof height !== "string") throw new Error(`texturePack.height must be a URL string (got ${height === null ? "null" : typeof height})`);
     const skyBase: unknown = options.skyBase;

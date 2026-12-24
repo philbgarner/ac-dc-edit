@@ -82,6 +82,19 @@ and applied at the next build. Throws a readable `Error` unless `amount` is a fi
 
 The corner shading in effect: the `setCornerShading` override, else `graphics.cornerShading` (clamped to 0..1), else 0.
 
+### `setMipmaps(on)`
+
+Turn mipmaps on or off in the 3D view: distant walls, floors, ceilings, steps, cell tops, doors and decals (with their
+bump) are drawn from smaller, blended copies of their textures, so they shimmer less as the party moves and look softer.
+Near surfaces don't change. Billboards (monsters, items, furniture) and fluids are never affected. Off by default. It
+overrides the export's `graphics.mipmaps` (and the `graphics` load option) until called again, lasts across level
+changes, rebuilds and `restart()`, and isn't saved in checkpoints (configuration). With no level loaded it is stored and
+applied at the next build. Throws a readable `Error` unless `on` is `true` or `false`.
+
+### `getMipmaps()`
+
+Whether mipmaps are on: the `setMipmaps` override, else `graphics.mipmaps`, else `false`.
+
 ### `setPalette(colours)`
 
 Replace the current level's colour palette for the rest of the game. `colours` is an array of 1 to 255 `"#rrggbb"` (or

@@ -22,6 +22,8 @@ import { FACING_STEP, footprintCells, mountWallCell, onOpenSide, targetCells } f
 import { detectChanceOf, detectRollOf, facedBy, isSpottable, isVisibleToParty, spotText } from "./detect";
 import { overCheck, underCheck, type SkillCheck } from "./skillcheck";
 import { disarmBlock, disarmChanceOf, disarmSetsOffOf, disarmText, type DisarmBlock } from "./disarm";
+import { MAX_ROLL_ENERGY, rollCost, rollSettings, rollSides, stopsRoll, type Roll, type RollStop } from "./roll";
+import { sunkenPitCells } from "../model/pitFall";
 import { pickPushCell } from "./sealPush";
 import { droppedFurnitureOf, leavesDebris, sealBlockIdOf, sealPieceId, sealPieceIndex, sealPieceOf } from "./sealPiece";
 import { scatter, unitStep, type FloorPoint } from "./scatter";
@@ -58,7 +60,9 @@ export type SimEventKind =
   /** A monster joined (`engage.engaged` true) or left (false) the fight. Only on a change. */
   | "engage"
   /** Destructible furniture took damage (`furniture`); on its last hit it is destroyed and drops its items. */
-  | "furniture";
+  | "furniture"
+  /** A falling block's dropped furniture rolled one cell, or came to rest (`roll`). */
+  | "roll";
 
 /** One melee attack roll, party ↔ monster. Ids are "party" or a monster object id. */
 export interface CombatRoll {
@@ -204,6 +208,12 @@ export interface SimEvent {
   combat?: CombatRoll;
   /** Move events: a monster stepped from one cell to the next. */
   move?: { id: string; from: CellRef; to: CellRef };
+  /**
+   * Roll events: dropped piece `id` rolled one cell (`from` to `to`, with the energy left), or came to
+   * rest: `stopped` says why, and `from` and `to` are both the cell it rests on. `push`: the cell the
+   * party was shoved to as the piece rolled into its cell (the host moves it there).
+   */
+  roll?: { id: string; from: CellRef; to: CellRef; energy: number; stopped?: RollStop; push?: CellRef };
   /** Engage events: a monster started (true) or stopped (false) fighting the party. */
   engage?: { id: string; engaged: boolean };
   /**
@@ -453,6 +463,10 @@ export interface TurnInput {
   destroyerAt?: (x: number, z: number) => string | undefined;
   /** The level's gas now (the session's gas world); monsters won't step into it. Default: no gas. */
   gasAt?: GasAt;
+  /** Was there a closed door on this cell when the step began? It stops rolling furniture. Default: none anywhere. */
+  doorShut?: (x: number, z: number) => boolean;
+  /** The drawn fluid level on this cell (0 = dry); it slows rolling furniture. Default: dry everywhere. */
+  fluidLevelAt?: (x: number, z: number) => number;
 }
 
 /** A trap or trigger's runtime state (see Simulator.stateOf). */
@@ -699,6 +713,8 @@ export interface Simulator {
    * (removed by a debugger, or gone with no debris: see pieceIds). A copy.
    */
   furnitureState(id: string): Readonly<FurnitureState> | undefined;
+  /** Is this falling block's piece rolling (dropped with Roll energy, not yet at rest, not destroyed)? It can't be pushed while it does. */
+  rolling(id: string): boolean;
   /**
    * The ids of falling block `blockId`'s pieces that still have state (standing, or destroyed and
    * left as debris), in drop order. A piece removed by a debugger is forgotten at once; one destroyed
@@ -948,6 +964,12 @@ function restoredState(fresh: SimState, raw: unknown, level: Level, isPiece: (id
   }
   // Pending entries (delayed links, timers, strikes) of an object forgotten above go with it.
   S.pending = S.pending.filter((p) => !ignoreIds?.has(p.id) && (S.state.has(p.id) || S.signStates.has(p.id)));
+  for (const [i, r] of (S.rolls as unknown[]).entries()) {
+    if (!isRecord(r) || typeof r.id !== "string" || typeof r.blockId !== "string" || !Number.isInteger(r.dir) || (r.dir as number) < 0 || (r.dir as number) > 3
+      || !finite(r.energy) || !finite(r.at)) {
+      throw new Error(`Roguelike: checkpoint data has a bad roll at level "${levelName}" rolls[${i}]`);
+    }
+  }
   for (const [i, f] of (S.floor as unknown[]).entries()) {
     if (!isRecord(f) || !finite(f.x) || !finite(f.z) || !isRecord(f.item) || typeof f.item.uid !== "string" || typeof f.item.name !== "string"
       || (f.sourceId !== undefined && typeof f.sourceId !== "string")) {
@@ -1061,6 +1083,8 @@ export interface SimState {
   gates: Map<string, GateState>;
   /** Whether each piece of furniture that gives light is lit. Missing from older snapshots: lit as authored. */
   lights: Map<string, { on: boolean }>;
+  /** Falling blocks' pieces still rolling, oldest landing first. Older snapshots lack it: nothing rolling. */
+  rolls: Roll[];
 }
 
 export interface SimulatorOptions {
@@ -1077,6 +1101,11 @@ export interface SimulatorOptions {
    * placed cell). Destructible furniture is damaged where it stands.
    */
   furnitureAt?: (id: string) => CellRef | undefined;
+  /**
+   * The simulator moved furniture (a rolling piece) to `cell`: record it, so `furnitureAt` answers with
+   * it at once. Called in the middle of a step. Default: the simulator remembers it itself (not in snapshot()).
+   */
+  placeFurniture?: (id: string, cell: CellRef) => void;
   /**
    * With `from`: object ids whose saved state, pending firings and hit sets are skipped. Restore
    * forgets an id the level no longer has anyway, so this only matters for an id that is still on
@@ -1166,6 +1195,11 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     const i = list ? list.findIndex((p) => p.id === id) : -1;
     if (i >= 0) list!.splice(i, 1);
   }
+  /** Is piece `id` rolling (and not destroyed)? */
+  function rolling(id: string): boolean {
+    const fs = S.furniture.get(id);
+    return !!fs && !fs.destroyed && S.rolls.some((r) => r.id === id);
+  }
   /** Every piece the falling blocks have dropped that is still on the level: standing, or destroyed (debris). Not forgotten ones. */
   function droppedPieces(): PlacedObject[] {
     const out: PlacedObject[] = [];
@@ -1200,6 +1234,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     // Seeded from their sources on the first step (see seedGate).
     lights: new Map(placedDecorations.filter(givesLight).map((o) => [o.id, { on: bool(o.props.lightStartsOn, true) }])),
     gates: new Map(traps.filter(isGate).map((o) => [o.id, { inputs: new Map(), dirty: false, changedAt: -1 }])),
+    rolls: [],
   };
   /** Build-time rolls (monster HP, placed items) use none when restoring, so the session's rng doesn't move. */
   const buildRng: Rng = opts.from !== undefined ? () => 0 : rng;
@@ -1361,6 +1396,8 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       if (!block) continue;
       if (fs.removed || (fs.destroyed && !leavesDebris(pieceObject(block, sealPieceIndex(id)!).props))) S.furniture.delete(id);
     }
+    // A roll goes with its block or its piece.
+    S.rolls = S.rolls.filter((r) => furnitureBlocks.has(r.blockId) && sealBlockIdOf(r.id) === r.blockId && rolling(r.id));
   }
   rebuildLivePieces();
   // A gate a booted snapshot has no state for (an older snapshot, or a gate added since): seeded from
@@ -1460,8 +1497,14 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     return { amount: raw, note: s === false ? " (failed save)" : "", dies: s === false && bool(o.props.lethal, false) };
   }
 
-  /** Where a decoration stands now (pushed furniture at its live cell). */
-  const furniturePos = (o: PlacedObject): CellRef => opts.furnitureAt?.(o.id) ?? { x: o.x, z: o.z };
+  /** Where rolled pieces stand, for a host that gave no `placeFurniture`. */
+  const rolledTo = new Map<string, CellRef>();
+  /** Where a decoration stands now (pushed or rolled furniture at its live cell). */
+  const furniturePos = (o: PlacedObject): CellRef => opts.furnitureAt?.(o.id) ?? rolledTo.get(o.id) ?? { x: o.x, z: o.z };
+  const placeFurniture = (id: string, c: CellRef) => {
+    if (opts.placeFurniture) opts.placeFurniture(id, { ...c });
+    else rolledTo.set(id, { ...c });
+  };
   /** Is this decoration in play (not destroyed)? (Forgotten falling-block pieces aren't decorations any more.) */
   const pieceLive = (f: PlacedObject) => {
     const fs = S.furniture.get(f.id);
@@ -2187,6 +2230,9 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     const partyDead = events.slice(first).some((e) => e.kind === "damage" && e.lethal);
     // Only the living are shoved clear: a held corpse (a death effect still playing) is left to fade.
     const monsters = monsterObjs.filter((m) => { const ms = S.monsters.get(m.id)!; return !ms.dead && occupies(m, ms) && ms.x === cell.x && ms.z === cell.z; });
+    // Whoever is under it is shoved out of the way the piece will roll, when another cell is open.
+    const rs = rollSettings(o);
+    const avoid = rs ? { x: o.x + FACING_STEP[rs.dir].x, z: o.z + FACING_STEP[rs.dir].z } : undefined;
     const taken: CellRef[] = [];
     const open = (c: CellRef) =>
       inBounds(c.x, c.z) && !blockedAt(c.x, c.z) && walkable(c.x, c.z) && !same(c, cell) && !(S.lastPlayer && same(c, S.lastPlayer)) && !occupantAt(c) && !taken.some((t) => same(t, c));
@@ -2194,20 +2240,19 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     let party: CellRef | null = null;
     let stuck = false;
     if (partyHere && !partyDead) {
-      party = pickPushCell({ from: cell, prev: input?.prev, open });
+      party = pickPushCell({ from: cell, prev: input?.prev, avoid, open });
       if (party) taken.push(party); else stuck = true;
-      if (party) reserved.push({ ...party });
     }
     for (const m of monsters) {
       // A monster is shoved onto a warding glyph only when there is no other cell.
-      const to = pickPushCell({ from: cell, open: (c) => open(c) && monsterMayStep(m, c) }) ?? pickPushCell({ from: cell, open });
+      const to = pickPushCell({ from: cell, avoid, open: (c) => open(c) && monsterMayStep(m, c) }) ?? pickPushCell({ from: cell, avoid, open });
       if (to) { taken.push(to); moves.push({ m, to }); } else stuck = true;
     }
     const npcMoves: { o: PlacedObject; to: CellRef }[] = [];
     for (const n of npcObjs) {
       const ns = S.npcs.get(n.id)!;
       if (ns.x !== cell.x || ns.z !== cell.z) continue;
-      const to = pickPushCell({ from: cell, open });
+      const to = pickPushCell({ from: cell, avoid, open });
       if (to) { taken.push(to); npcMoves.push({ o: n, to }); } else stuck = true;
     }
     if (stuck) {
@@ -2237,7 +2282,13 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       ns.z = to.z;
       emit({ kind: "move", sourceId: n.id, move: { id: n.id, from: { ...cell }, to: { ...to } }, text: `${npcName(n)} is shoved clear of the block` });
     }
+    if (party) {
+      // It stands there from now on: a boulder rolling later this step finds it there.
+      S.lastPlayer = { ...party };
+      reserved.push({ ...party });
+    }
     const piece = dropPiece(o, st);
+    if (rs) S.rolls.push({ id: piece.id, blockId: o.id, dir: rs.dir, energy: rs.energy, at: S.turn + 1 });
     const text = piece.props.blocksMove === false ? `${label}: the block lands, leaving the ${furnitureName(piece)}` : `${label}: the block lands and blocks the passage`;
     emit({ kind: "state", sourceId: o.id, text, seal: { id: o.id, active: true, ...(party ? { push: party } : {}), piece: piece.id, ...(cleared.length ? { cleared } : {}) } });
   }
@@ -3080,6 +3131,134 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     return out;
   }
 
+  /** Every trigger `input` sets off: the party's step or interact, and the furniture it moved (`movers`). */
+  function fireTriggers(input: TurnInput): void {
+    for (const o of traps) {
+      const def = getTrapType(o.trapType)!;
+      // Timers count down; gates follow their inputs and token triggers the tokens (stepping on their cell does nothing).
+      if (!isTriggerType(def) || def.id === "timer" || isGateId(o.id) || isTokenTrigger(o)) continue;
+      const info = trigInfo.get(o.id);
+      if (info) for (const ev of eventsOf(o, def, info, input)) fireEvent(o, ev, 0);
+      else if (triggered(o, def, input)) activate(o.id, 0);
+    }
+  }
+
+  /**
+   * Advance every rolling piece by its Roll speed: the roll phase, once per step, after the party and
+   * before the monsters. The party stands on `S.lastPlayer`, which moves when a piece rolling into it
+   * shoves it aside, or a block landing on it does.
+   */
+  function advanceRolls(input: TurnInput) {
+    const partyAt = (): CellRef => S.lastPlayer ?? input.player;
+    const walkable = input.walkable ?? ((x: number, z: number) => !solidAt(x, z));
+    const drop = (roll: Roll) => { S.rolls = S.rolls.filter((r) => r !== roll); };
+    for (const roll of [...S.rolls]) {
+      if (roll.at > S.turn) continue;
+      const block = furnitureBlocks.get(roll.blockId);
+      const rs = block && rollSettings(block);
+      if (!rs || !rolling(roll.id)) { drop(roll); continue; }
+      const piece = pieceObject(block, sealPieceIndex(roll.id)!);
+      const label = objectLabel(block), name = furnitureName(piece);
+      const step = FACING_STEP[roll.dir];
+      const ahead = (c: CellRef): CellRef => ({ x: c.x + step.x, z: c.z + step.z });
+      const costTo = (at: CellRef, c: CellRef) => {
+        const { floorH } = level.cells;
+        return rollCost(floorH[at.z * level.width + at.x], floorH[c.z * level.width + c.x], input.fluidLevelAt?.(c.x, c.z) ?? 0);
+      };
+      const end = (why: RollStop) => {
+        const at = furniturePos(piece);
+        drop(roll);
+        emit({ kind: "roll", sourceId: block.id, roll: { id: roll.id, from: { ...at }, to: { ...at }, energy: roll.energy, stopped: why }, text: `${label}: the ${name} comes to rest` });
+      };
+      let moved = 0;
+      for (; moved < rs.speed; moved++) {
+        const at = furniturePos(piece);
+        const c = ahead(at);
+        const onCell = (o: PlacedObject) => o.x === c.x && o.z === c.z;
+        if (solidAt(c.x, c.z)) { end("wall"); break; }
+        if (level.objects.some((o) => o.kind === "stairs" && onCell(o))) { end("stairs"); break; }
+        if (traps.some((o) => o.trapType === "illusoryWall" && onCell(o) && illusionBlocks(o) && illusionLook(o, S.state.get(o.id)) !== "open")) { end("wall"); break; }
+        // The host applies this step's door changes after it: at a door that is about to open or shut,
+        // wait a turn and look again.
+        const shut = !!input.doorShut?.(c.x, c.z);
+        const doorHere = traps.find((o) => o.trapType === "door" && onCell(o));
+        let willShut = shut;
+        for (const e of events) {
+          if (!doorHere || e.door?.id !== doorHere.id) continue;
+          if (e.door.op === "open") willShut = false;
+          else if (e.door.op === "close") willShut = true;
+          else if (e.door.op === "toggle") willShut = !willShut;
+        }
+        if (willShut !== shut) break;
+        if (shut) { end("door"); break; }
+        const cost = costTo(at, c);
+        if (cost > roll.energy) { end("energy"); break; }
+        // What it can't hurt stops it.
+        const standing = () => allDecorations().some((f) => f.id !== roll.id && stopsRoll(f) && pieceLive(f) && same(furniturePos(f), c));
+        if (loots.some((o) => onCell(o) && o.props.blocksMove !== false)
+          || allDecorations().some((f) => f.id !== roll.id && stopsRoll(f) && !isDestructible(f) && pieceLive(f) && same(furniturePos(f), c))) { end("furniture"); break; }
+        const inWay = occupantAt(c);
+        const ms = inWay && S.monsters.get(inWay.id);
+        if (inWay && (!ms || (!ms.dead && !active(ms)))) { end("creature"); break; }
+        // The hit: one roll for everyone there.
+        const victims: Victims = {
+          player: same(partyAt(), c),
+          monsters: monsterObjs.filter((m) => active(S.monsters.get(m.id)!) && same(posOf(m), c)),
+          furniture: liveFurnitureIn([c]).filter((f) => f.id !== roll.id),
+        };
+        const first = events.length;
+        if (victims.player || victims.monsters.length || victims.furniture.length) hurt(block, label, rollDice(rs.damage, rng), ` — the ${name} rolls in`, victims);
+        if (!rolling(roll.id)) { drop(roll); break; } // a death's or a break's link destroyed it
+        if (standing()) { end("furniture"); break; }
+        // Whoever is still standing there needs a side cell; one without stops it, and then nobody moves.
+        const taken: CellRef[] = [];
+        const open = (k: CellRef) =>
+          inBounds(k.x, k.z) && !blockedAt(k.x, k.z) && walkable(k.x, k.z) && !occupantAt(k) && !same(k, partyAt())
+          && !reserved.some((r) => same(r, k)) && !taken.some((t) => same(t, k));
+        const sides = rollSides(roll.dir).map((s) => ({ x: c.x + s.x, z: c.z + s.z }));
+        let stuck = false;
+        let push: CellRef | undefined;
+        if (same(partyAt(), c) && !events.slice(first).some((e) => e.kind === "damage" && e.lethal)) {
+          push = [...sides.filter((s) => same(s, input.prev)), ...sides].find(open);
+          if (push) taken.push(push); else stuck = true;
+        }
+        const shoves: { m: PlacedObject; to: CellRef }[] = [];
+        for (const m of monsterObjs) {
+          const s = S.monsters.get(m.id)!;
+          if (s.dead || !occupies(m, s) || !same(posOf(m), c)) continue;
+          const to = sides.find((k) => open(k) && monsterMayStep(m, k)) ?? sides.find(open);
+          if (to) { taken.push(to); shoves.push({ m, to }); } else stuck = true;
+        }
+        if (stuck) { end("creature"); break; }
+        for (const { m, to } of shoves) {
+          const s = S.monsters.get(m.id)!;
+          s.x = to.x;
+          s.z = to.z;
+          emit({ kind: "move", sourceId: m.id, move: { id: m.id, from: { ...c }, to: { ...to } }, text: `${capital(theName(m))} is shoved clear of the ${name}` });
+        }
+        if (push) {
+          S.lastPlayer = { ...push };
+          reserved.push({ ...push });
+        }
+        roll.energy = Math.min(MAX_ROLL_ENERGY, roll.energy - cost);
+        placeFurniture(roll.id, c);
+        emit({
+          kind: "roll", sourceId: block.id, roll: { id: roll.id, from: { ...at }, to: { ...c }, energy: roll.energy, ...(push ? { push: { ...push } } : {}) },
+          fx: { preset: "dust", cells: [{ ...c }] }, text: `${label}: the ${name} rolls on`,
+        });
+        // The party's shove isn't a step: only the piece sets triggers off here.
+        fireTriggers({ turn: S.turn, player: partyAt(), prev: partyAt(), movers: [{ id: roll.id, at: c, prev: at }] });
+        if (!rolling(roll.id)) { drop(roll); break; }
+        if (has(sunkenPitCells(level, (id) => !!S.state.get(id)?.revealed), c)) { end("pit"); break; }
+      }
+      // It went its full distance: if it can't afford the next cell it rests now, not a turn later.
+      if (moved === rs.speed && rolling(roll.id)) {
+        const at = furniturePos(piece), c = ahead(at);
+        if (!solidAt(c.x, c.z) && costTo(at, c) > roll.energy) end("energy");
+      }
+    }
+  }
+
   return {
     snapshot() {
       return encode(S);
@@ -3137,14 +3316,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
         if (o) openLoot(o, input.player, target);
       }
       for (const o of signs) readSign(o, input);
-      for (const o of traps) {
-        const def = getTrapType(o.trapType)!;
-        // Timers count down; gates follow their inputs and token triggers the tokens (stepping on their cell does nothing).
-        if (!isTriggerType(def) || def.id === "timer" || isGateId(o.id) || isTokenTrigger(o)) continue;
-        const info = trigInfo.get(o.id);
-        if (info) for (const ev of eventsOf(o, def, info, input)) fireEvent(o, ev, 0);
-        else if (triggered(o, def, input)) activate(o.id, 0);
-      }
+      fireTriggers(input);
       // "Revealed by touch" illusory walls dispel when walked into.
       for (const o of traps) {
         const st = S.state.get(o.id)!;
@@ -3170,14 +3342,22 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
         if (S.turn >= st.burnUntil) douse(o, st, "the flames die down");
         else if (playerInReach(o) || monstersInReach(o).length || liveFurnitureIn(targetCells(level, o)).length) hurt(o, objectLabel(o), rollDice(str(o.props.damage, "2d6"), rng), " — in the flames");
       }
+      // Rolling furniture moves next, so the monsters act on where it left the party.
+      let after = input;
+      if (input.only === undefined && S.rolls.length) {
+        advanceRolls(input);
+        processPending(0);
+        const party = S.lastPlayer ?? input.player;
+        if (!same(party, input.player)) after = { ...input, player: party, prev: party };
+      }
       // Then the monsters take their turn; any that walk onto monster triggers set them off.
-      const monsterMovers = monsterPhase(input);
+      const monsterMovers = monsterPhase(after);
       if (monsterMovers.length || smashed) {
         fireMonsterTriggers(monsterMovers);
         processPending(0);
       }
       // NPCs amble after the monsters (not in combat sub-steps); they never set triggers off.
-      if (input.only === undefined) npcPhase(input);
+      if (input.only === undefined) npcPhase(after);
       sweepEngaged();
       curInput = undefined; // fire, broadcast and disarm effects must not read this step's previous cell
       return events;
@@ -3295,6 +3475,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       const fs = S.furniture.get(id);
       return fs ? { hp: fs.hp, maxHp: fs.maxHp, destroyed: fs.destroyed } : undefined;
     },
+    rolling,
     pieceIds(blockId) {
       return (livePieces.get(blockId) ?? []).map((p) => p.id);
     },

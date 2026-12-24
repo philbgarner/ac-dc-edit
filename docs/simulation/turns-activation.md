@@ -29,6 +29,12 @@
    two loop until neither has anything left (at most 64 rounds). Every other call that runs pending work (`fire`,
    `broadcast`, `damageFurniture`, `disarm`, `throwAt`, `swapWithParty`) settles gates the same way. Burning walls of
    flame then hurt whoever is in them (gas clouds hurt at the end of the turn instead, step 7).
+
+   **Rolling furniture** (see `fallingBlock`) moves between this step and step 4: every falling block's piece still
+   rolling, oldest landing first, advances by its block's Roll speed, hitting and shoving whoever is in the way and
+   setting off triggers as it goes; then pending work runs again. A piece starts the turn after it lands. Monsters and
+   NPCs then act on where the party was shoved to. Skipped when `only` is set (the opening strike), and nothing outside
+   `step()` (such as `fire` or `broadcast`) moves a roll, though it can start one.
 4. **Monsters.** Every monster whose turn it is acts (section 7.5): those listed in `order` first, in that order, then
    the rest in placement order; if `only` is set, only those monsters act. Each acting monster re-judges whether it's
    engaged with the party (an `engage` event on a change). Monsters that moved set off the `enter` and `leave` events

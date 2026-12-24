@@ -85,6 +85,50 @@ block next drops a piece, a removed one at once. When a block drops a fresh piec
 block's pieces) is cleared too, since the new piece covers it (the fall's `seal` event lists these in `cleared` and the
 runtime takes them off); debris pushed elsewhere stays.
 
+**Rolling furniture.** With **Roll energy** above 0 the piece doesn't stay where it lands: from the next turn it rolls
+in **Roll direction** until its energy runs out or something stops it. With no Dropped furniture, or Roll energy 0 (the
+default, and what every older block has), nothing rolls. Every fall drops and rolls a new piece. In the editor a
+selected block shows the path its piece would take on dry floor with nobody in the way.
+
+- `rollEnergy` (**Roll energy**, 0..99, default 0): what it has to spend on the cells it rolls into.
+- `rollDirection` (**Roll direction**, `north`, `east`, `south` or `west`, default `north`).
+- `rollSpeed` (**Roll speed (cells per turn)**, 1..9, default 1). At the normal tick, 1 is about 4 cells a second while
+  exploring in realtime.
+- `rollDamage` (**Roll damage**, dice, default blank): what it does to whoever it rolls into. Blank (or invalid) = the
+  block's `damage`, now and after later edits to it.
+
+Each cell costs energy. If the next cell costs more than what is left, the piece rests where it is (a cost equal to what
+is left is affordable); the energy never goes above 99:
+
+| The next cell | Energy |
+|---|---|
+| Any cell | 1 |
+| Per floor step up | +2 |
+| Per floor step down | -1 (so a cell can cost nothing, or give energy back) |
+| Shallow fluid of any type (drawn level 1 to 6) | +1 |
+| A full cell of fluid (drawn level 7 or more) | +3 |
+
+Rock, closed doors, standing blocking illusory walls and stairs stop it in the cell before; it opens, breaks and reveals
+nothing. (A door that something opened or closed during the same turn, such as a plate the piece has just rolled over,
+is looked at again next turn.) It rolls into a pit the party can see and rests there, plugging it, and crosses a hidden
+pit without revealing it; it never falls a level. Loot that blocks movement, an NPC and a dormant monster waiting in
+place stop it unhurt, and so does furniture that isn't destructible and blocks or can be pushed. It rolls over rugs and
+wall hangings (walked over, not pushable), over anything it kills or breaks, and over floor items.
+
+Entering a cell hits everyone there once: one Roll damage roll of the block's Damage type against the party, active
+monsters and destructible furniture, with the block's save for each creature. Furniture that survives stops it. Then
+each surviving creature is shoved to a side cell, saved or not, and the piece rolls on; if one of them has no free side
+cell, nobody is shoved and the piece stops in front of them. The party goes back to the side cell it came from if that
+is free, else right of travel, else left; a monster right, then left, preferring a cell it wouldn't avoid (a warding
+glyph, gas). Being shoved isn't a step: it sets off no plate, pit or stairs.
+
+The piece sets off the `enter` and `leave` events of every trigger with `who` = `furniture` or `any` in each cell it
+crosses. It can't be pushed while it rolls; at rest it is ordinary furniture. Disabling, disarming or spending the block
+doesn't stop a roll. When the block lands, whoever is under it is shoved out of the piece's path if another cell is
+open. Leaving the level pauses the roll, checkpoints save it, and `restart()` forgets it. Each cell and the stop fire
+`furnituremove` (section 11.6b). A rolling piece should be displayed as a billboard: one displayed on the floor, wall or
+ceiling isn't seen to move.
+
 So a block re-fired forever keeps at most one debris piece and one standing piece on its cell, and its state and
 checkpoints stay small. Pieces are never in `level.objects` (the runtime adds them to the level it builds). Re-arm
 (`reset`, `always`) and links (`enable`, `disable`, `toggle`) don't remove pieces, and an `activate` link fires the

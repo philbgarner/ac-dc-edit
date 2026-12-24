@@ -94,6 +94,20 @@ drops still apply. Not sent for animations wiped by `restoreCheckpoint()`, `resp
 (`"normal" | "damaged" | "lowHp" | "destroyed"`, section 7.3), `text` the log line. On the killing hit it comes after
 `floor` and `furnituredestroyed`.
 
+### `furnituremove`
+
+*Payload:* `levelId, turn, id, name, sourceId, x, z, fromX, fromZ, cause, energy, stopped, text`
+
+A falling block's dropped furniture rolled (Roll energy, see `fallingBlock`). One per cell, from `fromX`/`fromZ` to
+`x`/`z` with `stopped: null`, then one when it comes to rest: `stopped` says why (`"energy"`, `"wall"`, `"door"`,
+`"furniture"`, `"creature"`, `"pit"` or `"stairs"`, the type `RollStop`) and `x`/`z` equal `fromX`/`fromZ`. `id` is the
+piece (`<blockId>~seal<n>`), `name` as in `furnituredestroyed`, `sourceId` the falling block, `cause` always `"roll"`,
+`energy` what it has left. The runtime glides the sprite. Only the stop is logged.
+
+Whoever it hits gets the usual `damage`, `monster` or `furnituredestroyed` with the block as `sourceId`, and each save a
+`skillcheck` (`check: "save"`), passed or failed, whose `x`/`z` is the block's cell. A piece destroyed as it rolls has a
+`furnituredestroyed` and no stop. The party pushing furniture doesn't fire this. The type is `FurnitureMoveEvent`.
+
 ### `light`
 
 *Payload:* `id, name, x, z, on, by, text`
@@ -140,8 +154,8 @@ or `damage` event.
 
 A monster stepped to a neighbouring cell (the runtime glides its sprite and moves its blocked cell), including a charmed
 monster following the party or swapping places with it (the party walked into it: the swap is logged, "The goblin swaps
-places with you", and its `monstermove` comes before the party's move). Otherwise not logged. Never fires for NPCs
-(`npcmove` instead).
+places with you", and its `monstermove` comes before the party's move) and one shoved aside by a falling block or by
+its rolling furniture. Otherwise not logged. Never fires for NPCs (`npcmove` instead).
 
 ### `monsteralert`
 

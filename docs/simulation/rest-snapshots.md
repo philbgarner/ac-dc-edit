@@ -54,7 +54,9 @@ pure rules in `src/runtime/rest.ts`):
 
 **Snapshots.** Everything a simulator changes lives in one `SimState` record (trap `ObjState`s, loot states, `lootSeq`,
 floor items, sign reads, pending firings, `booted`, `turn`, the last player cell, monster states and AI memory, every
-destructible decoration's `FurnitureState`, and every logic gate's `GateState` in `gates`
+destructible decoration's `FurnitureState`, the falling-block pieces still rolling in `rolls`
+(`{ id, blockId, dir, energy, at }`; an older snapshot has none, one whose block or piece is gone is dropped, and a
+malformed one throws "bad roll"), and every logic gate's `GateState` in `gates`
 (`{ inputs: Map<sourceId, lastTurnOn>, dirty, changedAt }`, with `Infinity` for an input on until its release or for
 good and `-1` for off; an older snapshot without `gates`, or a gate added since, restores the gate seeded from its
 sources and, when the snapshot had already stepped, fires `on` on the next step if it is true; an unknown gate id is

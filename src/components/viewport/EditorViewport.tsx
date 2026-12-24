@@ -12,6 +12,7 @@ import { SVG_LABEL_SIZE, type UiFont } from "../../ui/uiFontPreference";
 import { checkPaletteFor, resolvePaletteCheck } from "../../engine/paletteCheck";
 import { lightOf } from "../../model/lights";
 import { checkpointRange, defaultProps, getTrapType, isCheckpoint, isShrine, isTriggerType, npcLeashOf, npcMovementOf, npcRoomOf } from "../../traps/registry";
+import { rollPath } from "../../traps/roll";
 import { footprintCells, objectLabel, targetCells } from "../../traps/simulate";
 import { effectiveDisplay } from "../../traps/target";
 import { clipObjectCells, groupDelta, objectsInRect } from "../../model/multiSelect";
@@ -259,7 +260,10 @@ export default function EditorViewport({ store, atlas, uiFont }: Props) {
       );
       const selShown = !!sel && store.isObjectShown(sel);
       setOverlay("target", sel?.kind === "trap" && selShown ? `${r.objects}|${r.cells}|${sel.id}` : "none", () =>
-        sel?.kind === "trap" && selShown ? targetCells(lv, sel).map((c) => ({ ...c, color: PAL.trapTarget, opacity: 0.45 })) : [],
+        sel?.kind === "trap" && selShown ? [
+          ...targetCells(lv, sel).map((c) => ({ ...c, color: PAL.trapTarget, opacity: 0.45 })),
+          ...rollPath(lv, sel).map((c) => ({ ...c, color: PAL.trapTarget, opacity: 0.25 })), // where a falling block's furniture rolls
+        ] : [],
       );
       const h = store.hover;
       const placing = store.tool === "place" && store.place.kind === "trap" && h ? getTrapType(store.place.trapType) : undefined;

@@ -43,9 +43,9 @@ function withFallback<T extends object>(obj: T): T {
 /** LiveLevel methods recorded in `fake.calls` (name to argument lists). */
 const SPIED = [
   "setObjectSprite", "addItems", "removeItems", "revealObject", "setSnapped",
-  "setPaletteCheck", "setIllusion", "moveObject", "removeObject", "addObject", "setFrozen", "destroy", "lungeAttack", "setObjectBlocking",
+  "setPaletteCheck", "setIllusion", "moveObject", "rollObject", "removeObject", "addObject", "setFrozen", "destroy", "lungeAttack", "setObjectBlocking",
   "setPartyLook", "flashParty", "setObjectEffects", "setObjectTint", "setObjectStateTint", "playDeath", "cancelDeath", "showFloatingText",
-  "playPartyDeath", "cancelPartyDeath", "hidePartySprite", "setFluid", "setTopsDrawn", "setBumpAmount", "setCornerShading", "setLights",
+  "playPartyDeath", "cancelPartyDeath", "hidePartySprite", "setFluid", "setTopsDrawn", "setBumpAmount", "setCornerShading", "setMipmaps", "setLights",
 ] as const;
 
 export interface Pick { cx: number; cz: number; entityId?: string }
@@ -55,6 +55,8 @@ export interface FakeLive {
   built: LiveLevelOptions[];
   /** Cells ("x,z") the fake player can't enter, standing in for the live level's object blocking. */
   blocked: Set<string>;
+  /** While set, a committed move waits for it before the player moves (a slow move, as in the real game). */
+  moveGate?: Promise<void>;
   /** What showFloatingText reports back per target id (the live level's "was there a placement"); default true. */
   floatingShown?: (id: string) => boolean;
   /** What lungeAttack reports it played (the attack sprite), per attacker id; default null (small lunge). */
@@ -136,6 +138,7 @@ function buildLive(real: Real, fake: FakeLive, opts: LiveLevelOptions) {
     async commit(a: { kind: string; dx?: number; dz?: number; angle?: number }) {
       if (a.kind === "rotate") player.facing += a.angle!;
       else if (a.kind === "move") {
+        if (fake.moveGate) await fake.moveGate;
         const x = player.x + a.dx!, z = player.z + a.dz!;
         const inside = x >= 0 && z >= 0 && x < width && z < height;
         const door = inside ? doors.at(x, z) : null;

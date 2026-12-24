@@ -114,7 +114,11 @@ editor pins that value to 1 during creation to keep the framebuffer at exactly 3
   `cornerShading`, a percent field 0–100, default 0; saved as 0..1, absent = 0) darkens the corners where walls meet, on
   the walls, the floor and the ceiling. It fades out half a cell from the corner, so the middle of a wall, a one-wide
   corridor and outward corners don't change. It applies in the preview and the game, not in the edit view. The host can
-  override it with `graphics: { cornerShading }` in `load` and with `setCornerShading(n)` (section 11.5).
+  override it with `graphics: { cornerShading }` in `load` and with `setCornerShading(n)` (section 11.5). **Mipmaps**
+  (`mipmaps`, default off, absent = off) draws distant walls, floors, ceilings, steps, doors and decals from half- and
+  quarter-size copies of their textures, blended, so they shimmer less as the party moves and look softer. Near
+  surfaces, billboards and fluids don't change. It applies in the preview and the game, not in the edit view. The host
+  can override it with `graphics: { mipmaps }` in `load` and with `setMipmaps(on)` (section 11.5).
 - **Rules applied** (also in the export):
   - Decorations and loot with `blocksMove`, and all monsters, clear `IS_WALKABLE` and set `IS_BLOCKED` on their cell. A
     monster's blocked cell moves with it, and a slain monster's cell is freed again.

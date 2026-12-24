@@ -42,6 +42,8 @@ living monster holding a cell (what blocks movement: an inert dormant monster co
   (it saw the party earlier, or it is walking home). The runtime plays the attack lunge (or attack sequence) toward the
   furniture's cell; no `monsterattack` event (that is for blows at the party). Off by default, so existing monsters
   behave as before.
+- **Rolling furniture.** Monsters see a rolling piece (see `fallingBlock`) as furniture on the cell it is on: they path
+  around that cell and don't step out of its way. It moves before they act.
 - **Warding glyphs.** An enabled `ward` (section 6.4) marks its cells as warded. A monster never steps onto a warded
   cell from an unwarded one: chasing, hunting, walking home, wandering, smashing (it never paths into or smashes
   furniture on a warded cell), or when released or spawned. A monster already on a warded cell may step off, and from a

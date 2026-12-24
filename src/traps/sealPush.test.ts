@@ -19,4 +19,11 @@ describe("pickPushCell", () => {
   it("returns null when everything is blocked", () => {
     expect(pickPushCell({ from, prev: { x: 4, z: 5 }, open: () => false })).toBeNull();
   });
+  it("skips avoid while another cell is open, even when it is prev, and takes it when it is the only one", () => {
+    const north = { x: 5, z: 4 }, west = { x: 4, z: 5 };
+    expect(pickPushCell({ from, avoid: north, open: () => true })).toEqual({ x: 6, z: 5 });
+    expect(pickPushCell({ from, prev: west, avoid: west, open: () => true })).toEqual(north);
+    expect(pickPushCell({ from, avoid: north, open: (c) => c.x === 5 && c.z === 4 })).toEqual(north);
+    expect(pickPushCell({ from, avoid: { x: 5, z: 3 }, open: (c) => c.x === 5 && c.z === 3 })).toBeNull();
+  });
 });

@@ -63,7 +63,7 @@ export default function GraphicsPanel({ store }: { store: EditorStore }) {
       <div className={base.help}>
         Bands: {bands.map((b, i) => `light${i} ≤ ${b}`).join(" · ")}. Applies to the preview (P) and game export.
       </div>
-      <Section title="Fine tuning" summary="7" open={isSectionOpen(store.layout, "project.fineTuning")} onToggle={(open) => store.setSectionOpen("project.fineTuning", open)}>
+      <Section title="Fine tuning" summary="8" open={isSectionOpen(store.layout, "project.fineTuning")} onToggle={(open) => store.setSectionOpen("project.fineTuning", open)}>
         <NumberRow
           label="Camera right" unit="tenths of a cell" title="Moves the first-person camera to the right of the party (negative is left). 0 is the normal view"
           value={offsetToTenths(g.cameraOffsetX)} min={-sideMax} max={sideMax} onChange={(v) => set({ cameraOffsetX: tenthsToOffset(v) })}
@@ -95,6 +95,9 @@ export default function GraphicsPanel({ store }: { store: EditorStore }) {
           label="AO" unit="%" title="Ambient occlusion: darkens the corners where walls meet, in the preview and the exported game (0 = off)"
           value={Math.round((g.cornerShading ?? 0) * 100)} min={0} max={100} onChange={(v) => set({ cornerShading: clampCornerShading(v / 100) })}
         />
+        <Row label="Mipmaps" title="Less shimmer and a softer look on distant walls, floors, ceilings and doors, in the preview and the exported game. Near ones don't change">
+          <Checkbox checked={g.mipmaps === true} onChange={(on) => set({ mipmaps: on })} />
+        </Row>
       </Section>
     </Panel>
   );

@@ -550,6 +550,15 @@ describe("bump amount (no version bump)", () => {
 });
 
 describe("corner shading (no version bump)", () => {
+  it("an old project without mipmaps loads with them off, and a saved choice survives", () => {
+    const p = createProject();
+    const raw = JSON.parse(projectToJson(p));
+    delete raw.graphics.mipmaps;
+    expect(projectFromJson(JSON.stringify(raw)).graphics.mipmaps).toBe(false);
+    p.graphics.mipmaps = true;
+    expect(projectFromJson(projectToJson(p)).graphics.mipmaps).toBe(true);
+  });
+
   it("an old project without cornerShading loads with 0", () => {
     const raw = JSON.parse(projectToJson(createProject()));
     delete raw.graphics.cornerShading;

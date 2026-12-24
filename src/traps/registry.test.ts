@@ -419,6 +419,21 @@ describe("Blocks vision", () => {
 });
 
 describe("falling block dropped furniture", () => {
+  it("roll settings follow Dropped furniture: Roll energy needs a drop, the rest need energy too", () => {
+    const params = getTrapType("fallingBlock")!.params;
+    const at = params.findIndex((q) => q.key === "furniture");
+    expect(params.slice(at + 1, at + 5).map((q) => q.key)).toEqual(["rollEnergy", "rollDirection", "rollSpeed", "rollDamage"]);
+    expect(defaultProps(params)).toMatchObject({ rollEnergy: 0, rollDirection: "north", rollSpeed: 1, rollDamage: "" });
+    const on = (key: string, props: Record<string, unknown>) => params.find((q) => q.key === key)!.enabledWhen!({ trapType: "fallingBlock", props });
+    expect(on("rollEnergy", { furniture: null })).toBe(false);
+    expect(on("rollEnergy", { furniture: {} })).toBe(true);
+    for (const k of ["rollDirection", "rollSpeed", "rollDamage"]) {
+      expect(on(k, { furniture: {}, rollEnergy: 0 })).toBe(false);
+      expect(on(k, { furniture: null, rollEnergy: 5 })).toBe(false);
+      expect(on(k, { furniture: {}, rollEnergy: 5 })).toBe(true);
+    }
+  });
+
   it("has a furniture param and no seal* params; the default is a blocking, indestructible Fallen block", () => {
     const params = getTrapType("fallingBlock")!.params;
     const keys = params.map((q) => q.key);
