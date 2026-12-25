@@ -12,6 +12,7 @@ export function spawnTemplateOf(id: string): string | undefined {
   return match ? match[1] : undefined;
 }
 
+/** An ambush copy. It drops nothing: resting again and again would give the same key without end. */
 export function spawnOf(template: PlacedObject, id: string, cell: CellRef): PlacedObject {
   return {
     ...template,
@@ -22,7 +23,8 @@ export function spawnOf(template: PlacedObject, id: string, cell: CellRef): Plac
       ...template.props,
       dormant: "no",
       hostile: true,
-      behaviour: "chase"
+      behaviour: "chase",
+      dropItemIds: [],
     }
   };
 }

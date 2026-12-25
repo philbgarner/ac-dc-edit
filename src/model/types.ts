@@ -270,6 +270,12 @@ export interface GraphicsSettings {
   cameraPitch: number;
   /** Cells added to the light distance of wall faces, so walls fall off slightly before the floor in front of them (stops a corridor-end wall lighting brighter than its neighbours). */
   wallLightOffset: number;
+  /** The built-in look up/down input in play (Page Up/Down, Home, right-button drag). Absent = on. */
+  lookControls?: boolean;
+  /** How far the player can look up, in degrees 0..90. Absent = 45. Widened to include cameraPitch. */
+  lookUpLimit?: number;
+  /** How far the player can look down, in degrees 0..90. Absent = 60. Widened to include cameraPitch. */
+  lookDownLimit?: number;
   /** First-person camera motion: fixed-duration linear tween (exact stop) or per-frame ease-out. Optional for old saves; defaults to linear. */
   cameraMotion?: "linear" | "exponential";
   /** Linear camera: ms for a one-tile move (constant speed). */

@@ -5,7 +5,7 @@
  * monsters never bar the way, hidden walls are found, and timers, receivers and quest token triggers always go off.
  * Only rock, locked doors and illusory walls that never open are in the way.
  */
-import type { CellRef, Level, PlacedObject, Project } from "./types";
+import type { CellRef, Level, Link, PlacedObject, Project } from "./types";
 import { itemIdsOf } from "./items";
 import { normaliseDialogue } from "./dialogue";
 import { destinationOf, EXIT_LABELS, exitsOf, playerStartOf, travelKind, type Exit } from "./dungeonLinks";
@@ -14,6 +14,7 @@ import { isCheckpoint, isDestructible } from "../traps/registry";
 import { isGate } from "../traps/gates";
 import { footprintCells } from "../traps/target";
 import { doorKeyIds, doorTokenRequirements } from "../runtime/keys";
+import { tideTokenOf } from "../runtime/tide";
 import { setTokenKeys, startingTokens } from "../runtime/tokens";
 
 export interface Problem {
@@ -38,13 +39,24 @@ function lockedDoors(level: Level): PlacedObject[] {
   return level.objects.filter((o) => isDoor(o) && o.props.startsOpen !== true && (o.props.startsLocked === true || lockOn(level, o) !== undefined));
 }
 
+/** The link actions that set an ending off, and those that switch a disabled one on. */
+const ACTIVATES: ReadonlySet<string> = new Set(["activate"]);
+const ENABLES: ReadonlySet<string> = new Set(["enable", "unlock", "toggle"]);
+
+const isEnding = (o: PlacedObject) => o.kind === "trap" && o.trapType === "ending";
+
 const lockOn = (level: Level, door: CellRef) =>
   level.objects.find((o) => o.kind === "trap" && o.trapType === "doorLock" && o.x === door.x && o.z === door.z && o.props.startsLocked !== false);
 
 /** What a link could set off to open the door, however many links away. */
 function openersOf(level: Level, door: PlacedObject): PlacedObject[] {
   const targets = new Set([door.id, lockOn(level, door)?.id]);
-  const ids = new Set(level.links.filter((l) => targets.has(l.to) && OPENS.has(l.action)).map((l) => l.from));
+  return sourcesOf(level, level.links.filter((l) => targets.has(l.to) && OPENS.has(l.action)));
+}
+
+/** Where these links come from, however many links away. */
+function sourcesOf(level: Level, links: readonly Link[]): PlacedObject[] {
+  const ids = new Set(links.map((l) => l.from));
   // A set takes in what is added while it is walked.
   for (const id of ids) for (const l of level.links) if (l.to === id) ids.add(l.from);
   return level.objects.filter((o) => ids.has(o.id));
@@ -54,7 +66,7 @@ function openersOf(level: Level, door: PlacedObject): PlacedObject[] {
 function itemsIn(o: PlacedObject): string[] {
   if (o.kind === "loot") return itemIdsOf(o.props);
   if (o.kind === "item") return typeof o.props.itemId === "string" && o.props.itemId ? [o.props.itemId] : [];
-  return isDestructible(o) ? itemIdsOf({ itemIds: o.props.dropItemIds }) : [];
+  return o.kind === "monster" || isDestructible(o) ? itemIdsOf({ itemIds: o.props.dropItemIds }) : [];
 }
 
 /** The quest tokens this can set. */
@@ -69,6 +81,8 @@ export interface Reach {
   /** The party can stand on it or beside it. */
   object(levelId: string, o: PlacedObject): boolean;
   level(levelId: string): boolean;
+  /** The party can set this ending off: stand on it, or, once something is linked to it, get to what activates it. */
+  ends(level: Level, o: PlacedObject): boolean;
   /** The ids of the locked doors that can be opened. */
   opened: ReadonlySet<string>;
   items: ReadonlySet<string>;
@@ -110,6 +124,16 @@ export function reachOf(levels: readonly Level[]): Reach {
   const beside = (levelId: string, c: CellRef) => cell(levelId, c.x, c.z) || STEPS.some(([dx, dz]) => cell(levelId, c.x + dx, c.z + dz));
   const object = (levelId: string, o: PlacedObject) => beside(levelId, o) || footprintCells(o).some((c) => beside(levelId, c));
 
+  /** One that something is linked to goes off by its links alone. */
+  const works = (levelId: string, o: PlacedObject) => GOES_OFF_ALONE.has(o.trapType) || (!isGate(o) && object(levelId, o));
+  const ends = (level: Level, o: PlacedObject) => {
+    const links = level.links.filter((l) => l.to === o.id);
+    const linked = (actions: ReadonlySet<string>) =>
+      entered.has(level.id) && sourcesOf(level, links.filter((l) => actions.has(l.action))).some((s) => works(level.id, s));
+    if (o.props.startsEnabled === false && !linked(ENABLES)) return false;
+    return links.length ? linked(ACTIVATES) : cell(level.id, o.x, o.z);
+  };
+
   const queue: { level: Level; x: number; z: number }[] = [];
   /** `arrive`: put there, so it doesn't matter what is on the cell. */
   const visit = (level: Level, x: number, z: number, arrive = false) => {
@@ -136,6 +160,9 @@ export function reachOf(levels: readonly Level[]): Reach {
     for (const level of levels) {
       if (!entered.has(level.id)) continue;
       for (const o of level.objects) {
+        // It doesn't matter where a Sea stands.
+        const tide = tideTokenOf(o);
+        if (tide) tokens.add(tide);
         const gives = itemsIn(o);
         const sets = tokensFrom(o);
         if (!gives.length && !sets.length) continue;
@@ -148,15 +175,14 @@ export function reachOf(levels: readonly Level[]): Reach {
     more = false;
     for (const { level, door, openers } of locked) {
       if (opened.has(door.id)) continue;
-      const works = (o: PlacedObject) => GOES_OFF_ALONE.has(o.trapType) || (!isGate(o) && object(level.id, o));
-      if (!doorKeyIds(door).some((id) => items.has(id)) && !doorTokenRequirements(door).some((r) => tokens.has(r.key)) && !openers.some(works)) continue;
+      if (!doorKeyIds(door).some((id) => items.has(id)) && !doorTokenRequirements(door).some((r) => tokens.has(r.key)) && !openers.some((o) => works(level.id, o))) continue;
       opened.add(door.id);
       closed.get(level.id)!.delete(door.z * level.width + door.x);
       if (beside(level.id, door)) visit(level, door.x, door.z);
       more = true;
     }
   }
-  return { cell, object, level: (id) => entered.has(id), opened, items, tokens };
+  return { cell, object, level: (id) => entered.has(id), ends, opened, items, tokens };
 }
 
 const quoted = (names: string[]) => names.map((n) => `"${n}"`).join(" or ");
@@ -196,6 +222,7 @@ export function checkProject(project: Pick<Project, "levels" | "items">): Proble
 
   const reach = reachOf(levels);
   const exits = new Map(levels.map((l) => [l.id, exitsOf(levels, l)]));
+  const anyEnding = levels.some((l) => l.objects.some((o) => isEnding(o) && reach.ends(l, o)));
 
   for (const level of levels) {
     const add = (severity: Problem["severity"], message: string, objectId?: string) =>
@@ -232,6 +259,16 @@ export function checkProject(project: Pick<Project, "levels" | "items">): Proble
       if (o.kind === "trap" && o.trapType === "pit") {
         const below = levelBelow(levels, level.id);
         if (below && !exits.get(level.id)!.some((e) => e.object === o)) add("warning", `Drops nobody: "${below.name}" is solid rock below it.`, o.id);
+      }
+    }
+    if (start) {
+      for (const o of level.objects) {
+        if (!isEnding(o) || reach.ends(level, o)) continue;
+        const links = level.links.filter((l) => l.to === o.id);
+        const why = links.length && !links.some((l) => ACTIVATES.has(l.action))
+          ? "Never goes off: something is linked to this ending, but no link activates it."
+          : anyEnding ? "The party can't reach this ending." : "The party can't reach this ending, or any other.";
+        add(anyEnding ? "warning" : "error", why, o.id);
       }
     }
     for (const door of lockedDoors(level)) {

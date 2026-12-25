@@ -26,8 +26,8 @@ describe("game export → runtime levels", () => {
     const bundle = parseGameExport(viaJson(await exportGame(p)));
     expect(bundle.version).toBe(GAME_EXPORT_VERSION);
     expect(bundle.tiles).toEqual(p.tiles);
-    // An absent drawTops is filled in as on, and an absent bumpAmount as 1, an absent cornerShading as 0 and an absent mipmaps as off.
-    expect(bundle.graphics).toEqual({ ...p.graphics, drawTops: true, bumpAmount: 1, cornerShading: 0, mipmaps: false });
+    // An absent drawTops is filled in as on, and an absent bumpAmount as 1, an absent cornerShading as 0 and an absent mipmaps as off; absent look settings as on, 45 and 60.
+    expect(bundle.graphics).toEqual({ ...p.graphics, drawTops: true, bumpAmount: 1, cornerShading: 0, mipmaps: false, lookControls: true, lookUpLimit: 45, lookDownLimit: 60 });
     expect(bundle.gameplay).toEqual(p.gameplay);
     expect(bundle.textureRoles.wallTile).toBeTruthy();
     const levels = levelsFromExport(bundle);

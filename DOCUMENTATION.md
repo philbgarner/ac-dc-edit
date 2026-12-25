@@ -26,8 +26,9 @@ method, event, trap or panel, run `scripts/doc-find.sh <name>`.
 - [6.4a Trap effects: hazards](docs/traps/hazards.md): darts, spikes, gas, falling blocks, pits, blades, statues
 - [6.4b Trap effects: fluid, walls, doors, magic](docs/traps/fluid-doors-magic.md): water sources, drains, wards,
   illusory walls, doors, quest token setters
-- [8a Preview](docs/preview/preview.md): controls, play modes, water, graphics settings, HUD, starting at a checkpoint
+- [8a Preview](docs/preview/preview.md): controls, play modes, water, HUD, starting at a checkpoint
 - [8b Preview: looks and debugger](docs/preview/visuals-debugger.md): camera, party sprite, numbers, sway, lunges
+- [8c Preview: Graphics panel](docs/preview/graphics-panel.md): fog, camera, look limits, tops, bump, AO, underwater
 - [9.1 Atlas](docs/editor/atlas.md): placeholder names, glyph pack, item sheet, sprites, Display as, Rotate
 - [9, 9.2, 9.3, 9.4, 9.5 Texture pack editor](docs/editor/pixel-editor.md): pixel tools, clipboard, import, height maps
 - [14 Known limitations](docs/limitations.md)

@@ -31,7 +31,7 @@ This writes `dist-runtime/`:
 | --- | --- |
 | `Roguelike-runtime.iife.js` | Classic `<script>` file. Defines the global `window.Roguelike`. |
 | `Roguelike-runtime.js` | The same as an ES module (`import { load } from "./Roguelike-runtime.js"`). |
-| `Roguelike-runtime.d.ts` | TypeScript declarations for the public runtime API (from `types/Roguelike-runtime.d.ts`). |
+| `Roguelike-runtime.d.ts` | TypeScript declarations for every method, event and load option (from `types/Roguelike-runtime.d.ts`; `src/runtime/contract.test.ts` fails to compile when it falls behind). |
 | `*.map` | Source maps (optional, for debugging). |
 
 three, atomic-core, the Roguelike tile atlas and the placeholder sprites are bundled in, so the script file is the only

@@ -46,6 +46,9 @@
   `token` event to it, and opens token doors. The dictionary is session-wide: it is kept across stairs, teleports,
   rebuilds and revisits, is untouched by death, and is reset to the starting tokens by `restart()` (section 11.4).
   Setters inside link loops are stopped by the chain-depth cut-off.
+- **Endings.** `ending` emits one `ending` event with `ending: { name, message }` (trimmed, "" = none) and the text "The
+  end: Escaped", or "The end" without a name. The session raises it as `ending` (section 11.6), unless the party is
+  dead.
 - **Messages.** `alarm` and `voice` emit `message`. The remaining effects emit descriptive `effect` events.
 - **Monsters.** A hurt monster emits a `monster` event with its remaining HP; at 0 HP (or a failed save-or-die) it dies.
   `sim.monsterState(id)` reads its HP.

@@ -114,7 +114,7 @@ export function tileLayers(tiles: string[][], index: number): string[] | null {
 }
 
 /** Matches the preview's original fogNear 4 / fogFar 22 world units (bands 1, 3, 5, 7). */
-export const DEFAULT_GRAPHICS: GraphicsSettings = { fogNear: 1, fogFar: 7, cameraPitch: 12, wallLightOffset: 0.5, cameraMotion: "linear", cameraMoveMs: 130, cameraTurnMs: 130, cameraOffsetX: 0, cameraOffsetY: 0, cameraOffsetZ: 0, drawTops: true, bumpAmount: 1, cornerShading: 0, mipmaps: false };
+export const DEFAULT_GRAPHICS: GraphicsSettings = { fogNear: 1, fogFar: 7, cameraPitch: 12, lookControls: true, lookUpLimit: 45, lookDownLimit: 60, wallLightOffset: 0.5, cameraMotion: "linear", cameraMoveMs: 130, cameraTurnMs: 130, cameraOffsetX: 0, cameraOffsetY: 0, cameraOffsetZ: 0, drawTops: true, bumpAmount: 1, cornerShading: 0, mipmaps: false };
 
 /** A valid project bump amount: anything that isn't a finite number gives 1; else clamped to 0..2, rounded to 0.01. */
 export function clampBumpAmount(v: unknown): number {

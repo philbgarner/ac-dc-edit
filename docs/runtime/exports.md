@@ -57,7 +57,8 @@ a `HoverObject`, the union of `HoverSign`, `HoverDoor`, `HoverLever`, `HoverButt
 payload), `FluidSave` (`CheckpointLevelState.fluid`), `GasSave` and `GasSaveCloud` (`CheckpointLevelState.gas`), the
 fluid types `FluidAt` (`{ type, depth, level }`, what `getFluidAt` returns and `fluidchange.party`), `FluidChangeReason`
 (`"sea" | "flood" | "drain" | "flow" | "host"`), `AddFluidOptions` (`{ radius?, drowns? }`), `SeaInfo` (what `getSea`
-returns) and `SeaInput` (what `setSea` takes), `SkillCheck` and `SkillCheckKind` (the `skillcheck` payload and its
+returns), `SeaInput` (what `setSea` takes), `TideInfo` (what `getTide` returns) and `TidePhase` (`"low" | "rising" |
+"high" | "falling"`), `SkillCheck` and `SkillCheckKind` (the `skillcheck` payload and its
 `check` values), `DisarmResult`, `DisarmOptions`, `DisarmableTrap`, `ApplyDamageResult`, `DetectMagicOptions` (`{
 radius? }`), `DetectMagicResult`, `MagicFound`, `PartySnapshot` (`CheckpointState.party`: `{ hp, maxHp, stats }`) and
 `PackSnapshot`, and for debugging tools `SessionSnapshot` (`inspect()`), `MonsterSnapshot`, `TrapSnapshot`,

@@ -93,7 +93,7 @@ export function generateCatalog(avoid: readonly string[]): DungeonGenerateReques
 
 /** Keys a template copy never takes: they belong to that one placed object. */
 const PER_INSTANCE: Readonly<Record<"decoration" | "monster" | "loot", readonly string[]>> = {
-  monster: ["notes", "name", "dormant", "alertChannel", "deathChannel"],
+  monster: ["notes", "name", "dormant", "alertChannel", "deathChannel", "dropItemIds"],
   loot: ["notes", "name", "itemIds", "items", "gold", "gems", "startsLocked"],
   decoration: ["notes", "name", "dropItemIds", "readOn", "repeat", "maxReads"],
 };

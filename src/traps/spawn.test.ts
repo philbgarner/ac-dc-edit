@@ -19,7 +19,7 @@ describe("spawnOf", () => {
 
   it("copies the template awake, hostile and chasing on the given cell", () => {
     const o = spawnOf(template, "gob~spawn1", { x: 7, z: 8 });
-    expect(o).toEqual({ id: "gob~spawn1", kind: "monster", x: 7, z: 8, facing: 2, props: { type: "goblin", hitDice: "2d6", dormant: "no", hostile: true, behaviour: "chase", alertChannel: "a" } });
+    expect(o).toEqual({ id: "gob~spawn1", kind: "monster", x: 7, z: 8, facing: 2, props: { type: "goblin", hitDice: "2d6", dormant: "no", hostile: true, behaviour: "chase", dropItemIds: [], alertChannel: "a" } });
   });
 
   it("leaves the template unchanged", () => {

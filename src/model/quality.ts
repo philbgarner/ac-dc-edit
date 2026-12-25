@@ -282,7 +282,7 @@ export const ITEM_FRAME_NAMES: readonly string[] = Object.keys((itemsJson as { f
 /**
  * Projects saved before v5: the atlas catalogue replaces every other item (the old starter set and
  * hand-made items alike). Items whose id is an atlas id are kept as saved; the rest of the atlas is
- * added (atlas order). References to removed items are cleaned up: loot `itemIds` and door
+ * added (atlas order). References to removed items are cleaned up: loot `itemIds`, monster `dropItemIds` and door
  * `keyItemIds` lose them, and placed Item objects (and any links to them) that used one are removed.
  * Returns the removed item ids too.
  */
@@ -299,6 +299,7 @@ export function migrateToAtlasItems(items: readonly ItemDef[], levels: readonly 
     );
     const objects = l.objects.filter((o) => !dropped.has(o.id)).map((o) => {
       if (o.kind === "loot" && Array.isArray(o.props.itemIds)) return { ...o, props: { ...o.props, itemIds: keep(o.props.itemIds) } };
+      if (o.kind === "monster" && Array.isArray(o.props.dropItemIds)) return { ...o, props: { ...o.props, dropItemIds: keep(o.props.dropItemIds) } };
       if (o.kind === "trap" && o.trapType === "door" && Array.isArray(o.props.keyItemIds)) return { ...o, props: { ...o.props, keyItemIds: keep(o.props.keyItemIds) } };
       return o;
     });

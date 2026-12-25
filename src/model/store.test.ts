@@ -1619,3 +1619,14 @@ describe("showObject", () => {
     expect(store.level).toBe(second);
   });
 });
+
+describe("itemUsage of monster drops", () => {
+  it("counts every mention, and ignores a list that isn't one", () => {
+    const store = new EditorStore();
+    store.project.levels[0].objects.push(
+      { id: "m1", kind: "monster", x: 1, z: 1, props: { dropItemIds: ["item_a", "item_a", 3, "item_b"] } },
+      { id: "m2", kind: "monster", x: 2, z: 1, props: { dropItemIds: "item_a" } },
+    );
+    expect(store.itemUsage("item_a")).toBe(2);
+  });
+});

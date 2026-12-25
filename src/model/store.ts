@@ -1774,13 +1774,13 @@ export class EditorStore {
     return this.addItem({ ...src, id: newId("item"), name: `${src.name} copy` });
   }
 
-  /** How many times loot containers, destructible furniture drops (falling blocks' dropped furniture too) and placed Item objects (all levels) reference this item. */
+  /** How many times loot containers, destructible furniture and monster drops (falling blocks' dropped furniture too) and placed Item objects (all levels) reference this item. */
   itemUsage(id: string): number {
     let n = 0;
     for (const l of this.project.levels)
       for (const o of l.objects) {
         if (o.kind === "loot") n += itemIdsOf(o.props).filter((k) => k === id).length;
-        else if (o.kind === "decoration") n += itemIdsOf({ itemIds: o.props.dropItemIds }).filter((k) => k === id).length;
+        else if (o.kind === "decoration" || o.kind === "monster") n += itemIdsOf({ itemIds: o.props.dropItemIds }).filter((k) => k === id).length;
         else if (o.kind === "trap" && o.trapType === "fallingBlock" && o.props.furniture && typeof o.props.furniture === "object")
           n += itemIdsOf({ itemIds: (o.props.furniture as Record<string, unknown>).dropItemIds }).filter((k) => k === id).length; // its dropped furniture's drops
         else if (o.kind === "item" && o.props.itemId === id) n++;

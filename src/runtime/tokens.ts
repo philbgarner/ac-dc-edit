@@ -9,6 +9,7 @@ import type { Level } from "../model/types";
 import { normaliseDialogue } from "../model/dialogue";
 import { conditionKeys } from "../model/dialogueCondition";
 import { dialogueTextKeys } from "../model/dialogueText";
+import { tideTokenOf } from "./tide";
 
 export type TokenValue = string | number | boolean;
 export type TokenOp = "set" | "clear" | "increment" | "decrement";
@@ -191,7 +192,7 @@ export function startingTokens(levels: readonly Level[]): Record<string, TokenVa
   return {};
 }
 
-/** Every token key the project's setters, token triggers, token doors and NPC dialogue refer to, sorted (for the editor's "Used in this project" list). */
+/** Every token key the project's setters, token triggers, token doors, tides and NPC dialogue refer to, sorted (for the editor's "Used in this project" list). */
 export function usedTokenKeys(levels: readonly Level[]): string[] {
   const keys = new Set<string>();
   for (const l of levels) {
@@ -217,13 +218,16 @@ export function usedTokenKeys(levels: readonly Level[]): string[] {
         else if (k) keys.add(k);
       } else if (o.trapType === "door") {
         for (const r of parseTokenRequirements(o.props.keyTokens).requirements) keys.add(r.key);
+      } else {
+        const tide = tideTokenOf(o);
+        if (tide) keys.add(tide);
       }
     }
   }
   return [...keys].sort();
 }
 
-/** The keys something in the project sets: the player start's tokens, Quest token setters and dialogue choices. A game can set more. */
+/** The keys something in the project sets: the player start's tokens, Quest token setters, tides and dialogue choices. A game can set more. */
 export function setTokenKeys(levels: readonly Level[]): Set<string> {
   const keys = new Set(Object.keys(startingTokens(levels)));
   for (const l of levels) {
@@ -231,6 +235,10 @@ export function setTokenKeys(levels: readonly Level[]): Set<string> {
       if (o.kind === "npc") {
         for (const line of normaliseDialogue(o.props.dialogue).lines) for (const c of line.choices) if (c.token) keys.add(c.token.key);
       } else if (o.kind === "trap" && o.trapType === "questToken" && typeof o.props.key === "string" && o.props.key.trim()) keys.add(o.props.key.trim());
+      else {
+        const tide = tideTokenOf(o);
+        if (tide) keys.add(tide);
+      }
     }
   }
   return keys;

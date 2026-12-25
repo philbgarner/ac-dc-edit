@@ -54,6 +54,13 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   `seachange` and checkpoints (`src/runtime/sea.session.test.ts`) and the core look mapping and easing
   (`src/engine/fluidLook.test.ts`). The voxel surface itself (foam included) needs WebGL: it is checked by
   `scripts/fxcheck` (bands, flow frames, foam frames and pause, and a source's stream) and by eye.
+- tides: the cycle, the easing and bad settings (`src/runtime/tide.test.ts`), and in a session the water, the quest
+  token, triggers on it, `tidechange`, `getTide`, other levels, checkpoints and `setSea`
+  (`src/runtime/sea.session.test.ts`).
+- endings and monster drops: in the simulator (`src/traps/simulate.test.ts`, "monster drops"), what the host hears
+  (`src/runtime/ending.session.test.ts`), and what the project check makes of them (`src/model/projectCheck.test.ts`).
+- the public type contract, `types/Roguelike-runtime.d.ts`, against the source: checked by `tsc`, not by the test run
+  (`src/runtime/contract.test.ts`).
 - corner shading: which corners of a floor, ceiling or wall darken (`src/engine/cornerShading.test.ts`), the clamp
   (`src/model/ops.test.ts`), and the host methods and load option (`src/runtime/cornerShading.session.test.ts`). The
   shader is checked by `scripts/fxcheck` and by eye.
@@ -63,6 +70,9 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
 - underwater view: strength, colour and the camera's cell (`src/model/underwater.test.ts`), and `setUnderwater`,
   `getUnderwater`, the `underwater` event and the load options (`src/runtime/underwater.session.test.ts`). The picture
   needs WebGL and is checked by eye.
+- looking up and down: limits, clamping, key speed and drag distance (`src/model/cameraPitch.test.ts`), the key and drag
+  listeners (`src/runtime/lookInput.test.ts`), and `setCameraPitch`, what resets or keeps it and the load options
+  (`src/runtime/look.session.test.ts`);
 - placed lights: atomic-core's light map (`src/engine/cellLighting.test.ts`: walls, diagonal gaps, doors, shared
   corners, falloff), a light's settings and the link actions (`src/model/lights.test.ts`), light state, links and
   snapshots in the simulator (`src/traps/lights.test.ts`), and `setLight`, `getLights`, the `light` event, pushing,

@@ -218,6 +218,8 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
     session.on("broadcast", (e) => {
       if (e.channel === SIGN_CHANNEL && e.message) dispatchSign({ type: "read", text: e.message, now: performance.now() });
     });
+    // A game would end here; the preview shows the ending as it does a sign's text, and plays on.
+    session.on("ending", (e) => dispatchSign({ type: "read", text: [e.name || "The end", e.message].filter(Boolean).join("\n\n"), now: performance.now() }));
     // An NPC talk: the overlay shows its pages, then its choices (the sign text makes way).
     session.on("talk", (e) => { dispatchSign({ type: "clear" }); dispatchTalk({ type: "open", view: e }); });
     session.on("talkend", () => dispatchTalk({ type: "close" }));

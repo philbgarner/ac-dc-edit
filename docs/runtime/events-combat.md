@@ -51,7 +51,10 @@ calls `respawn()` is the intended "game over" flow.
 
 ### `monster`
 
-*Payload:* `id, amount, damageType?, lost?, hp, dead, sourceId?, text, resisted?`
+*Payload:* `id, amount, damageType?, lost?, hp, dead, dropped?, sourceId?, text, resisted?`
+
+`dropped` (`FloorItem[]`) is what it dropped as it died (its **Drops**, section 7.5), absent when nothing. The items are
+on the floor already: their `floor` event comes just before this one.
 
 `amount` is the damage dealt, after the monster's resistance (section 7.3; `resisted` is how much that took off, absent
 when nothing; a failed save-or-die is never resisted and reports the monster's max HP); `lost` is the HP it actually

@@ -20,7 +20,10 @@ the object is selected and the map centres on it. The check finds:
 - stairs to a level that nothing leads back from;
 - levels that nothing leads to, or whose way in the party can't get to;
 - locked doors that nothing opens, or whose keys, quest tokens and links the party can't get to. When no level has the
-  key or the token, it is only a warning, as the game itself can give it (`giveItem`, `setToken`).
+  key or the token, it is only a warning, as the game itself can give it (`giveItem`, `setToken`);
+- endings that can't go off: the party can't stand on it, or, once something is linked to it (which stops it going off
+  by foot), can't get to anything that activates it. It is only a warning while another ending can be reached. A project
+  without an Ending is fine.
 
 **Where the party can get to.** The check starts at the player start and takes every key, token and lever it can reach,
 on any level, until no more doors open. It is generous, so that what it reports is worth a look: furniture and monsters

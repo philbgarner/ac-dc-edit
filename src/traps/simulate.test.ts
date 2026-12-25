@@ -5027,3 +5027,88 @@ describe("Sea", () => {
     expect(sim.stateOf("sea")).toMatchObject({ open: true, activations: 0 });
   });
 });
+
+describe("monster drops", () => {
+  const defs: ItemDef[] = [
+    { id: "a", name: "Ruby", sprite: "", kind: "treasure", valueTier: 2, slots: 1, value: 25 },
+    { id: "b", name: "Potion", sprite: "", kind: "consumable", valueTier: 1, slots: 1, value: 5 },
+  ];
+  const monster = (id: string, x: number, z: number, props: Record<string, unknown> = {}): PlacedObject =>
+    ({ id, kind: "monster", x, z, props: { type: "goblin", hitDice: "1", armourClass: 7, damage: "3", behaviour: "static", dropItemIds: ["a", "b"], ...props } });
+  const corridor = (objects: PlacedObject[], links: Link[] = []) => {
+    const level = levelWith(objects, links);
+    dig(level, Array.from({ length: 12 }, (_, i) => [i + 1, 5] as [number, number]));
+    return level;
+  };
+  const party = { id: "party", name: "party", ac: 30, attackBonus: 30, damage: "6", down: false } as unknown as Combatant;
+  const at = { x: 2, z: 5 }, g = { x: 3, z: 5 };
+  const make = (objs: PlacedObject[], links: Link[] = []) => createSimulator(corridor(objs, links), () => 0.7, defs);
+  const slay = (sim: Simulator, turn = 1) => sim.step({ turn, player: at, prev: at, attack: g, party });
+  const deaths = (evs: SimEvent[]) => evs.filter((e) => e.monster?.dead);
+  const uids = (sim: Simulator) => sim.floorItems().map((f) => f.item.uid).sort();
+
+  it("fall into its cell on the event that killed it, and only that one", () => {
+    const sim = make([monster("g", 3, 5)]);
+    const evs = slay(sim);
+    expect(deaths(evs)).toHaveLength(1);
+    const dropped = deaths(evs)[0].monster!.dropped!;
+    expect(dropped.map((f) => f.item.defId)).toEqual(["a", "b"]);
+    expect(dropped.every((f) => /^loot_g_\d+$/.test(f.item.uid) && f.sourceId === "g" && Math.floor(f.x) === 3 && Math.floor(f.z) === 5)).toBe(true);
+    expect(uids(sim)).toEqual(dropped.map((f) => f.item.uid).sort());
+    expect(deaths(slay(sim, 2))).toEqual([]);
+    expect(uids(sim)).toHaveLength(2);
+  });
+
+  it("also when a trap or poison kills it, with uids of their own when several die at once", () => {
+    const pit = { ...trap("p", "pit", 8, 5, { damage: "5", saveVs: "none", rearm: "always" }), area: [{ x: 3, z: 5 }, { x: 4, z: 5 }] };
+    const both = make([pit, monster("g", 3, 5), monster("h", 4, 5)]);
+    expect(deaths(both.fire("p", 1, { x: 1, z: 5 })).map((e) => e.monster!.dropped!.length)).toEqual([2, 2]);
+    expect(new Set(uids(both)).size).toBe(4);
+    const ill = make([monster("g", 3, 5, { hitDice: "2" })]);
+    ill.patchMonster("g", { hp: 1, poisoned: 2 });
+    expect(deaths(ill.step({ turn: 1, player: at, prev: at }))[0].monster!.dropped).toHaveLength(2);
+  });
+
+  it("are nothing for an empty, unknown or malformed list, or a debugger's kill", () => {
+    for (const dropItemIds of [[], ["gone"], "a", null, 5, [1, {}], undefined] as unknown[]) {
+      const sim = make([monster("g", 3, 5, { dropItemIds })]);
+      expect(deaths(slay(sim))[0].monster).not.toHaveProperty("dropped");
+      expect(uids(sim)).toEqual([]);
+    }
+    const sim = make([monster("g", 3, 5)]);
+    sim.patchMonster("g", { dead: true });
+    expect(uids(sim)).toEqual([]);
+  });
+
+  it("are saved, and a monster restored dead doesn't drop again", () => {
+    const sim = make([monster("g", 3, 5)]);
+    slay(sim);
+    const back = createSimulator(corridor([monster("g", 3, 5)]), () => 0.7, defs, { from: JSON.parse(JSON.stringify(sim.snapshot())) });
+    expect(uids(back)).toEqual(uids(sim));
+    expect(deaths(slay(back, 2))).toEqual([]);
+    expect(uids(back)).toHaveLength(2);
+  });
+
+  it("are not on ambush copies, so resting doesn't give the same key again and again", () => {
+    const sim = make([monster("t", 9, 5, { dormant: "absent" })]);
+    const copy = sim.spawnMonster("t", at, 1)!;
+    sim.patchMonster(copy.id, { ...g, hp: 1 });
+    expect(deaths(slay(sim))).toHaveLength(1);
+    expect(uids(sim)).toEqual([]);
+  });
+
+  it("a boss ends the game: its Broadcast on death, a Receiver and an Ending", () => {
+    const sim = make(
+      [monster("g", 3, 5, { deathChannel: "king_dead" }), trap("r", "receiver", 9, 5, { channel: "king_dead" }), trap("e", "ending", 10, 5, { name: " The king is dead ", message: "Long live you." })],
+      [link("r", "e")],
+    );
+    const evs = slay(sim);
+    expect(evs.filter((e) => e.kind === "ending")).toMatchObject([{ sourceId: "e", ending: { name: "The king is dead", message: "Long live you." }, text: "The end: The king is dead" }]);
+    expect(deaths(evs)[0].monster!.dropped).toHaveLength(2);
+  });
+
+  it("an Ending goes off when the party steps on it", () => {
+    const sim = make([trap("e", "ending", 3, 5)]);
+    expect(sim.step({ turn: 1, player: g, prev: at }).filter((e) => e.kind === "ending")).toMatchObject([{ ending: { name: "", message: "" }, text: "The end" }]);
+  });
+});

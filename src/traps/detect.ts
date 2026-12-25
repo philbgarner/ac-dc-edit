@@ -30,13 +30,15 @@ export const isHiddenTrap = (o: PlacedObject): boolean => o.kind === "trap" && o
 export const isVisibleToParty = (o: PlacedObject, st: Pick<DetectState, "revealed"> | undefined): boolean =>
   !isHiddenTrap(o) || !!st?.revealed;
 
+/** Wiring, not traps: there is nothing to see, so the party never spots these and going off doesn't reveal them. */
+const WIRING: ReadonlySet<string | undefined> = new Set(["broadcast", "ending", "questToken", "receiver", "sea", "timer", "tokenTrigger", "voice"]);
+
 /**
- * Whether a trap can still be spotted: hidden, unseen and not used up. Disabled traps still can.
- * A snapped tripwire (spent, or at its Max activations) can't be spotted: it is gone. A quest token
- * trigger or a Sea never can: they are wiring, not traps, so going off doesn't reveal them either.
+ * Whether a trap can still be spotted: hidden, unseen, not used up and not wiring. Disabled traps still can.
+ * A snapped tripwire (spent, or at its Max activations) can't be spotted: it is gone.
  */
 export function isSpottable(o: PlacedObject, st: DetectState | undefined): boolean {
-  if (!st || !isHiddenTrap(o) || st.revealed || o.trapType === "tokenTrigger" || o.trapType === "sea") return false;
+  if (!st || !isHiddenTrap(o) || st.revealed || WIRING.has(o.trapType)) return false;
   if (isTripwire(o) && isSnapped(o, { spent: st.spent, activations: st.activations ?? 0 })) return false;
   return !st.spent && !st.broken;
 }

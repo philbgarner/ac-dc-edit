@@ -46,6 +46,7 @@ export type { FurnitureSnapshot, GateSnapshot, HoverItem, HoverTarget, InspectRe
 export type { CellMark } from "./session";
 export type { AddFluidOptions, FluidAt, FluidChangeReason, SeaInfo } from "./session";
 export type { SeaInput } from "./sea";
+export type { TideInfo, TidePhase } from "./tide";
 export type { ApplyDamageResult, CheckpointEvent, DetectMagicOptions, DetectMagicResult, DisarmableTrap, DisarmOptions, DisarmResult, MagicFound } from "./session";
 export type { SkillCheck, SkillCheckKind } from "../traps/skillcheck";
 export type { HoverButton, HoverDecoration, HoverDoor, HoverLever, HoverLoot, HoverMonster, HoverNpc, HoverObject, HoverObjectBase, HoverSign, HoverStairs, HoverTrap, HoverTripwire } from "./hover";
@@ -131,7 +132,7 @@ export interface LoadOptions {
   sound?: boolean;
   /** Sound volume, 0–1. Default 1. */
   volume?: number;
-  /** Keyboard controls (merged over DEFAULT_KEYS); false = call game.act() yourself. */
+  /** Keyboard controls (merged over DEFAULT_KEYS); false = call game.act() yourself. false also turns off the look keys, not the right-button drag (graphics.lookControls does both). */
   keys?: Partial<KeyMap> | false;
   /** While paused, the built-in keys do nothing ("ignore", default) or each press runs one step() ("step"). */
   pausedKeys?: "ignore" | "step";
@@ -341,6 +342,12 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     const cornerShading: unknown = options.graphics?.cornerShading;
     if (cornerShading !== undefined && (typeof cornerShading !== "number" || !Number.isFinite(cornerShading)))
       throw new Error(`graphics.cornerShading must be a number from 0 to 1 (got ${cornerShading === null ? "null" : typeof cornerShading === "number" ? String(cornerShading) : typeof cornerShading})`);
+    const lookControls: unknown = options.graphics?.lookControls;
+    if (lookControls !== undefined && typeof lookControls !== "boolean") throw new Error(`graphics.lookControls must be true or false (got ${lookControls === null ? "null" : typeof lookControls})`);
+    for (const key of ["lookUpLimit", "lookDownLimit"] as const) {
+      const v: unknown = options.graphics?.[key];
+      if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v))) throw new Error(`graphics.${key} must be a number from 0 to 90 (got ${v === null ? "null" : typeof v === "number" ? String(v) : typeof v})`);
+    }
     const mipmaps: unknown = options.graphics?.mipmaps;
     if (mipmaps !== undefined && typeof mipmaps !== "boolean") throw new Error(`graphics.mipmaps must be true or false (got ${mipmaps === null ? "null" : typeof mipmaps})`);
     const underwater: unknown = options.graphics?.underwater;

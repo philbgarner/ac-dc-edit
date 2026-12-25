@@ -52,6 +52,8 @@ export type SimEventKind =
   | "trigger" | "effect" | "damage" | "monster" | "loot" | "message" | "teleport" | "state" | "broadcast"
   /** A quest token setter fired: the session applies `token` to its dictionary. */
   | "token"
+  /** An Ending fired (`ending`). */
+  | "ending"
   /** A melee attack roll that missed (hits are "monster" or "damage" events carrying `combat`). */
   | "combat"
   /** A monster stepped to a neighbouring cell (`move`). */
@@ -154,6 +156,8 @@ export interface SimEvent {
   channel?: string;
   /** Broadcasts: the optional message (unadorned, unlike `text`). */
   message?: string;
+  /** Ending events: the ending's own Name ("" = none) and Closing text ("" = none). */
+  ending?: { name: string; message: string };
   /** Broadcasts: sound to play (file name in public/sfx/, or a URL). */
   sound?: string;
   /** Token events: which quest token to change, how, and the amount/value (the session owns the dictionary). */
@@ -202,7 +206,8 @@ export interface SimEvent {
   detected?: { id: string; trapType: string; x: number; z: number; how: "passive" | "trigger" | "magic" };
   /** Monster events: who was hurt, by how much, HP left and whether it died. */
   /** `amount` is the damage dealt (a failed save-or-die reports max HP); `lost`, the HP it actually lost (capped at what it had). */
-  monster?: { id: string; amount: number; lost?: number; hp: number; dead: boolean };
+  /** `dropped`: what it dropped on the floor, on the event that killed it, only when there was something. */
+  monster?: { id: string; amount: number; lost?: number; hp: number; dead: boolean; dropped?: FloorItem[] };
   /** Loot events: what the container holds as the player opens it (gems are gp values). */
   loot?: LootFound;
   /** Melee: the attack roll behind this event (a "monster" hit, a "damage" hit or a "combat" miss). */
@@ -1334,6 +1339,8 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
   }
 
   let events: SimEvent[] = [];
+  /** Monsters that have dropped their items (see dropItemsOf). */
+  const droppedBy = new Set<string>();
   /** Chain depth of the effect being resolved (activation or pending strike), for links a destroyed piece fires. */
   let effectDepth = 0;
   /** Latest trap-destroyer lookup from step(). */
@@ -1763,12 +1770,32 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     receive(channel, 1);
   }
 
+  /**
+   * A slain monster's `dropItemIds` fall into its cell, scattered towards the party, and go on the "monster" event
+   * that killed it (just emitted). Once per monster: one that a debugger revives has nothing left.
+   */
+  function dropItemsOf(m: PlacedObject) {
+    if (droppedBy.has(m.id)) return;
+    droppedBy.add(m.id);
+    const entries = rollItemIds(m.props.dropItemIds, () => `loot_${m.id}_${++S.lootSeq}`);
+    if (!entries.length) return;
+    const cell = posOf(m);
+    const dropped = putDown(entries, cell, unitStep(cell, S.lastPlayer ?? cell), m.id);
+    for (let i = events.length - 1; i >= 0; i--) {
+      const hit = events[i].monster;
+      if (hit?.id !== m.id || !hit.dead) continue;
+      events[i] = { ...events[i], monster: { ...hit, dropped } };
+      break;
+    }
+  }
+
   function monsterDied(m: PlacedObject) {
     if (opts.holdsCellOnDeath?.(m.id)) held.add(m.id);
     const ms = S.monsters.get(m.id)!;
     ms.poisoned = 0;
     ms.charmed = false;
     S.brains.get(m.id)!.lastSeen = null;
+    dropItemsOf(m);
     monsterBroadcast(m, "deathChannel");
   }
 
@@ -2404,6 +2431,11 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
           ...(msg ? { message: msg } : {}),
           ...(sound ? { sound } : {}),
         });
+        break;
+      }
+      case "ending": {
+        const name = str(p.name, "").trim();
+        emit({ kind: "ending", sourceId: o.id, ending: { name, message: str(p.message, "").trim() }, text: name ? `The end: ${name}` : "The end" });
         break;
       }
       case "questToken": {

@@ -84,7 +84,9 @@ Broadcast sounds.
 
 `KeyboardEvent.code` lists per action, merged over the defaults. `false` disables the built-in keys, and the host calls
 `act()` itself. An unknown action name (such as the removed `combat1`–`combat6`, `combatMenu` or `combatCancel`) rejects
-`load`.
+`load`. `false` also turns off the look keys (Page Up, Page Down, Home), but not the right-button drag, which
+`graphics: { lookControls: false }` turns off. An action mapped to Page Up, Page Down or Home wins: that key then does
+only the action.
 
 ### `scale`
 
@@ -225,7 +227,12 @@ walls, floors, ceilings and doors shimmer less and look softer; anything but `tr
 (`graphics.mipmaps must be true or false (got …)`). `setMipmaps` overrides it later. `underwater` (default the export's,
 else `1`) is the strength 0..1 of the underwater view, clamped, and `underwaterSway` (default the export's, else `true`)
 its sway; a value that isn't a finite number, or a sway that isn't `true` or `false`, rejects `load`. `setUnderwater`
-overrides both later.
+overrides both later. `lookControls` (default the export's, else `true`) is the built-in look up/down input (see Notes);
+anything but `true` or `false` rejects `load` (`graphics.lookControls must be true or false (got …)`). `lookUpLimit` and
+`lookDownLimit` (defaults the export's, else `45` and `60`) are how many degrees the view can tilt up and down, clamped
+to 0..90 and widened to include `cameraPitch`; a value that isn't a finite number rejects `load`
+(`graphics.lookUpLimit must be a number from 0 to 90 (got …)`). The limits also apply to `setCameraPitch` (section
+11.5).
 
 ### `paletteTolerance`
 
@@ -253,3 +260,11 @@ to rebind, e.g. `keys: { interact: ["KeyF"] }`). There is no attack key: walking
 attack (section 7.5). They are ignored while the game is paused (unless `pausedKeys: "step"`) or dead, while a modifier
 key (Ctrl, Alt, Meta) is held, and while an input, textarea, select or contentEditable element has focus. Held keys
 repeat every 150 ms.
+
+**Looking up and down.** Unless `graphics.lookControls` is `false`, Page Up / Page Down tilt the view while held, Home
+goes back to Camera pitch, and dragging on the game canvas with the right button tilts it (mouse up looks up). No turn
+passes. Both are ignored while paused (also with `pausedKeys: "step"`), during a talk and when the party is dead, and
+the keys also while a modifier key is held or a text field has focus. While they apply, the page doesn't scroll on these
+keys. With the input on, the game canvas's native `contextmenu` from the right button doesn't reach other listeners and
+no browser menu opens, and a right click acts on release. A UI canvas over the game keeps the pointer from the drag:
+call `setCameraPitch` from it.

@@ -1,7 +1,7 @@
 // Public TypeScript contract for the standalone game runtime (dist-runtime/Roguelike-runtime.js).
-// A subset of the exports of src/runtime/index.ts (all of them: DOCUMENTATION.md section 11); keep what is
-// here in sync with them. Host projects copy this file next to
-// the built runtime.
+// Every method, event and load option of the game; the constants and helpers index.ts also exports are in
+// DOCUMENTATION.md section 11.7. src/runtime/contract.test.ts fails to compile when this falls behind the source.
+// Host projects copy this file next to the built runtime.
 
 export type ItemKind = 'treasure' | 'consumable' | 'key' | 'junk'
 
@@ -241,7 +241,7 @@ export type CastResult =
   | { ok: false; reason: 'missing' | 'notCastable' | 'noCharges' | 'noTarget' | 'alreadyCharmed' | 'unhurt' | 'busy' }
 
 export type InventoryReason =
-  | 'pickup' | 'use' | 'drop' | 'throw' | 'restart' | 'checkpoint' | 'equip' | 'cast' | 'give'
+  | 'pickup' | 'use' | 'drop' | 'throw' | 'restart' | 'checkpoint' | 'equip' | 'cast' | 'give' | 'take'
 
 /** A player action for `Game.act`. */
 export type Action =
@@ -281,20 +281,93 @@ export interface Game {
   act(action: Action): Promise<boolean>
   /** Subscribe to an event; returns the unsubscribe function. */
   on<K extends keyof GameEvents>(type: K, handler: (event: GameEvents[K]) => void): () => void
+  /** The same, for the next one only. */
+  once<K extends keyof GameEvents>(type: K, handler: (event: GameEvents[K]) => void): () => void
+  off<K extends keyof GameEvents>(type: K, handler: (event: GameEvents[K]) => void): void
+  /** Resolves once the start level is playable. */
+  readonly ready: Promise<void>
+  /** The loaded export. */
+  readonly bundle: object
   pause(): void
   resume(): void
   restart(): Promise<void>
   destroy(): void
-  getState(): {
-    hp: number
-    maxHp: number
-    dead: boolean
-    levelName: string | null
-    /** hp and maxHp first, then the party's stats (ac, attackBonus, damageDice, damageDie, damageBonus, ...). */
-    stats: Record<string, number>
-    /** The pack (copies, sorted by slot). */
-    inventory: InventoryEntry[]
-  }
+  getState(): GameState
+  /** While paused: one action (default "wait"), then paused again. False when it didn't happen. */
+  step(action?: Action): Promise<boolean>
+  /** Put the party on a cell of any level. */
+  teleport(levelId: string, x: number, z: number, facing?: Facing): Promise<void>
+  /** Send a channel: every Receiver on it fires. */
+  send(channel: string): void
+  /** Set off a trap or trigger on the current level. */
+  fire(objectId: string): void
+
+  /** The last saved game, as JSON you can store, or null. The `checkpoint` event says when there is a new one. */
+  getLastCheckpoint(): CheckpointState | null
+  /** Go back to a saved game (default: the last one). Rejects, with nothing changed, when it doesn't fit this game. */
+  restoreCheckpoint(state?: CheckpointState): Promise<void>
+  /** Back to the last checkpoint, or a restart when there is none. */
+  respawn(): Promise<'checkpoint' | 'restart'>
+
+  setMode(mode: PlayMode): void
+  getMode(): PlayMode
+  /** Legacy: true = "realtime", false = "turnBased". */
+  setRealtime(on: boolean): void
+  setTickMs(ms: number): void
+  /** How far away a click can use things, 1..12 cells. */
+  setClickRange(cells: number): void
+  /** Clicks damage destructible furniture by this much; null = they don't. */
+  setClickDamage(amount: number | null): void
+  getCanvas(): HTMLCanvasElement | null
+
+  /** Everything on the current level with its state now (copies). */
+  inspect(): GameSnapshot
+  /** Debugging: change a monster's state. Throws a readable Error. */
+  patchMonster(id: string, patch: MonsterPatch): MonsterState
+  /** Debugging: change the state of a trap, door, container or destructible furniture. Throws a readable Error. */
+  patchObject(id: string, patch: ObjectPatch): void
+  /** Debugging: draw hidden traps. */
+  setShowHidden(show: boolean): Promise<void>
+  /** Build the current level again, keeping its state. */
+  rebuild(): Promise<void>
+
+  /** Do what a click at these page (client) coordinates would. */
+  clickAt(clientX: number, clientY: number): boolean
+  /** What is under the pointer; leaves out what the party can't see. */
+  hoverAt(clientX: number, clientY: number): HoverTarget | null
+
+  /** Take a choice of the open talk. False when there is none. */
+  answerTalk(index: number): boolean
+  endTalk(): boolean
+  getTalk(): TalkView | null
+
+  /** The traps the party could try to disarm now. */
+  disarmable(): DisarmableTrap[]
+  /** Try to disarm a trap (default: the first in reach); passes a turn. `result`: the host's own roll. */
+  disarm(objectId?: string, opts?: { result?: boolean }): Promise<DisarmResult>
+  /** Damage destructible furniture; passes a turn. */
+  applyDamage(id: string, amount: number, type?: DamageType): Promise<ApplyDamageResult>
+  /** Reveal the magic within `radius` (0..12, default 4) in sight; passes a turn. */
+  detectMagic(opts?: { radius?: number }): Promise<DetectMagicResult>
+
+  getToken(key: string): TokenValue | undefined
+  getTokens(): Record<string, TokenValue>
+  /** Set a quest token; undefined deletes it. */
+  setToken(key: string, value: TokenValue | undefined): void
+
+  /** The renderer's (atomic-core's) handle of the current level. */
+  getDungeon(): object | null
+  /** A level's rooms and how they connect (default: the current level). */
+  getRoomGraph(levelId?: string): RoomGraph | null
+  /** The map of the explored level, one pixel per cell; the same canvas each time. Null while a level loads. */
+  getMinimap(colors?: Partial<MinimapColors>): HTMLCanvasElement | null
+  getPalette(): string[]
+  /** The current level's colours: 1..255 of "#rrggbb". */
+  setPalette(colours: string[]): void
+  /** Draw the tops of walls, for a camera above the ceiling. */
+  setTopsVisible(on: boolean): void
+  setBumpAmount(amount: number): void
+  getBumpAmount(): number
   readonly items: readonly ItemDef[]
 
   /** Pick items up off the current level's floor into the pack, by uid. Does not check reach; no turn passes. */
@@ -347,6 +420,7 @@ export interface Game {
 
   /** Set any party stat: "hp", "maxHp", a melee stat or a host-defined name. */
   setStat(stat: string, value: number): void
+  setHp(hp: number): void
   /** The party's stats (a copy): { hp, maxHp, ...stats }. */
   getStats(): Record<string, number>
   /** The type of the party's melee damage now: the wielded weapon's, else the party's own. */
@@ -362,6 +436,14 @@ export interface Game {
   setMipmaps(on: boolean): void
   /** Whether mipmaps are on. */
   getMipmaps(): boolean
+  /**
+   * Tilt the first-person view: degrees, positive = down, clamped to graphics.lookUpLimit and lookDownLimit (widened
+   * to include graphics.cameraPitch). No turn passes. Kept across level changes and rebuilds; restart() and
+   * checkpoint restores go back to Camera pitch; not saved. Throws unless `degrees` is a finite number.
+   */
+  setCameraPitch(degrees: number): void
+  /** The view's pitch in degrees, positive = down. */
+  getCameraPitch(): number
   /** The underwater view: strength 0..1 (0 = off) and whether it sways. Overrides the graphics settings. */
   setUnderwater(amount: number, opts?: { sway?: boolean }): void
   /** The underwater view in effect, and the fluid the camera is below now (its type id, or null). */
@@ -381,6 +463,264 @@ export interface Game {
   resetSea(): void
   /** The current level's sea, or null when there is none now. */
   getSea(): SeaInfo | null
+  /** The tide of the current level's sea, or null: no sea with a tide is on, or setSea is in charge. */
+  getTide(): TideInfo | null
+  /** Pour fluid on a cell: `amount` in levels (7 = one floor step). Returns how much went in. */
+  addFluid(x: number, z: number, type: string, amount?: number, opts?: { radius?: number; drowns?: string }): number
+  /** Dry the cells within `radius` of a cell, or the whole level. Returns how many. */
+  removeFluid(x?: number, z?: number, radius?: number): number
+  getFluidAt(x: number, z: number): FluidAt | null
+
+  /**
+   * Sprite effects. `target`: an object's id, "item:<uid>" for a floor item, or the player start's id for the party.
+   * An unknown one gives null or false, with a warning.
+   */
+  getEffects(target: string): SpriteEffect[] | null
+  /** Null puts the authored ones back. */
+  setEffects(target: string, stack: SpriteEffectInput[] | null): boolean
+  /** The new entry's id. */
+  addEffect(target: string, effect: SpriteEffectInput, index?: number): string | null
+  removeEffect(target: string, fxId: string): boolean
+  moveEffect(target: string, fxId: string, toIndex: number): boolean
+  setEffectEnabled(target: string, fxId: string, enabled: boolean): boolean
+  patchEffect(target: string, fxId: string, params: Record<string, unknown>): boolean
+  /** Tint an object's sprite; null puts its own tint back. */
+  setTint(objectId: string, colour: string | null, strength?: number): boolean
+  /** Text that rises from an object's sprite. */
+  showFloatingText(target: string, text: string, colour?: string): boolean
+  /** How a monster or furniture goes; null puts the authored effect back. */
+  setDeathEffect(id: string, effect: DeathEffectInput | null): boolean
+  getDeathEffect(id: string): DeathEffect | null
+}
+
+/** 0 = north (-z), 1 = east (+x), 2 = south (+z), 3 = west (-x). */
+export type Facing = 0 | 1 | 2 | 3
+
+/** "auto": realtime while exploring, turn-based in combat. */
+export type PlayMode = 'auto' | 'realtime' | 'turnBased'
+
+export interface GameState {
+  levelId: string | null
+  levelName: string | null
+  x: number
+  z: number
+  facing: Facing
+  hp: number
+  maxHp: number
+  /** hp and maxHp first, then the party's stats (ac, attackBonus, damageDice, damageDie, damageBonus, ...). */
+  stats: Record<string, number>
+  tokens: Record<string, TokenValue>
+  turn: number
+  dead: boolean
+  paused: boolean
+  mode: PlayMode
+  /** Turns pass by themselves right now. */
+  realtime: boolean
+  combat: boolean
+  /** A talk is open: actions are refused. */
+  talking: boolean
+  /** First to act first; empty outside combat. */
+  initiative: InitiativeEntry[]
+  tickMs: number
+  clickRange: number
+  /** A level is being built. */
+  loading: boolean
+  /** The pack (copies, sorted by slot). */
+  inventory: InventoryEntry[]
+  /** An action is still resolving. */
+  busy: boolean
+}
+
+export interface InitiativeEntry { id: string; kind: 'party' | 'monster'; name: string; roll: number; score: number }
+
+/** An object as placed in the editor. */
+export interface PlacedObject {
+  id: string
+  kind: string
+  x: number
+  z: number
+  facing?: Facing
+  trapType?: string
+  props: Record<string, unknown>
+}
+
+export interface MonsterState {
+  hp: number
+  maxHp: number
+  dead: boolean
+  x: number
+  z: number
+  behaviour: 'static' | 'guard' | 'chase' | 'wander'
+  hostile: boolean
+  /** Has seen the party at least once. */
+  alerted: boolean
+  /** In the fight. */
+  engaged: boolean
+  /** Waits for a link. */
+  dormant: boolean
+  /** Turns of poison left. */
+  poisoned: number
+  charmed: boolean
+}
+
+export type MonsterPatch = Partial<Pick<MonsterState, 'hp' | 'maxHp' | 'dead' | 'x' | 'z' | 'hostile' | 'alerted' | 'engaged' | 'poisoned' | 'charmed'>>
+
+/** A trap's state; which fields mean something goes by its type. */
+export interface TrapState {
+  enabled: boolean
+  spent: boolean
+  /** A lever, plate or gate is on. */
+  on: boolean
+  /** A sea, source or drain is on. */
+  open: boolean
+  broken: boolean
+  disarmed: boolean
+  /** The party has seen it. */
+  revealed: boolean
+}
+
+export interface ObjectPatch {
+  enabled?: boolean
+  spent?: boolean
+  activations?: number
+  on?: boolean
+  open?: boolean
+  position?: number
+  armedAt?: number
+  broken?: boolean
+  disarmed?: boolean
+  sealed?: boolean
+  locked?: boolean
+  opened?: boolean
+  hp?: number
+  destroyed?: boolean
+}
+
+interface Snapshot<State> { id: string; name: string; object: PlacedObject; state: State }
+
+/** getState() and everything on the current level. */
+export interface GameSnapshot extends GameState {
+  monsters: (Snapshot<MonsterState> & { initiative?: InitiativeEntry })[]
+  traps: (Snapshot<TrapState> & { trapType: string; door?: { open: boolean; locked: boolean } })[]
+  loot: Snapshot<{ locked: boolean; opened: boolean }>[]
+  /** Destructible furniture only. */
+  furniture: Snapshot<{ hp: number; maxHp: number; destroyed: boolean }>[]
+  floor: (FloorItem & { reachable: boolean })[]
+  /** The ids of the monsters in the fight. */
+  engaged: string[]
+  /** Every broadcast channel on the level. */
+  channels: string[]
+}
+
+/** A saved game. Store it as JSON and give it back whole: what is in `levels` can change between versions. */
+export interface CheckpointState {
+  version: number
+  checkpoint: { id: string; levelId: string; name: string }
+  at: { levelId: string; x: number; z: number; facing: Facing }
+  turn: number
+  rng: number | null
+  party: { hp: number; maxHp: number; stats: Record<string, number> }
+  pack: { entries: InventoryEntry[]; coinSeq: number }
+  tokens: Record<string, TokenValue>
+  inside: string[]
+  levels: Record<string, object>
+}
+
+export interface HoverItem { kind: 'item'; uid: string; item: ItemFound; x: number; z: number; reachable: boolean }
+
+/** What every object under the pointer has. `reachable`: a click now would act on it. */
+interface HoverBase { kind: 'object'; id: string; objectKind: string; x: number; z: number; reachable: boolean; name: string }
+
+/** Furniture and signs that can break: `hp` and the rest are there only when Destructible is on. */
+interface HoverFurniture { destructible: boolean; hp?: number; maxHp?: number; stage?: FurnitureStage; smashable?: boolean }
+
+interface HoverTrapFields { trapType: string; armed: boolean; disarmed: boolean; disarmable: boolean; disarmChance?: number; block?: DisarmBlock }
+
+/** An object under the pointer; `what` says which. */
+export type HoverObject = HoverBase & (
+  | ({ what: 'sign'; text: string; read: boolean; canRead: boolean } & HoverFurniture)
+  | { what: 'door'; open: boolean; locked: boolean; canUnlock: boolean; keyItemIds?: string[]; keyTokens?: string }
+  | { what: 'lever'; on: boolean }
+  | { what: 'button' }
+  | ({ what: 'tripwire' } & HoverTrapFields)
+  | ({ what: 'trap' } & HoverTrapFields)
+  | { what: 'monster'; hp: number; dormant: boolean; charmed: boolean; poisoned: number }
+  | { what: 'npc'; canTalk: boolean }
+  | { what: 'stairs' }
+  | { what: 'loot'; type: string; opened: boolean }
+  | ({ what: 'decoration'; type: string; destroyed: boolean } & HoverFurniture)
+)
+
+export type HoverTarget = HoverItem | HoverObject
+
+export type TalkVia = 'click' | 'interact' | 'bump' | 'jump'
+
+/** The open line of an NPC. */
+export interface TalkView {
+  npcId: string
+  name: string
+  lineId: string
+  pages: string[]
+  choices: { index: number; label: string }[]
+  x: number
+  z: number
+  via: TalkVia
+}
+
+export type TalkEndReason = 'host' | 'choice' | 'level' | 'restart' | 'death' | 'checkpoint'
+
+export interface DisarmableTrap { id: string; trapType: string; label: string; x: number; z: number }
+
+export interface DisarmResult {
+  ok: boolean
+  reason?: 'notVisible' | 'outOfReach' | 'notDisarmable' | 'alreadyDisarmed' | 'failed' | 'busy'
+  /** The failure set it off. */
+  triggered?: boolean
+  id?: string
+  text?: string
+}
+
+export type ApplyDamageResult =
+  | { ok: true; id: string; hp: number; maxHp: number; destroyed: boolean; text: string }
+  | { ok: false; reason: 'busy' | 'destroyed'; id?: string }
+
+export type DetectMagicResult = { ok: true; found: MagicFound[]; text: string } | { ok: false; reason: 'busy' }
+
+export type TokenValue = string | number | boolean
+export type TokenOp = 'set' | 'clear' | 'increment' | 'decrement'
+
+/** A quest token changed; `value` undefined: it was deleted. */
+export interface TokenChange { key: string; value: TokenValue | undefined; prev: TokenValue | undefined; op: TokenOp; sourceId?: string }
+
+export interface RoomGraph {
+  rooms: { id: number; kind: 'room' | 'corridor'; name: string; rect: { x: number; z: number; w: number; h: number }; connections: number[] }[]
+  startRoomId: number
+  endRoomId: number
+}
+
+/** CSS hex colours. */
+export type MinimapColors = Record<
+  | 'floor' | 'floorDim' | 'wall' | 'wallDim' | 'doorOpen' | 'doorClosed' | 'doorLocked' | 'stairs' | 'chest' | 'sign'
+  | 'item' | 'monster' | 'monsterFriendly' | 'monsterRemembered' | 'party', string>
+
+/** A sprite effect to set; what is left out gets its default. */
+export interface SpriteEffectInput { type: SpriteEffectType; id?: string; enabled?: boolean; params?: Record<string, unknown> }
+
+export interface DeathEffect { type: DeathEffectType; durationMs: number; params: Record<string, number | string | boolean> }
+export interface DeathEffectInput { type: DeathEffectType | 'none'; durationMs?: number; params?: Record<string, unknown> }
+export type DeathEffectType = 'dissolve' | 'slice' | 'sink' | 'flash' | 'burn' | 'shatter' | 'squash'
+
+/** Where the tide is. */
+export type TidePhase = 'low' | 'rising' | 'high' | 'falling'
+
+export interface TideInfo {
+  phase: TidePhase
+  /** 0 at low water, 1 at high water. */
+  part: number
+  /** Turns until the next phase. */
+  turnsLeft: number
+  /** The Sea object's id. */
+  sourceId: string
 }
 
 /** What setSea takes. `height`: the surface's floor height in floor steps (-100..100, rounded to sevenths). */
@@ -449,11 +789,176 @@ export interface FurnitureMoveEvent {
   text: string
 }
 
+/** Where and when an event happened. */
+export interface At { levelId: string; turn: number }
+
+/** A melee attack roll. Ids are "party" or a monster's. */
+export interface CombatRoll {
+  by: 'party' | 'monster'
+  attacker: string
+  target: string
+  roll: number
+  bonus: number
+  needed: number
+  hit: boolean
+  amount: number
+}
+
 export interface GameEvents {
-  hp: { hp: number; maxHp: number }
+  hp: { hp: number; maxHp: number; prev: number }
   stat: { stat: string; value: number; prev: number | undefined }
-  levelchange: { name: string }
-  log: { kind: string; text: string }
+  /** A level is ready, also the first one. */
+  levelchange: {
+    from: string | null
+    to: string
+    name: string
+    reason: 'start' | 'stairs' | 'teleport' | 'restart' | 'host' | 'rebuild' | 'checkpoint' | 'fall'
+    x: number
+    z: number
+    facing: Facing
+    turn: number
+    palette: string[]
+  }
+  /** A turn passed. */
+  turn: At & { x: number; z: number; facing: Facing }
+  log: { kind: string; text: string; levelId: string | null }
+  /** A Broadcast or Alarm went off, a sign was read (channel "sign") or a quest token changed (channel "quest"). `message`: the designer's text. */
+  broadcast: At & { channel: string; message?: string; sound?: string; sourceId?: string; text: string; token?: TokenChange }
+  /** The party reached an Ending: show it. `name` tells endings apart, `message` is its closing text ("" = none). */
+  ending: At & { id: string; name: string; message: string; text: string }
+  /** A Voice trap says something. */
+  message: At & { text: string; sourceId?: string }
+  tokenchange: At & TokenChange
+  /** The game was saved: getLastCheckpoint() has it. */
+  checkpoint: At & { id: string; name: string; x: number; z: number }
+  /** The party's HP reached 0. */
+  death: At & { sourceId?: string }
+  pause: { paused: boolean; turn: number; busy: boolean }
+  /** Something changed outside a turn: draw anew what comes from inspect(). */
+  inspect: At & { reason: 'patch' | 'settled' | 'click'; id?: string; uid?: string }
+  /** Every event of the simulator, with more fields by its kind (DOCUMENTATION.md section 11.6c). */
+  sim: At & { event: { kind: string; turn: number; text: string; sourceId?: string } }
+
+  /** An NPC talk opened, or a choice led to another line. No turn passes while it is open. */
+  talk: At & TalkView
+  talkchoice: At & {
+    npcId: string
+    lineId: string
+    index: number
+    label: string
+    token: { key: string; op: TokenOp; value: TokenValue | null } | null
+    goto: string | null
+  }
+  /** A choice with an Action was taken ("buy", "sell" or one of your own). The talk has closed, or its next line is open. */
+  talkaction: At & { action: string; npcId: string; name: string; lineId: string; index: number; label: string }
+  talkend: At & { npcId: string; lineId: string; reason: TalkEndReason }
+  npcmove: At & { id: string; x: number; z: number; fromX: number; fromZ: number }
+
+  trapdetected: At & { id: string; trapType: string; name: string; x: number; z: number; how: 'passive' | 'trigger' | 'magic' }
+  magicdetected: At & { found: MagicFound[]; text: string; source: 'method' | 'item'; itemUid?: string }
+  trapdisarmed: At & { id: string; trapType: string; name: string; x: number; z: number; success: boolean; triggered: boolean; text: string }
+  /** A roll that passes or fails. Go by `success`, not by the numbers. */
+  skillcheck: At & {
+    check: 'disarm' | 'detect' | 'save' | 'attack' | 'ambush'
+    success: boolean
+    actor: 'party' | 'monster' | 'trap'
+    dice: 'd2' | 'd6' | 'd20'
+    direction: 'under' | 'over'
+    target: number
+    roll?: number
+    bonus?: number
+    sourceId?: string
+    targetId?: string
+    x: number
+    z: number
+    text: string
+  }
+
+  combat: At & CombatRoll & { text: string }
+  monstermove: At & { id: string; x: number; z: number; fromX: number; fromZ: number }
+  /** A monster saw the party for the first time. */
+  monsteralert: At & { id: string; x: number; z: number; text: string }
+  monsterattack: At & { id: string; x: number; z: number; attackSprite: string | null; text: string }
+  /** A monster joined or left the fight. */
+  monsterengage: At & { id: string; engaged: boolean; text: string }
+  /** A link let a dormant monster out. */
+  monsterreleased: At & { id: string; name: string; x: number; z: number; sourceId?: string; from: 'absent' | 'inert'; text: string }
+  /** A slain monster's sprite is gone. */
+  monsterremoved: At & { id: string; name: string; x: number; z: number; effect: DeathEffectType | 'none'; interrupted: boolean }
+  /** A fight started, changed or ended. */
+  encounter: At & { state: 'start' | 'update' | 'end'; order: InitiativeEntry[]; joined: string[]; left: string[] }
+
+  furnituredestroyed: At & {
+    id: string
+    name: string
+    x: number
+    z: number
+    sourceId?: string
+    damageType: DamageType
+    destroyedSprite: string | null
+    dropped: FloorItem[]
+    text: string
+  }
+  /** Destroyed furniture is out of the way. */
+  furnitureremoved: At & { id: string; name: string; x: number; z: number; effect: DeathEffectType | 'none'; interrupted: boolean }
+  /** applyDamage() or a click hit furniture. */
+  furniturehit: At & {
+    id: string
+    name: string
+    x: number
+    z: number
+    amount: number
+    damageType: DamageType
+    hp: number
+    maxHp: number
+    destroyed: boolean
+    stage: 'normal' | 'damaged' | 'lowHp' | 'destroyed'
+    text: string
+  }
+
+  /** Resting at a rest point. */
+  rest: At & {
+    id: string
+    name: string
+    x: number
+    z: number
+    phase: 'start' | 'turn' | 'end' | 'refused'
+    done: number
+    turns: number
+    healed: number
+    total: number
+    usesLeft: number | null
+    /** Why it ended or was refused. */
+    reason?:
+      | 'complete' | 'input' | 'attacked' | 'damaged' | 'combat' | 'ambush' | 'death' | 'levelchange' | 'reset' | 'talk'
+      | 'used' | 'fullhp'
+    monsters?: { id: string; templateId: string; name: string; x: number; z: number }[]
+  }
+  /** A container was opened: `spilled` is on the floor in front of it. */
+  loot: At & {
+    id: string
+    entries: ItemFound[]
+    spilled: FloorItem[]
+    opened: boolean
+    firstOpen: boolean
+    sourceId?: string
+    text: string
+  }
+  potionthrown: At & {
+    uid: string
+    item: ItemFound
+    target: string
+    effect: 'poison' | 'charm'
+    x: number
+    z: number
+    amount?: number
+    hp?: number
+    dead?: boolean
+    empty: FloorItem | null
+    text: string
+  }
+  /** The party ended a turn under water; its `damage` event follows. */
+  drowning: At & { x: number; z: number; type: string; depth: number; level: number; amount: number; sourceId: string }
   blocked: BlockedEvent
   damage: {
     levelId: string
@@ -479,6 +984,8 @@ export interface GameEvents {
     lost?: number
     hp: number
     dead: boolean
+    /** What it dropped as it died, after their `floor` event; absent when nothing. */
+    dropped?: FloorItem[]
     sourceId?: string
     text: string
     /** How much the monster's resistance took off `amount` (already applied); absent when nothing. */
@@ -504,23 +1011,97 @@ export interface GameEvents {
   fluidchange: { levelId: string; turn: number; reason: FluidChangeReason; wetCells: number; party: FluidAt | null }
   /** The current level's sea moved, changed, appeared or went (`height` null: the last of it has gone). */
   seachange: { levelId: string; turn: number; type: string; height: number | null; target: number | null; sourceId: string }
+  /** The tide turned. */
+  tidechange: At & { phase: TidePhase; sourceId: string }
   /** The camera went below a flowing fluid's surface, or came up again. */
   underwater: { levelId: string; turn: number; under: boolean; type: string }
-  partyremoved: object
-  error: { error: unknown }
+  /** The party is dead and its death effect is over. */
+  partyremoved: At & { effect: DeathEffectType | 'none'; interrupted: boolean }
+  error: { error: Error }
 }
 
 export interface LoadOptions {
-  canvas: HTMLCanvasElement
+  /** Render into this canvas, or have one added to `container`. One of the two is needed. */
+  canvas?: HTMLCanvasElement
+  container?: HTMLElement
+  /** Default "integer", or "none" with a `canvas`. */
+  scale?: 'integer' | 'fit' | 'none'
   sound?: boolean
+  /** 0..1. */
+  volume?: number
+  /** Where sound names are looked up. Default "sfx/". */
+  sfxBase?: string
+  /** Keys per action, as KeyboardEvent.code; false = call act() yourself (and no look keys; the drag stays). */
+  keys?: Partial<Record<Action, string[]>> | false
+  /** While paused, keys do nothing ("ignore", the default) or run one step() each. */
+  pausedKeys?: 'ignore' | 'step'
+  /** Default: the export's. */
+  mode?: PlayMode
+  /** Legacy: true = mode "realtime", false = "turnBased". */
+  realtime?: boolean
+  tickMs?: number
+  clickRange?: number
+  /** Who acts first in a fight. */
+  initiative?: {
+    dice?: string
+    score?: (
+      entity:
+        | { kind: 'party'; id: 'party' }
+        | { kind: 'monster'; id: string; name: string; hitDice: number; props: Record<string, unknown> },
+      roll: number,
+    ) => number
+    ties?: 'party' | 'monster' | 'reroll'
+    joiners?: 'roll' | 'last'
+  }
+  /** The party; default: the export's player start. */
+  hp?: number
+  maxHp?: number
+  stats?: Record<string, number>
+  damageType?: DamageType
+  /** The starting quest tokens. Default: the player start's. */
+  tokens?: Record<string, TokenValue>
+  /** Does the party carry this key? Default: the pack has one. */
+  hasItem?: (itemId: string) => boolean
+  inventory?: InventoryOptions
+  /** Checking art: colours that aren't in the palette are drawn magenta. */
+  paletteCheck?: boolean | string[]
+  /** 0..16. */
+  paletteTolerance?: number
   texturePack?: { image: string; json: string; height?: string }
   /** Folder or URL (ending in "/") of the sky images, for a game loaded from JSON. Default: the page's own folder. */
   skyBase?: string
   /** The game's own items, added to the export's catalogue; one with the id of an item there takes its place. */
   items?: ItemDef[]
   /** Overrides of the export's graphics settings, e.g. `{ cornerShading: 0.5, mipmaps: true }`. */
-  graphics?: { bumpAmount?: number; cornerShading?: number; mipmaps?: boolean; underwater?: number; underwaterSway?: boolean }
+  graphics?: GraphicsSettings
   on?: { [K in keyof GameEvents]?: (event: GameEvents[K]) => void }
+}
+
+/** Distances are in cells. */
+export interface GraphicsSettings {
+  fogNear?: number
+  fogFar?: number
+  /** Degrees; positive looks down. */
+  cameraPitch?: number
+  wallLightOffset?: number
+  cameraMotion?: 'linear' | 'exponential'
+  cameraMoveMs?: number
+  cameraTurnMs?: number
+  cameraOffsetX?: number
+  cameraOffsetY?: number
+  cameraOffsetZ?: number
+  drawTops?: boolean
+  bumpAmount?: number
+  cornerShading?: number
+  mipmaps?: boolean
+  underwater?: number
+  underwaterSway?: boolean
+  /** The built-in look up/down input (Page Up/Down, Home, right-button drag). Absent = on. */
+  lookControls?: boolean
+  /** How far up the view can tilt, degrees 0..90. Absent = 45. Widened to include cameraPitch. */
+  lookUpLimit?: number
+  /** How far down the view can tilt, degrees 0..90. Absent = 60. Widened to include cameraPitch. */
+  lookDownLimit?: number
 }
 
 /**

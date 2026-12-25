@@ -3,6 +3,7 @@ import type { EditorStore } from "../../model/store";
 import type { GraphicsSettings } from "../../model/types";
 import { clampBumpAmount, clampCornerShading, DEFAULT_GRAPHICS } from "../../model/ops";
 import { clampUnderwater } from "../../model/underwater";
+import { DEFAULT_LOOK_DOWN, DEFAULT_LOOK_UP } from "../../model/cameraPitch";
 import { firstPersonView, TILE_SIZE } from "../../engine/liveLevel";
 import { eyeFromOffset, MAX_OFFSET_SIDE_CELLS, MAX_OFFSET_Y_CELLS, MIN_OFFSET_Y_CELLS, offsetToTenths, tenthsToOffset } from "../../model/cameraOffset";
 import { Checkbox } from "../controls/Checkbox";
@@ -46,6 +47,17 @@ export default function GraphicsPanel({ store }: { store: EditorStore }) {
       <NumberRow
         label="Camera pitch" unit="° down" title="How far the first-person camera looks down; more keeps the ceiling from feeling close"
         value={g.cameraPitch} min={0} max={90} onChange={(v) => set({ cameraPitch: v })}
+      />
+      <Row label="Look up/down" title="Lets the player tilt the view in play: Page Up / Page Down, right-button drag, Home to recentre">
+        <Checkbox checked={g.lookControls !== false} onChange={(on) => set({ lookControls: on })} />
+      </Row>
+      <NumberRow
+        label="Look up limit" unit="°" title="How far up the view can tilt. The range is widened to include Camera pitch, and also applies to the game's own setCameraPitch"
+        value={g.lookUpLimit ?? DEFAULT_LOOK_UP} min={0} max={90} onChange={(v) => set({ lookUpLimit: v })}
+      />
+      <NumberRow
+        label="Look down limit" unit="°" title="How far down the view can tilt. The range is widened to include Camera pitch, and also applies to the game's own setCameraPitch"
+        value={g.lookDownLimit ?? DEFAULT_LOOK_DOWN} min={0} max={90} onChange={(v) => set({ lookDownLimit: v })}
       />
       <Row label="Camera" title="Linear: fixed-duration steps that stop exactly (no end-of-move creep). Smooth: per-frame ease-out">
         <Select

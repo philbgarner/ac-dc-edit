@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlacedObject } from "../model/types";
+import { getTrapType } from "./registry";
 import { detectChanceOf, detectRoll, facedBy, isHiddenTrap, isSpottable, isVisibleToParty, spotText } from "./detect";
 
 const obj = (trapType: string, x: number, z: number, props: Record<string, unknown> = {}, extra: Partial<PlacedObject> = {}): PlacedObject =>
@@ -99,5 +100,14 @@ describe("spotText", () => {
   it("uses the lower-cased label with its article", () => {
     expect(spotText(obj("pressurePlate", 0, 0))).toBe("You spot a pressure plate.");
     expect(spotText(obj("areaTrigger", 0, 0))).toBe("You spot an area / room trigger.");
+  });
+});
+
+describe("wiring", () => {
+  it("is never spotted, whatever its Hidden and Detect chance say", () => {
+    for (const type of ["broadcast", "ending", "questToken", "receiver", "sea", "timer", "tokenTrigger", "voice"]) {
+      expect(getTrapType(type), type).toBeDefined();
+      expect(isSpottable(obj(type, 1, 1, { hidden: true, detectChance: 6 }), st()), type).toBe(false);
+    }
   });
 });

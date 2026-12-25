@@ -9,6 +9,7 @@
 import type { PlacedObject } from "../model/types";
 import { FLUID_LEVELS_PER_STEP } from "../model/fluids";
 import { isValidDice } from "../traps/dice";
+import { hasTide, tideAt, type TideNow } from "./tide";
 import { cleanDrowns, DEFAULT_DROWNS, HOST_FLUID_SOURCE } from "./fluidSave";
 
 /** A sea to move towards. `surface` is in whole fluid levels (7 per floor step) from floor height 0. */
@@ -28,15 +29,28 @@ const FALL_HEADROOM = 70;
 const whole = (v: unknown, lo: number, hi: number, d: number) =>
   typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) + 0 : d;
 
+const heightOf = (o: PlacedObject) => whole(o.props.height, -MAX_SEA_HEIGHT, MAX_SEA_HEIGHT, 0) * FLUID_LEVELS_PER_STEP;
+
 /**
- * The Sea object in charge: the highest of those `isOn` (the first in the list on a tie), or null.
+ * The tide on `turn`, or null: that of the Sea with a tide that `isOn` and has the highest high water (the first in
+ * the list on a tie). It keeps its phase while another sea is higher and in charge.
+ */
+export function placedTide(objects: readonly PlacedObject[], isOn: (id: string) => boolean, turn: number): TideNow | null {
+  let best: PlacedObject | null = null;
+  for (const o of objects) if (hasTide(o) && isOn(o.id) && (!best || heightOf(o) > heightOf(best))) best = o;
+  return best && tideAt(best, turn, heightOf(best), -MAX_SEA_HEIGHT);
+}
+
+/**
+ * The Sea object in charge on `turn`: the highest of those `isOn` (the first in the list on a tie), or null. One with a
+ * tide is as high as the tide is then.
  * A type that doesn't flow (`flows`, false for an unknown one too) is water.
  */
-export function placedSea(objects: readonly PlacedObject[], isOn: (id: string) => boolean, flows: (type: string) => boolean): SeaTarget | null {
+export function placedSea(objects: readonly PlacedObject[], isOn: (id: string) => boolean, flows: (type: string) => boolean, turn: number): SeaTarget | null {
   let best: SeaTarget | null = null;
   for (const o of objects) {
     if (o.kind !== "trap" || o.trapType !== "sea" || !isOn(o.id)) continue;
-    const surface = whole(o.props.height, -MAX_SEA_HEIGHT, MAX_SEA_HEIGHT, 0) * FLUID_LEVELS_PER_STEP;
+    const surface = tideAt(o, turn, heightOf(o), -MAX_SEA_HEIGHT)?.surface ?? heightOf(o);
     if (best && surface <= best.surface) continue;
     const type = o.props.fluid;
     best = {

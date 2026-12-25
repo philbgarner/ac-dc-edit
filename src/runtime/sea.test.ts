@@ -11,19 +11,19 @@ const FLOORS = { lowest: -14, highest: 7 };
 describe("placedSea", () => {
   it("the highest sea that is on wins; at equal heights the first in the list", () => {
     const list = [obj("low", { height: 1 }), obj("a", { height: 3 }), obj("b", { height: 3 }), obj("drain", { height: 9 }, "drain")];
-    expect(placedSea(list, () => true, flows)).toMatchObject({ sourceId: "a", surface: 21 });
-    expect(placedSea(list, (id) => id !== "a", flows)!.sourceId).toBe("b");
-    expect(placedSea(list, (id) => id === "low", flows)!.sourceId).toBe("low");
-    expect(placedSea(list, () => false, flows)).toBeNull();
+    expect(placedSea(list, () => true, flows, 0)).toMatchObject({ sourceId: "a", surface: 21 });
+    expect(placedSea(list, (id) => id !== "a", flows, 0)!.sourceId).toBe("b");
+    expect(placedSea(list, (id) => id === "low", flows, 0)!.sourceId).toBe("low");
+    expect(placedSea(list, () => false, flows, 0)).toBeNull();
   });
 
   it("reads its props; a type that doesn't flow or exist is water; bad values are cleaned", () => {
-    expect(placedSea([obj("s", { fluid: "acid", height: -2, levelsPerTurn: 0, drowns: "2d4" })], () => true, flows))
+    expect(placedSea([obj("s", { fluid: "acid", height: -2, levelsPerTurn: 0, drowns: "2d4" })], () => true, flows, 0))
       .toEqual({ type: "acid", surface: -14, levelsPerTurn: 0, drowns: "2d4", sourceId: "s" });
-    for (const fluid of ["sand", "nope", 7, undefined]) expect(placedSea([obj("s", { fluid })], () => true, flows)!.type).toBe("water");
-    expect(placedSea([obj("s", { height: "x", levelsPerTurn: NaN, drowns: "lots" })], () => true, flows))
+    for (const fluid of ["sand", "nope", 7, undefined]) expect(placedSea([obj("s", { fluid })], () => true, flows, 0)!.type).toBe("water");
+    expect(placedSea([obj("s", { height: "x", levelsPerTurn: NaN, drowns: "lots" })], () => true, flows, 0))
       .toEqual({ type: "water", surface: 0, levelsPerTurn: 7, drowns: "1d6", sourceId: "s" });
-    expect(placedSea([obj("s", { height: 1e9, levelsPerTurn: 1e9 })], () => true, flows)).toMatchObject({ surface: 700, levelsPerTurn: 70 });
+    expect(placedSea([obj("s", { height: 1e9, levelsPerTurn: 1e9 })], () => true, flows, 0)).toMatchObject({ surface: 700, levelsPerTurn: 70 });
   });
 });
 

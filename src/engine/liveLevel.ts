@@ -343,6 +343,10 @@ export interface LiveLevel {
   setCornerShading(amount: number): void;
   /** Preview: mipmaps on solid surfaces (Graphics "Mipmaps"). A no-op in the edit view. */
   setMipmaps(on: boolean): void;
+  /** Preview: first-person pitch in degrees, positive = down. A no-op in the edit view. */
+  setCameraPitch(degrees: number): void;
+  /** Play mode: a right click at client coordinates, as a synthetic contextmenu on the canvas. Does nothing outside the canvas or without onClick. */
+  dispatchRightClick(clientX: number, clientY: number): void;
   /** Preview: the underwater view's strength 0..1 (0 = off) and whether it sways. A no-op in the edit view. */
   setUnderwaterView(strength: number, sway: boolean): void;
   /** Preview: the lights shining now, over the level's ambient light. Replaces the last list; pushed or switched lights need a new call. A no-op in the edit view. */
@@ -3172,6 +3176,10 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       if (!opts.onClick || !onCanvas(clientX, clientY)) return;
       renderer.canvas.dispatchEvent(new MouseEvent("click", { clientX, clientY, button: 0, bubbles: false, cancelable: true }));
     },
+    dispatchRightClick(clientX, clientY) {
+      if (!opts.onClick || !onCanvas(clientX, clientY)) return;
+      renderer.canvas.dispatchEvent(new MouseEvent("contextmenu", { clientX, clientY, button: 2, bubbles: false, cancelable: true }));
+    },
     dispatchHover(clientX, clientY) {
       // Probes through atomic-core's click pick (its only raycast) with a non-bubbling contextmenu: no hover listener
       // runs on every native pointer move, and a host pointermove listener can't recurse into it.
@@ -3297,6 +3305,9 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     },
     setMipmaps(on) {
       if (mode === "preview") renderer.setMipmaps(on);
+    },
+    setCameraPitch(degrees) {
+      if (mode === "preview") renderer.setCameraPitch((-degrees * Math.PI) / 180);
     },
     setUnderwaterView(strength, swaying) {
       underwater.strength = clampUnderwater(strength);

@@ -91,7 +91,8 @@ import { createFluidWorld, drainCapLevels, fluidElevation, fluidSolidMask, type 
 import { samePours, sourcePours } from "./fluidPours";
 import { foamMinDrops } from "../engine/fluidLook";
 import { dryFluidSave, type ParsedFluidSave } from "./fluidSave";
-import { hostSea, placedSea, type SeaInput, type SeaTarget } from "./sea";
+import { hostSea, placedSea, placedTide, type SeaInput, type SeaTarget } from "./sea";
+import type { TideInfo, TidePhase } from "./tide";
 import { createGasWorld, type GasWorld } from "./gasCloud";
 import type { ParsedGasSave } from "./gasSave";
 import { gasVariant, type GasAt } from "../traps/gas";
@@ -119,6 +120,8 @@ import { createInventory, diffInventory, gpOf, itemThrowEffect, itemThrownOf, it
 import { castText, chargesLeft, itemSpellOf, spellDice, spellNeedsTarget, spellRange } from "../model/spells";
 import { equipSlotOf, gearTotals, resistHit, staleEquipped, type GearTotals } from "../model/gear";
 import { isTyping } from "./isTyping";
+import { attachLookInput, lookKeys } from "./lookInput";
+import { clampPitch, pitchLimits, restingPitch } from "../model/cameraPitch";
 import { createStateRng } from "./rng";
 import { TOSS_MS } from "./toss";
 import { encode, toBase64 } from "./snapshotCodec";
@@ -413,6 +416,12 @@ export interface SessionEvents {
   turn: At & { x: number; z: number; facing: Facing };
   /** A Broadcast (or Alarm) went off. The main hook for cutscenes and screen changes. */
   broadcast: At & { channel: string; message?: string; sound?: string; sourceId?: string; text: string; token?: TokenChange };
+  /**
+   * The party reached an Ending: show it, and the game is over. `name` is its Name ("" = none), which tells endings
+   * apart, `message` its Closing text ("" = none), `text` the log line. The game goes on until the host pauses it.
+   * Not sent once the party is dead.
+   */
+  ending: At & { id: string; name: string; message: string; text: string };
   /** A quest token changed (a setter, setToken() or the debugger). Not fired by restart(). Followed by a "broadcast" on channel "quest". */
   tokenchange: At & TokenChange;
   /**
@@ -477,6 +486,11 @@ export interface SessionEvents {
    * it goes away. Not on restore, restart or level entry (read getSea then).
    */
   seachange: At & { type: string; height: number | null; target: number | null; sourceId: string };
+  /**
+   * The tide of the current level's sea turned: low, rising, high or falling. After "turn", before that turn's "seachange".
+   * Not on restore, restart or level entry (read getTide then).
+   */
+  tidechange: At & { phase: TidePhase; sourceId: string };
   /**
    * The camera went below the surface of a flowing fluid (`under` true) or came up again; `type` is
    * the fluid. By the camera, not the party's cell. Fires with the view turned off too; leaving a
@@ -615,8 +629,8 @@ export interface SessionEvents {
     id: string; name: string; sourceId: string; x: number; z: number; fromX: number; fromZ: number;
     cause: "roll"; energy: number; stopped: RollStop | null; text: string;
   };
-  /** A trap or the party hurt a monster (`dead`: it was slain and removed from play). `resisted`: how much its resistance took off `amount` (already applied); absent when nothing. */
-  monster: At & { id: string; amount: number; damageType?: DamageType; lost?: number; resisted?: number; hp: number; dead: boolean; sourceId?: string; text: string };
+  /** A trap or the party hurt a monster (`dead`: it was slain and removed from play). `dropped`: what it dropped as it died, after their "floor" event; absent when nothing. `resisted`: how much its resistance took off `amount` (already applied); absent when nothing. */
+  monster: At & { id: string; amount: number; damageType?: DamageType; lost?: number; resisted?: number; hp: number; dead: boolean; dropped?: FloorItem[]; sourceId?: string; text: string };
   /**
    * A slain monster's sprite is gone (section 5, Death effects): after its death effect, or straight
    * after "monster" (dead) for effect "none". `x`/`z`: where it died. `interrupted`: the animation
@@ -1183,6 +1197,14 @@ export interface Session {
   /** Whether mipmaps are on: the setMipmaps override, else `graphics.mipmaps`, else false. */
   getMipmaps(): boolean;
   /**
+   * Tilt the first-person view: degrees, positive = down, clamped to graphics.lookUpLimit and lookDownLimit
+   * (widened to include graphics.cameraPitch). No turn passes. Kept across level changes and rebuilds; restart()
+   * and checkpoint restores go back to Camera pitch; not saved. Throws unless `degrees` is a finite number.
+   */
+  setCameraPitch(degrees: number): void;
+  /** The view's pitch in degrees, positive = down (graphics.cameraPitch until something tilts it). */
+  getCameraPitch(): number;
+  /**
    * The underwater view (tint, murk, sway) while the camera is below a flowing fluid's surface:
    * `amount` 0..1 (0 = off; clamped), `sway` false keeps the picture still (absent = as it was).
    * Only a picture. Overrides `graphics.underwater` and `graphics.underwaterSway` until called again;
@@ -1224,6 +1246,8 @@ export interface Session {
   resetSea(): void;
   /** The current level's sea, or null when there is none now. Throws when no level is loaded. */
   getSea(): SeaInfo | null;
+  /** The tide of the current level's sea, or null: no sea with a tide is on, or the host's setSea is in charge. Throws when no level is loaded. */
+  getTide(): TideInfo | null;
   /**
    * Sprite effects (section 11.5). `target` is a level object id on the current level that can
    * carry a stack (a billboard, or a wall-displayed checkpoint), `"item:<uid>"` for a floor item
@@ -1570,6 +1594,10 @@ export function createSession(opts: SessionOptions): Session {
   const startTokens = createTokens(opts.tokens);
   /** A queued fireTokenTriggers() is waiting (see queueTokenTriggers). */
   let tokenTriggersQueued = false;
+  /** The tide is writing its token (see followTide). */
+  let tideWrites = false;
+  /** The tide's phase when followTide last looked, on the current level. */
+  let tidePhase: TidePhase | null = null;
   /** Set once the session is up; token changes before that have no level to report. */
   const tokens = createTokens(opts.tokens, (c) => {
     const at = { levelId: current?.level.id ?? "", turn };
@@ -1579,7 +1607,8 @@ export function createSession(opts: SessionOptions): Session {
       ...at, channel: QUEST_CHANNEL, message: c.value === undefined ? c.key : `${c.key}=${String(c.value)}`,
       token: c, sourceId: c.sourceId, text,
     });
-    log("broadcast", text);
+    // The tide would fill the log.
+    if (!tideWrites) log("broadcast", text);
     // Never checked here: this runs inside apply(), and the simulator must not be re-entered.
     queueTokenTriggers();
   });
@@ -1624,6 +1653,9 @@ export function createSession(opts: SessionOptions): Session {
   let cornerOverride: number | null = null;
   /** setMipmaps's override of graphics.mipmaps (null = follow the graphics). Configuration: not in checkpoints. */
   let mipmapOverride: boolean | null = null;
+  /** The tilt from setCameraPitch or the look input (null = Camera pitch). Not in checkpoints. */
+  let pitchOverride: number | null = null;
+  const pitchNow = () => pitchOverride ?? restingPitch(opts.graphics);
   /** setUnderwater's overrides of graphics.underwater and underwaterSway (null = follow the graphics). Configuration: not in checkpoints. */
   let underwaterOverride: { amount: number | null; sway: boolean | null } = { amount: null, sway: null };
   const underwaterNow = () => ({
@@ -1695,6 +1727,24 @@ export function createSession(opts: SessionOptions): Session {
   }
   const keymap: KeyMap | null = opts.keys === false ? null : { ...DEFAULT_KEYS, ...opts.keys };
 
+  function setPitch(degrees: number) {
+    pitchOverride = clampPitch(degrees, pitchLimits(opts.graphics));
+    if (current && !destroyed) current.live.setCameraPitch(pitchOverride);
+  }
+  function recentre() {
+    pitchOverride = null;
+    if (current && !destroyed) current.live.setCameraPitch(restingPitch(opts.graphics));
+  }
+  /** The built-in look up/down input; null when turned off, or with no DOM. */
+  const lookIn = opts.graphics.lookControls !== false && typeof document !== "undefined" && typeof window !== "undefined"
+    ? attachLookInput({
+        keys: lookKeys(keymap), canvas: () => current?.live.renderer.canvas ?? null,
+        allowed: () => !paused && !dead && !destroyed && !talk,
+        tilt: (d) => setPitch(pitchNow() + d), recentre,
+        rightClick: (x, y) => current?.live.dispatchRightClick(x, y),
+      }, { doc: document, win: window, raf: (cb) => requestAnimationFrame(cb), caf: (id) => cancelAnimationFrame(id) })
+    : null;
+
   const log = (kind: SimEventKind | "info" | "blocked", text: string) =>
     events.emit("log", { kind, text, levelId: current?.level.id ?? null });
 
@@ -1706,6 +1756,7 @@ export function createSession(opts: SessionOptions): Session {
     const down = party.state().hp <= 0;
     if (down && !dead) {
       dead = true;
+      lookIn?.release();
       interruptRest("death");
       closeTalk("death");
       due = null; // no checkpoint for the turn the party died in
@@ -2016,6 +2067,7 @@ export function createSession(opts: SessionOptions): Session {
     talk = { cur, view, lines, line };
     log("info", `${view.name}: "${view.pages[0]}"`);
     events.emit("talk", { levelId: cur.level.id, turn, ...view, pages: [...view.pages], choices: view.choices.map((c) => ({ ...c })) });
+    lookIn?.release();
     clearQueue();
     syncMode();
   }
@@ -2278,6 +2330,7 @@ export function createSession(opts: SessionOptions): Session {
     minimapDirty = true;
     events.emit("turn", { levelId: cur.level.id, turn, x: now.x, z: now.z, facing: yawToFacing(cur.live.game.player.facing) });
     settle(cur, evs, prev);
+    if (current === cur) followTide(cur, true);
     // Tokens the turn changed set their triggers off now, so a door they open lets water through this turn.
     if (current === cur) fireTokenTriggers();
     // Fluid moves once per turn, after the turn's effects (a source opened, a door opened).
@@ -2330,15 +2383,35 @@ export function createSession(opts: SessionOptions): Session {
     return w;
   }
 
+  const seaIsOn = (cur: Current) => (id: string) => {
+    const st = cur.sim.stateOf(id);
+    return !!st && st.open && st.enabled && !st.broken && !st.disarmed;
+  };
+  /** The level's tide now, also while another sea is higher; null = none, or the host's sea is in charge. */
+  const tideNow = (cur: Current) => (seaHostByLevel.has(cur.level.id) ? null : placedTide(cur.level.objects, seaIsOn(cur), turn));
+
   /** The sea the level moves towards now: the host's (setSea), else the highest Sea object that is on; null = none. */
   function seaTarget(cur: Current): SeaTarget | null {
     const host = seaHostByLevel.get(cur.level.id);
     if (host !== undefined) return host;
-    const isOn = (id: string) => {
-      const st = cur.sim.stateOf(id);
-      return !!st && st.open && st.enabled && !st.broken && !st.disarmed;
-    };
-    return placedSea(cur.level.objects, isOn, (type) => fluidTypes.some((t) => t.id === type && t.flows));
+    return placedSea(cur.level.objects, seaIsOn(cur), (type) => fluidTypes.some((t) => t.id === type && t.flows), turn);
+  }
+
+  /** Keep the tide's quest token up to date and, with `tell`, say when it turned ("tidechange"). */
+  function followTide(cur: Current, tell: boolean) {
+    const tide = tideNow(cur);
+    const turned = !!tide && tide.phase !== tidePhase;
+    tidePhase = tide?.phase ?? null;
+    if (!tide) return;
+    if (tide.token !== null) {
+      tideWrites = true;
+      try {
+        tokens.set(tide.token, tide.phase, tide.sourceId);
+      } finally {
+        tideWrites = false;
+      }
+    }
+    if (turned && tell && current === cur) events.emit("tidechange", { levelId: cur.level.id, turn, phase: tide.phase, sourceId: tide.sourceId });
   }
 
   /** This turn's open, enabled water sources and drains on the level (their sim state; links open and close them). */
@@ -2717,7 +2790,7 @@ export function createSession(opts: SessionOptions): Session {
     return held.size ? all.filter((f) => !held.has(f.item.uid)) : all;
   }
 
-  /** Items landed on the floor from destroyed furniture `o` at cell `c`: they arc out of its middle (only those still on the floor), then "floor". */
+  /** Items landed on the floor from destroyed furniture or a slain monster at cell `c`: they arc out of its middle (only those still on the floor), then "floor". */
   function tossDrops(cur: Current, c: CellRef, dropped: FloorItem[]) {
     if (!dropped.length) return;
     const lying = new Set(cur.sim.floorItems().map((f) => f.item.uid));
@@ -2997,6 +3070,7 @@ export function createSession(opts: SessionOptions): Session {
     if (cornerOverride !== null) live.setCornerShading(cornerOverride); // and its setCornerShading graphics.cornerShading
     if (underwaterOverride.amount !== null) { const u = underwaterNow(); live.setUnderwaterView(u.amount, u.sway); }
     if (mipmapOverride !== null) live.setMipmaps(mipmapOverride); // and its setMipmaps graphics.mipmaps
+    if (pitchOverride !== null) live.setCameraPitch(pitchOverride); // the view stays where it was left
     if (level.objects.some(givesLight)) refreshLights(cur);
     live.addItems(sim.floorItems());
     // Effect stacks the host set on this level (a revisit, rebuild or checkpoint restore).
@@ -3036,7 +3110,9 @@ export function createSession(opts: SessionOptions): Session {
       fluidWorldFor(cur).load(pending);
     }
     // A sea that is on is at its full height when the level is first shown; one seen here before stays where it was.
-    const arrivalSea = seaSeen.has(level.id) ? null : seaTarget(cur);
+    // A tide went on while the party was away (not on a teleport within the level).
+    const tideWentOn = from !== level.id && reason !== "rebuild" && reason !== "checkpoint" && !!tideNow(cur);
+    const arrivalSea = seaSeen.has(level.id) && !tideWentOn ? null : seaTarget(cur);
     if (arrivalSea) {
       seaSeen.add(level.id);
       fluidWorldFor(cur).setSea(arrivalSea, true);
@@ -3064,6 +3140,8 @@ export function createSession(opts: SessionOptions): Session {
       gw.setSolid(fluidTerrain(cur).solid);
       showGas(cur, gw);
     }
+    followTide(cur, false); // first, so that a "levelchange" handler reads the tide's token as it is now
+    if (current !== cur) return loadSeq !== seq && newestLoad ? newestLoad : "ok";
     log("info", `— ${level.name} —`);
     events.emit("levelchange", { from, to: level.id, name: level.name, reason, x: to.x, z: to.z, facing: to.facing, turn, palette: [...paletteOf(level)] });
     // Arriving catches the level's token triggers up with changes made while the party was away.
@@ -4050,6 +4128,7 @@ export function createSession(opts: SessionOptions): Session {
           void Promise.resolve(opts.playSound(sound)).then((ok) => { if (ok === false) log("info", `Sound "${sound}" couldn't be played`); });
         }
       }
+      if (ev.ending && ev.sourceId && !dead) events.emit("ending", { ...at, id: ev.sourceId, ...ev.ending, text: ev.text });
       if (ev.kind === "message") events.emit("message", { ...at, text: ev.text, sourceId: ev.sourceId });
       if (ev.kind === "trigger" && ev.sourceId) showTriggerLook(cur, ev.sourceId);
       if (ev.loot) {
@@ -4080,6 +4159,8 @@ export function createSession(opts: SessionOptions): Session {
         }
       }
       if (ev.monster) {
+        const died = ev.monster.dropped ? cur.sim.monsterState(ev.monster.id) : undefined;
+        if (died) tossDrops(cur, died, ev.monster.dropped!);
         events.emit("monster", { ...at, ...ev.monster, damageType: ev.damageType, sourceId: ev.sourceId, text: ev.text, ...(ev.resisted ? { resisted: ev.resisted } : {}) });
         // Before the death starts: an instant death removes the placement the number floats over.
         // The HP it actually lost, like the party's number (a save-or-die or an overkill shows what it had left).
@@ -4382,6 +4463,7 @@ export function createSession(opts: SessionOptions): Session {
   function setPaused(on: boolean) {
     if (paused === on) return;
     paused = on;
+    if (on) lookIn?.release();
     syncMode();
     current?.live.setFrozen(on);
     // The party death effect is on the frozen clock: a call waiting on it would hang, so it ends now.
@@ -4905,6 +4987,7 @@ export function createSession(opts: SessionOptions): Session {
     }
 
     const packBefore = pack.entries();
+    pitchOverride = null; // the game rewinds, so the view starts over (before the events, so handlers can tilt it)
     interruptRest("reset");
     closeTalk("checkpoint");
     endCombat("checkpoint");
@@ -4976,6 +5059,7 @@ export function createSession(opts: SessionOptions): Session {
   }
 
   async function restartNow(): Promise<void> {
+    pitchOverride = null; // back to Camera pitch (before the events, so handlers can tilt it)
     closeTalk("restart");
     interruptRest("reset");
     restUses.clear();
@@ -5249,6 +5333,15 @@ export function createSession(opts: SessionOptions): Session {
     getMipmaps() {
       return mipmapsNow();
     },
+    setCameraPitch(degrees) {
+      if (typeof degrees !== "number" || !Number.isFinite(degrees)) {
+        throw new Error(`Roguelike: setCameraPitch(degrees) needs a finite number (got ${degrees === null ? "null" : typeof degrees})`);
+      }
+      setPitch(degrees);
+    },
+    getCameraPitch() {
+      return pitchNow();
+    },
     setUnderwater(amount, uopts) {
       const sig = "setUnderwater(amount, { sway? }?)";
       if (typeof amount !== "number" || !Number.isFinite(amount)) throw new Error(`Roguelike: ${sig} needs amount to be a finite number (got ${amount === null ? "null" : typeof amount})`);
@@ -5340,6 +5433,10 @@ export function createSession(opts: SessionOptions): Session {
         type: now.type, height: now.surface / FLUID_LEVELS_PER_STEP, target: target ? target.surface / FLUID_LEVELS_PER_STEP : null,
         levelsPerTurn: now.levelsPerTurn, sourceId: now.sourceId, host: seaHostByLevel.has(cur.level.id),
       };
+    },
+    getTide() {
+      const tide = tideNow(requireFluidLevel("getTide()"));
+      return tide ? { phase: tide.phase, part: tide.part, turnsLeft: tide.turnsLeft, sourceId: tide.sourceId } : null;
     },
     getFluidAt(x, z) {
       const cur = requireFluidLevel("getFluidAt(x, z)");
@@ -5595,6 +5692,7 @@ export function createSession(opts: SessionOptions): Session {
       if (destroyed) return;
       closeTalk("level");
       destroyed = true;
+      lookIn?.destroy();
       rest = null;
       if (rebuildTimer !== null) clearTimeout(rebuildTimer);
       rebuildTimer = null;

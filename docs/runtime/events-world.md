@@ -53,16 +53,25 @@ increment can't loop through one), and it is not in the level's `channels` list.
 still works, but is told apart only by having no `token`, so avoid the name. (The old reserved channel `combat`, sent by
 the combat menu, is gone.)
 
+### `ending`
+
+*Payload:* `levelId, turn, id, name, message, text`
+
+The party reached an Ending (section 6.4, `ending`), by stepping on it or through a link: show the end of the game. `id`
+is the object's, `name` its Name, which tells endings apart, `message` its Closing text (both "" when blank) and `text`
+the log line. The game goes on until you stop it: `pause()` first, then show your screen, and `restart()` or `destroy()`
+after it. An Ending can go off again. It isn't sent once the party is dead.
+
 ### `tokenchange`
 
 *Payload:* `key, value, prev, op, sourceId?, levelId, turn`
 
 A quest token really changed (a setter, `setToken` or the debugger). `value`/`prev` are `undefined` for a missing token;
 `op` is `set`, `increment`, `decrement` or `clear` (`clear` whenever the token was deleted, `set` for `setToken`
-writes). Not fired by `restart()`. `restoreCheckpoint()` fires it for each key it changed (`sourceId: "checkpoint"`,
-`op` `set` or `clear`) with no broadcast; otherwise a `broadcast` on `quest` follows. What Quest token triggers do about
-it (their `sim` events, doors opening) comes later: in the same turn, just after a `setToken`, or once the talk closes
-for a dialogue choice.
+writes). Not fired by `restart()`, except when the start level's tide sets its token (section 6.4, `sea`).
+`restoreCheckpoint()` fires it for each key it changed (`sourceId: "checkpoint"`, `op` `set` or `clear`) with no
+broadcast; otherwise a `broadcast` on `quest` follows. What Quest token triggers do about it (their `sim` events, doors
+opening) comes later: in the same turn, just after a `setToken`, or once the talk closes for a dialogue choice.
 
 ### `trapdetected`
 
@@ -159,6 +168,15 @@ most once per turn, right after that turn's `fluidchange`, and after `setSea` wi
 surface now as a floor height in floor steps, or `null` when the last of it has gone; `target` is where it is heading,
 or `null` while it goes away. `sourceId` is the Sea object's id, or `"fluid"` for the host's. It doesn't fire on
 restore, restart or level entry: read `getSea` then.
+
+### `tidechange`
+
+*Payload:* `levelId, turn, phase, sourceId`
+
+The tide of the current level's sea turned: `phase` is now `"low"`, `"rising"`, `"high"` or `"falling"`. It comes after
+the `tokenchange` and `quest` broadcast of the tide's quest token, so that has the same value by then, and before that
+turn's `seachange`. It doesn't fire on restore, restart or level entry: read `getTide` then. The token's `quest`
+broadcast has no `log` line.
 
 ### `underwater`
 

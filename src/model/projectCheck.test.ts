@@ -176,3 +176,84 @@ it("reachOf stops at an illusory wall only when it never opens", () => {
   expect(wall({ blocksMovement: true, dispelledBy: "never" })).toBe(false);
   expect(wall({ blocksMovement: false, dispelledBy: "never" })).toBe(true);
 });
+
+describe("endings", () => {
+  /** Start | rock | the rest, with an ending at x. */
+  const isle = (...xs: number[]) => {
+    const lv = map("isle", "..#..", "#####");
+    put(lv, "start", "playerStart", 0, 0);
+    save(lv);
+    for (const x of xs) put(lv, `end${x}`, "trap", x, 0, {}, "ending");
+    return lv;
+  };
+  it("says nothing without one, or when the party can get to it", () => {
+    expect(said(isle())).toEqual([]);
+    expect(said(isle(1))).toEqual([]);
+  });
+  it("is an error when no ending can be reached, and a warning when another can", () => {
+    expect(said(isle(4))).toEqual(["error isle/end4: The party can't reach this ending, or any other."]);
+    expect(said(isle(1, 4))).toEqual(["warning isle/end4: The party can't reach this ending."]);
+  });
+  it("goes by what is linked to it: a lever in reach, a receiver, not its own cell", () => {
+    const far = isle(4);
+    put(far, "lever", "trap", 1, 0, {}, "lever");
+    link(far, "lever", "end4", "activate");
+    expect(said(far)).toEqual([]);
+    const boss = isle(4);
+    put(boss, "hears", "trap", 4, 0, { channel: "king_dead" }, "receiver");
+    link(boss, "hears", "end4", "activate");
+    expect(said(boss)).toEqual([]);
+    const near = isle(1);
+    put(near, "lever", "trap", 4, 0, {}, "lever");
+    link(near, "lever", "end1", "activate");
+    expect(said(near)).toEqual(["error isle/end1: The party can't reach this ending, or any other."]);
+  });
+});
+
+describe("endings that look in reach", () => {
+  it("only an activating link sets one off, and any link stops it going off by foot", () => {
+    for (const [action, said_] of [["activate", []], ["enable", ["error isle/end: Never goes off: something is linked to this ending, but no link activates it."]]] as const) {
+      const lv = map("isle", ".....", "#####");
+      put(lv, "start", "playerStart", 0, 0);
+      save(lv);
+      put(lv, "end", "trap", 4, 0, {}, "ending");
+      put(lv, "lever", "trap", 1, 0, {}, "lever");
+      link(lv, "lever", "end", action);
+      expect(said(lv), action).toEqual(said_);
+    }
+  });
+  it("one that starts disabled needs something to enable it", () => {
+    const lv = map("isle", ".....", "#####");
+    put(lv, "start", "playerStart", 0, 0);
+    save(lv);
+    put(lv, "end", "trap", 4, 0, { startsEnabled: false }, "ending");
+    put(lv, "lever", "trap", 1, 0, {}, "lever");
+    link(lv, "lever", "end", "activate");
+    expect(said(lv)).toHaveLength(1);
+    link(lv, "lever", "end", "enable");
+    expect(said(lv)).toEqual([]);
+  });
+  it("standing beside one isn't enough", () => {
+    const lv = map("isle", "..#", "###");
+    put(lv, "start", "playerStart", 0, 0);
+    save(lv);
+    put(lv, "end", "trap", 2, 0, {}, "ending");
+    expect(said(lv)).toEqual(["error isle/end: The party can't reach this ending, or any other."]);
+  });
+});
+
+describe("what monsters and tides give", () => {
+  it("a key that a monster drops opens the door, on this side of it", () => {
+    const front = hall({ keyItemIds: ["gold"] });
+    put(front, "boss", "monster", 1, 0, { dropItemIds: ["gold"] });
+    expect(said(front)).toEqual([]);
+    const behind = hall({ keyItemIds: ["gold"] });
+    put(behind, "boss", "monster", 4, 0, { dropItemIds: ["gold"] });
+    expect(said(behind)).toEqual(["error hall/door: Stays locked: the party can't get to the key \"gold key\"."]);
+  });
+  it("a tide sets its token wherever the Sea stands", () => {
+    const lv = hall({ keyTokens: "tide=low" });
+    put(lv, "sea", "trap", 4, 1, { tide: true }, "sea");
+    expect(said(lv)).toEqual([]);
+  });
+});

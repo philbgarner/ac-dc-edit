@@ -111,6 +111,19 @@ finite number and `sway` is `true` or `false`.
 `{ amount, sway, under }`: the underwater view in effect, and the fluid the camera is below now (its type id)
 or `null`.
 
+### `setCameraPitch(degrees)`
+
+Look up or down: `degrees`, positive = down (as the Graphics panel's Camera pitch). Only the picture: no turn passes.
+The value is clamped to `graphics.lookUpLimit` (45) up and `graphics.lookDownLimit` (60) down, both widened to include
+`graphics.cameraPitch`. It works while paused and with `graphics.lookControls: false`. The angle stays over level
+changes and rebuilds; `restart()` and checkpoint restores (so `respawn()` too) go back to Camera pitch, and it isn't
+saved in checkpoints. Throws a readable `Error` unless `degrees` is a finite number. For your own recentre button, pass
+the export's `graphics.cameraPitch`.
+
+### `getCameraPitch()`
+
+The view's pitch in degrees, positive = down: `graphics.cameraPitch` until the player or `setCameraPitch` tilts it.
+
 ### `setPalette(colours)`
 
 Replace the current level's colour palette for the rest of the game. `colours` is an array of 1 to 255 `"#rrggbb"` (or
@@ -169,6 +182,14 @@ The current level's sea: `{ type, height, target, levelsPerTurn, sourceId, host 
 none now. `height` is the surface now and `target` where it is heading (floor heights; `null` while it is going away),
 `sourceId` the Sea object's id, or `"fluid"` for the host's, and `host` whether `setSea` is in charge on this level. A
 sea set with `setSea` appears here once it starts to move. Throws when no level is loaded.
+
+### `getTide()`
+
+The tide of the current level's sea (its **Tide** setting, section 6.4, `sea`): `{ phase, part, turnsLeft, sourceId }`
+(`TideInfo`), or `null` when no sea with a tide is on, or `setSea` is in charge. `phase` is `"low"`, `"rising"`,
+`"high"` or `"falling"`, `part` runs from 0 (low water) to 1 (high water), and `turnsLeft` is how many turns until the
+next phase, at least 1. The water itself can lag behind when `levelsPerTurn` is small: `getSea` has its height. Throws
+when no level is loaded.
 
 ### `getFluidAt(x, z)`
 

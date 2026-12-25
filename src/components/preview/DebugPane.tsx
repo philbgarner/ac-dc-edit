@@ -72,14 +72,15 @@ function fluidLine(session: Pick<Session, "getFluidAt">, x: number, z: number): 
   return f ? `${f.type} level ${f.level}/${FLUID_LEVELS_PER_STEP} (${f.depth.toFixed(2)} steps)` : "none";
 }
 
-/** "water at 0.43, heading for 2" (floor heights) for the level's sea, or null without one. */
-function seaLine(session: Pick<Session, "getSea">): string | null {
+/** "water at 0.43, heading for 2, tide rising (12 turns)" (floor heights) for the level's sea, or null without one. */
+function seaLine(session: Pick<Session, "getSea" | "getTide">): string | null {
   let sea: ReturnType<Session["getSea"]> = null;
   try { sea = session.getSea(); } catch { return null; }
   if (!sea) return null;
   const n = (v: number) => String(Math.round(v * 100) / 100);
   const to = sea.target === null ? ", going away" : sea.target === sea.height ? "" : `, heading for ${n(sea.target)}`;
-  return `${sea.type} at ${n(sea.height)}${to}${sea.host ? " (host)" : ""}`;
+  const tide = session.getTide();
+  return `${sea.type} at ${n(sea.height)}${to}${tide ? `, tide ${tide.phase} (${tide.turnsLeft} turns)` : ""}${sea.host ? " (host)" : ""}`;
 }
 
 export default function DebugPane(props: DebugPaneProps) {

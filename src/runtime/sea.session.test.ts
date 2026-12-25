@@ -316,3 +316,117 @@ describe("terrain changes in a resting sea", () => {
     a.s.destroy();
   });
 });
+
+describe("a Sea with a tide", () => {
+  const TIDE = { tide: true, height: 0, lowHeight: -2, lowTurns: 3, risingTurns: 2, highTurns: 3, fallingTurns: 2 };
+  const heights = async (s: S, n: number) => {
+    const out: (number | undefined)[] = [];
+    for (let i = 0; i < n; i++) { await s.act("wait"); out.push(s.getSea()?.height); }
+    return out;
+  };
+
+  it("rises and falls by itself, says when it turns, and getTide follows it", async () => {
+    const a = await setup([beach("A", [trap("sea", "sea", 1, 1, TIDE)])]);
+    const turned = a.on("tidechange");
+    expect(a.s.getSea()).toMatchObject({ height: -2, target: -2 });
+    expect(a.s.getTide()).toEqual({ phase: "low", part: 0, turnsLeft: 3, sourceId: "sea" });
+    // Turn 1, 2 low; 3, 4 rising; 5-7 high; 8, 9 falling; 10 low.
+    expect(await heights(a.s, 10)).toEqual([-2, -2, -2, -1, 0, 0, 0, 0, -1, -2]);
+    expect(turned.map((e) => [e.turn, e.phase])).toEqual([[3, "rising"], [5, "high"], [8, "falling"], [10, "low"]]);
+    expect(turned[0]).toEqual({ levelId: "A", turn: 3, phase: "rising", sourceId: "sea" });
+    a.s.destroy();
+  });
+
+  it("keeps its quest token up to date without a line in the log, and a trigger on it opens a door the same turn", async () => {
+    const level = beach("A", [
+      trap("sea", "sea", 1, 1, TIDE), trap("when", "tokenTrigger", 1, 1, { condition: "tide=high" }), trap("src", "fluidSource", 1, 1, { startsOpen: false }),
+    ], [{ ...link("when", "src", "open"), event: "on" }, { ...link("when", "src", "close"), event: "off" }]);
+    const a = await setup([level]);
+    const lines: string[] = [];
+    a.s.on("log", (l) => lines.push(l.text));
+    const open = () => a.s.inspect().traps.find((t) => t.id === "src")!.state.open;
+    expect(a.s.getToken("tide")).toBe("low");
+    await waits(a.s, 4);
+    expect([a.s.getToken("tide"), open()]).toEqual(["rising", false]);
+    await waits(a.s, 1);
+    expect([a.s.getToken("tide"), open()]).toEqual(["high", true]);
+    await waits(a.s, 3);
+    expect([a.s.getToken("tide"), open()]).toEqual(["falling", false]);
+    expect(lines.filter((l) => l.startsWith("Quest:"))).toEqual([]);
+    a.s.setToken("other", 1);
+    expect(lines).toContain("Quest: other = 1");
+    a.s.destroy();
+  });
+
+  it("goes on while the party is on another level, and is where it should be on the way back", async () => {
+    const a = await setup([beach("A", [trap("sea", "sea", 1, 1, TIDE)]), beach("B")]);
+    await waits(a.s, 1);
+    await a.s.teleport("B", 1, 1);
+    expect(a.s.getTide()).toBeNull();
+    await waits(a.s, 4); // turn 5: high
+    const moved = a.on("seachange"), turned = a.on("tidechange");
+    await a.s.teleport("A", 1, 1);
+    expect(a.s.getSea()).toMatchObject({ height: 0 });
+    expect(a.s.getToken("tide")).toBe("high");
+    expect([moved.length, turned.length]).toEqual([0, 0]);
+    a.s.destroy();
+  });
+
+  it("restarts, restores and gives way to setSea", async () => {
+    const a = await setup([beach("A", [trap("sea", "sea", 1, 1, TIDE)])]);
+    await a.s.act("moveForward"); // onto the checkpoint, turn 1
+    await settle();
+    await waits(a.s, 4);
+    expect(a.s.getTide()!.phase).toBe("high");
+    await a.s.restoreCheckpoint();
+    expect([a.s.getTide()!.phase, a.s.getToken("tide"), a.s.getSea()!.height]).toEqual(["low", "low", -2]);
+    await waits(a.s, 4);
+    await a.s.restart();
+    expect([a.s.getTide()!.turnsLeft, a.s.getToken("tide"), a.s.getSea()!.height]).toEqual([3, "low", -2]);
+    a.s.setSea({ height: 1, levelsPerTurn: 0 });
+    expect(a.s.getTide()).toBeNull();
+    a.s.resetSea();
+    expect(a.s.getTide()!.phase).toBe("low");
+    a.s.destroy();
+  });
+
+  it("never moves faster than Levels per turn", async () => {
+    const a = await setup([beach("A", [trap("sea", "sea", 1, 1, { ...TIDE, levelsPerTurn: 1 })])]);
+    const h = (await heights(a.s, 8)).map((x) => Math.round(x! * 7));
+    expect(h).toEqual([-14, -14, -14, -13, -12, -11, -10, -9]);
+    a.s.destroy();
+  });
+
+  it("keeps its phase and token while another sea is higher", async () => {
+    const a = await setup([beach("A", [trap("sea", "sea", 1, 1, TIDE), trap("floor", "sea", 1, 1, { height: -1 })])]);
+    const turned = a.on("tidechange");
+    expect(a.s.getSea()).toMatchObject({ height: -1, sourceId: "floor" });
+    expect([a.s.getTide()?.phase, a.s.getToken("tide")]).toEqual(["low", "low"]);
+    expect(await heights(a.s, 10)).toEqual([-1, -1, -1, -1, 0, 0, 0, 0, -1, -1]);
+    expect(turned.map((e) => e.phase)).toEqual(["rising", "high", "falling", "low"]);
+    expect(a.s.getToken("tide")).toBe("low");
+    a.s.destroy();
+  });
+
+  it("doesn't jump when the party teleports within the level", async () => {
+    const a = await setup([beach("A", [trap("sea", "sea", 1, 1, { ...TIDE, levelsPerTurn: 1 })])]);
+    await waits(a.s, 5); // high tide, the water far behind
+    const before = a.s.getSea()!.height;
+    expect(before).toBeLessThan(-1);
+    await a.s.teleport("A", 3, 1);
+    expect(a.s.getSea()!.height).toBe(before);
+    a.s.destroy();
+  });
+
+  it("has set its token by the time levelchange is heard", async () => {
+    const a = await setup([beach("A", [trap("sea", "sea", 1, 1, TIDE)]), beach("B")]);
+    await a.s.teleport("B", 1, 1);
+    await waits(a.s, 5);
+    const heard: unknown[] = [];
+    a.s.on("levelchange", () => heard.push([a.s.getTide()?.phase, a.s.getToken("tide")]));
+    await a.s.teleport("A", 1, 1);
+    await a.s.restart();
+    expect(heard).toEqual([["high", "high"], ["low", "low"]]);
+    a.s.destroy();
+  });
+});

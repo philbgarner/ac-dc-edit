@@ -246,3 +246,13 @@ describe("setTokenKeys", () => {
     expect([...setTokenKeys([{ objects } as unknown as Level])].sort()).toEqual(["gems", "hero", "met"]);
   });
 });
+
+describe("the tide's token", () => {
+  const sea = (props: Record<string, unknown>) => [{ objects: [{ id: "s", kind: "trap", trapType: "sea", x: 0, z: 0, props }] }] as unknown as Level[];
+  it("counts as used and as set while the Sea has a tide", () => {
+    expect(usedTokenKeys(sea({ tide: true }))).toEqual(["tide"]);
+    expect([...setTokenKeys(sea({ tide: true, tideToken: "moon" }))]).toEqual(["moon"]);
+    expect(usedTokenKeys(sea({ tide: false }))).toEqual([]);
+    expect([...setTokenKeys(sea({ tide: true, tideToken: "" }))]).toEqual([]);
+  });
+});

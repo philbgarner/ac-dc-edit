@@ -135,7 +135,7 @@ rounded down, at least 1, section 7.3), `smashesFurniture` (default off: breaks 
 section 7.5), `ignoresWards` (default off: walks onto warding glyphs and attacks and engages a party standing on one,
 section 7.5 "Warding glyphs"), `hostile`, `dormant` (`no`/`absent`/`inert`, default `no`), `behaviour`
 (`static`/`guard`/`chase`/`wander`), `sightRange`, `speed`, `leash`, `engageRange`, `alertChannel`, `deathChannel`,
-`sway`, `swayHops`, `artFacing`, `notes`
+`dropItemIds` (**Drops**, default none), `sway`, `swayHops`, `artFacing`, `notes`
 
 Blocks movement. Rolls HP from `hitDice` when the level loads. Moves, spots the party and fights in melee according to
 `behaviour` (section 7.5). Traps and the party's attacks damage it, and at 0 HP it is removed from play. (The old
@@ -159,6 +159,9 @@ absent one normally; the Inspector lists its incoming links (**Triggered by**) a
 monster. To link an object to a monster on the same cell (an egg and the monster inside it), select the egg, then with
 the Link tool drag onto its own cell: the drag starts from the selected object and drops onto the topmost other object
 there.
+
+`dropItemIds` lists the items it drops on its cell when it dies, one of each entry (list an item twice for two): see
+**Drops** in section 7.5. In the Dungeon window's check, a key that a monster drops counts as one the party can get.
 
 ### `loot`
 

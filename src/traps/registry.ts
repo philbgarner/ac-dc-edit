@@ -11,6 +11,7 @@ import { isGate } from "./gates";
 import { DEFAULT_LINE_COLOR, DEFAULT_LINE_WIDTH, MAX_LINE_WIDTH, MIN_LINE_WIDTH, tripwireDrawMode } from "../engine/tripwire";
 import { parseTokenValue, type TokenOp, type TokenValue } from "../runtime/tokens";
 import { ANY_FLUID } from "../model/fluids";
+import { TIDE_PHASES } from "../runtime/tide";
 import { DEFAULT_LIGHT, MAX_LIGHT_BRIGHTNESS, MAX_LIGHT_RADIUS, MIN_LIGHT_BRIGHTNESS } from "../model/lights";
 import { emptyDialogueFlow } from "../model/dialogue";
 import { DAMAGE_TYPES, DEFAULT_MELEE_DAMAGE_TYPE, damageTypeOf, isDamageType, PICKABLE_DAMAGE_TYPES, type DamageType } from "../model/damage";
@@ -219,6 +220,7 @@ const bladeSprites = (mid = "", extended = "", withMid = true): ParamSchema[] =>
   { key: "brokenSprite", label: "Sprite (broken)", type: "sprite", default: "", help: "Shown once a trap destroyer has broken it (blank = the extended look for spikes and discs, which jam partway out; nothing for the axe)" },
 ];
 
+const hasTide = (o: Pick<PlacedObject, "props" | "trapType">) => o.props.tide === true;
 const enabled: ParamSchema = { key: "startsEnabled", label: "Starts enabled", type: "bool", default: true };
 
 /**
@@ -559,11 +561,19 @@ const TRAP_DEFS: TrapTypeDef[] = [
       { key: "levelsPerTurn", label: "Levels per turn", type: "int", min: 1, max: 7, default: 7, help: "Water levels removed from its cell each turn (7 = one floor step)" },
       { key: "startsOpen", label: "Starts open", type: "bool", default: false }, { key: "hidden", label: "Hidden", type: "bool", default: false }, enabled] },
   { id: "sea", label: "Sea", category: "effect", footprint: "cell", icon: "≈",
-    description: "While on, every open cell on the level whose floor is below Water height is under one flat sheet of water, closed-off rooms too; other fluid that runs into it is gone. Place it anywhere: its own cell doesn't matter. Open/close links (and activate/toggle) turn it on and off, and the surface then moves Levels per turn, so it can work as a tide. With several seas on, the highest wins. It drowns the party only where the water is over the camera. Shown in the preview.",
+    description: "While on, every open cell on the level whose floor is below Water height is under one flat sheet of water, closed-off rooms too; other fluid that runs into it is gone. Place it anywhere: its own cell doesn't matter. Open/close links (and activate/toggle) turn it on and off, and the surface then moves Levels per turn, so it can work as a tide; or turn on Tide, and it rises and falls by itself. With several seas on, the highest wins. It drowns the party only where the water is over the camera. Shown in the preview.",
     params: [
       { key: "fluid", label: "Fluid", type: "fluid", default: "water", help: "Flowing fluids only; sand and mud play as water" },
-      { key: "height", label: "Water height", type: "int", min: -10, max: 14, default: 0, help: "Floor height of the surface. Floors below it are under water; one at this height is dry shore" },
-      { key: "levelsPerTurn", label: "Levels per turn", type: "int", min: 0, max: 70, default: 7, help: "How fast the surface moves when it is switched or changed (7 = one floor step, 0 = at once)" },
+      { key: "height", label: "Water height", type: "int", min: -10, max: 14, default: 0, help: "Floor height of the surface (with Tide: at high water). Floors below it are under water; one at this height is dry shore" },
+      { key: "tide", label: "Tide", type: "bool", default: false, help: "The surface rises and falls by itself as turns pass, between Low water height and Water height. The turn count alone decides it, so every sea with the same times is in step" },
+      { key: "lowHeight", label: "Low water height", type: "int", min: -10, max: 14, default: -2, help: "Floor height of the surface at low water", enabledWhen: hasTide },
+      { key: "lowTurns", label: "Low water (turns)", type: "int", min: 1, max: 9999, default: 480, help: "While exploring, a turn passes about every tick (Gameplay settings)", enabledWhen: hasTide },
+      { key: "risingTurns", label: "Rising (turns)", type: "int", min: 1, max: 9999, default: 240, enabledWhen: hasTide },
+      { key: "highTurns", label: "High water (turns)", type: "int", min: 1, max: 9999, default: 240, enabledWhen: hasTide },
+      { key: "fallingTurns", label: "Falling (turns)", type: "int", min: 1, max: 9999, default: 240, enabledWhen: hasTide },
+      { key: "tideStart", label: "Tide starts", type: "enum", options: TIDE_PHASES, default: "low", help: "Where the tide is on the game's first turn", enabledWhen: hasTide },
+      { key: "tideToken", label: "Tide token", type: "text", default: "tide", help: "Quest token that says where the tide is: low, rising, high or falling. A Quest token trigger with the condition tide=high goes on at high water; NPC talk can ask for it too. Blank = none", enabledWhen: hasTide },
+      { key: "levelsPerTurn", label: "Levels per turn", type: "int", min: 0, max: 70, default: 7, help: "How fast the surface moves when it is switched or changed, and the fastest a tide can move it (7 = one floor step, 0 = at once)" },
       { key: "drowns", label: "Drowning damage", type: "dice", default: "1d6", help: "Each turn the party ends with the water over the camera" },
       { key: "startsOpen", label: "Starts on", type: "bool", default: true },
       { key: "hidden", label: "Hidden", type: "bool", default: true }, enabled] },
@@ -578,6 +588,12 @@ const TRAP_DEFS: TrapTypeDef[] = [
       { key: "channel", label: "Channel", type: "text", default: "signal" },
       { key: "message", label: "Message", type: "text", default: "" },
       { key: "sound", label: "Sound", type: "text", default: "", help: "File in public/sfx/ (e.g. alarm.ogg) or a URL; played when it fires" },
+      ...rearm("always"), { key: "hidden", label: "Hidden", type: "bool", default: true }, enabled] },
+  { id: "ending", label: "Ending", category: "effect", footprint: "cell", icon: "★",
+    description: "Ends the game: tells the game which ending the party has reached, and the game shows it. Step on it, or link a trigger to it. For a boss, set the monster's Broadcast on death and link a Receiver on that channel to it. A level can have several. The Dungeon window checks that the party can get to it.",
+    params: [
+      { key: "name", label: "Name", type: "text", default: "", help: "Which ending this is, e.g. Escaped the tombs. Sent to the game" },
+      { key: "message", label: "Closing text", type: "text", default: "", help: "Shown by the game with the ending" },
       ...rearm("always"), { key: "hidden", label: "Hidden", type: "bool", default: true }, enabled] },
   { id: "questToken", label: "Quest token setter", category: "effect", footprint: "cell", icon: "⚑",
     description: "Sets, clears, increments or decrements a token on the player's quest token dictionary when it fires. Link a trigger to it, or step on it to set a flag. Keys, counters and flags all work this way.",
@@ -960,6 +976,7 @@ export const OBJECT_PARAMS: Record<"playerStart" | "stairs" | "decoration" | "mo
     { key: "engageRange", label: "Engage range", type: "int", min: 0, max: 20, default: 1, help: "Starts combat (turn-based in Auto mode) when it can see you this close, inside its leash territory. 1 = when it reaches you (melee); more for ranged monsters; 0 = never starts a fight (but still joins one when attacked)" },
     { key: "alertChannel", label: "Broadcast on sighting", type: "text", default: "", help: "Channel sent the first time it spots you (e.g. a boss sting)" },
     { key: "deathChannel", label: "Broadcast on death", type: "text", default: "", help: "Channel sent when it dies" },
+    { key: "dropItemIds", label: "Drops", type: "itemList", default: [], help: "Catalogue items it drops when it dies" },
     ...tintParams(),
     ...swayParams(true),
     { key: "notes", label: "Notes", type: "text", default: "" },

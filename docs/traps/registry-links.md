@@ -82,6 +82,9 @@ spotted on a roll up to its chance. 0 never spots, 6 always does (no roll). Ever
 waiting, interacting and `rebuild()` don't roll. Disabled traps still roll. A hidden trap that goes off is revealed too.
 A spotted trap is drawn and reported by the `trapdetected` event. Area / room triggers have the param too (default 2).
 
+Wiring is never spotted or revealed, as there is nothing to see: `broadcast`, `ending`, `questToken`, `receiver`, `sea`,
+`timer`, `tokenTrigger` and `voice`, whatever their chance.
+
 ### Disarming
 
 *Keys:* `disarmChance`, `disarmSetsOff`

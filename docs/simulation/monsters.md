@@ -67,6 +67,11 @@ living monster holding a cell (what blocks movement: an inert dormant monster co
   exceptions: charmed monsters and monsters with `ignoresWards` avoid gas too, and a monster on a ward still avoids it.
   Releases and spawns outside `step` use the gas reading of the last `step` or `gasExposure`. NPCs ignore gas (not hurt,
   not stopped).
+- **Drops.** A monster with `dropItemIds` drops one of each on its cell when something kills it: the party, a trap,
+  poison or a save-or-die. Quality and charges are rolled as for loot (uids `loot_<id>_<n>`), and ids that aren't in the
+  catalogue are skipped. They come before its `deathChannel` goes out. The simulator lists them as `monster.dropped` on
+  the event that killed it. A kill through `patchMonster` drops nothing, and one restored dead doesn't drop again.
+  Ambush copies (section 7.5b) drop nothing, so resting again and again doesn't give the same key twice.
 - **A dying monster's cell.** A slain monster is dead at once (`dead: true`: inactive, so it can't be targeted, hurt,
   fought, engaged or seen), but while its death effect plays (section 5, "Death effects") its corpse still **holds its
   cell**: monster steps and pathing, the party's moves (a bump into it is simply blocked), a released monster's

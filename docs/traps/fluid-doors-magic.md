@@ -91,8 +91,21 @@ default `1d6`, "" = doesn't drown), `startsOpen` ("Starts on", default on) and `
 `open`/`close` links and `activate` switch it, and `enable`/`disable`/`toggle` work too; stepping on its cell does
 nothing. The surface starts moving the same turn. Switched off, the water goes away (it never turns into ordinary
 fluid). Of several seas that are on, the highest wins (the first in the object list at equal heights), so switching the
-high one off lets the level fall to the next: a tide. A sea that is on is at its full height when the level is first
+high one off lets the level fall to the next. A sea that is on is at its full height when the level is first
 shown. Later it moves only while the party is on the level.
+
+**Tide.** With `tide` on (default off), the sea rises and falls by itself between `lowHeight` ("Low water", default -2)
+and `height` ("Water height"), its high water. It stays low for `lowTurns` (default 480), rises over `risingTurns`
+(240), stays high for `highTurns` (240) and falls over `fallingTurns` (240), slowly at first and at the end. `tideStart`
+(`low`, `rising`, `high` or `falling`, default `low`) is where it is on turn 0. The turn alone says where the tide is,
+so it goes on while the party is on another level, and `levelsPerTurn` is the fastest it may move.
+
+A tide keeps the quest token `tideToken` (default `tide`, blank = none) at `low`, `rising`, `high` or `falling`. A Quest
+token trigger with the condition `tide=high` goes off the turn the water is high, and its `off` links when it turns;
+token doors and NPC dialogue can ask for it too. On a level without a tide the token keeps its last value. It is set
+before `levelchange` on arrival. While another sea is higher the tide still turns, out of sight; of several tides, the
+one with the highest high water counts. The host reads the tide with `getTide` (section 11.5f) and hears it turn with
+`tidechange` (section 11.6a).
 
 It drowns the party only when the water is over the camera: 28 levels (four floor steps) for the default eye height,
 more for a camera raised with `graphics.cameraOffsetY`. Contact damage (acid) applies at any depth. Any fluid on a cell
@@ -136,6 +149,19 @@ is open and opens it otherwise; `activate` reveals it. It is **never spotted** b
 *Footprint:* cell
 
 `message`.
+
+### `ending`
+
+*Footprint:* cell
+
+**Ending.** The adventure ends here. `name` (which ending it is, for games with more than one, default blank), `message`
+(**Closing text**, shown to the player, default blank), `hidden` (default on: an icon in the editor and no sprite, and
+it is never spotted), `startsEnabled`. It goes off when the party steps onto it, or, when something is linked to it, by
+its links only. The host gets an `ending` event (section 11.6) and decides what happens: the runtime itself doesn't
+stop. The preview shows the text as it does a sign's and plays on.
+
+To end the game when a boss dies, give the monster a **Broadcast on death** channel, listen for it with a Receiver, and
+link the Receiver to the Ending. The Dungeon window (section 4.8) says when the party can't get to an ending.
 
 ### `questToken`
 
