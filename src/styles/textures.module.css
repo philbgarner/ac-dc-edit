@@ -38,6 +38,16 @@
   flex: none;
 }
 
+/* Shift+click would select the names' text. */
+.tileRow {
+  user-select: none;
+}
+
+/* Selected along with the tile being edited. */
+.tilePicked {
+  border-color: #639bff;
+}
+
 .swatchSecondary {
   outline: 2px dashed #df7126;
   outline-offset: 1px;

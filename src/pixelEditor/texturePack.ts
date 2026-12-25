@@ -121,6 +121,29 @@ export function tileFromImage(name: string, img: CanvasImageSource & { width: nu
   return { id: newId(), name, width, height, canvas, attributes: [] };
 }
 
+/** A copy of a tile under a new id, sharing no canvas with it. */
+function copyTile(t: TileDraft): TileDraft {
+  return {
+    ...t,
+    id: newId(),
+    canvas: tileFromImage(t.name, t.canvas).canvas,
+    attributes: structuredClone(t.attributes),
+    ...(t.heightMap ? { heightMap: tileFromImage(t.name, t.heightMap).canvas } : {}),
+  };
+}
+
+/** `draft` with copies of `tiles` added. A name it already has is numbered; its roles don't change. */
+export function addTileCopies(draft: AtlasDraft, tiles: readonly TileDraft[], copy = copyTile): { pack: AtlasDraft; renamed: number } {
+  let pack = draft;
+  let renamed = 0;
+  for (const t of tiles) {
+    const name = untakenName(pack, t.name);
+    if (name !== t.name) renamed++;
+    pack = { ...pack, tiles: [...pack.tiles, { ...copy(t), name }] };
+  }
+  return { pack, renamed };
+}
+
 /** A copy of `draft` under a new id and `name`, sharing no canvases with it. */
 export function copyPack(draft: AtlasDraft, name: string): AtlasDraft {
   return {
@@ -128,13 +151,7 @@ export function copyPack(draft: AtlasDraft, name: string): AtlasDraft {
     name,
     palette: [...draft.palette],
     roles: { ...draft.roles },
-    tiles: draft.tiles.map((t) => ({
-      ...t,
-      id: newId(),
-      canvas: tileFromImage(t.name, t.canvas).canvas,
-      attributes: structuredClone(t.attributes),
-      ...(t.heightMap ? { heightMap: tileFromImage(t.name, t.heightMap).canvas } : {}),
-    })),
+    tiles: draft.tiles.map(copyTile),
   };
 }
 
@@ -401,6 +418,24 @@ export function restoreTile(draft: AtlasDraft, { tile, index, roles: had }: Dele
   const roles = { ...draft.roles };
   for (const k of had) if (!roles[k]) roles[k] = name;
   return { ...draft, roles, tiles: [...draft.tiles.slice(0, index), { ...tile, name }, ...draft.tiles.slice(index)] };
+}
+
+/** removeTile for several tiles; ids that aren't there are skipped. */
+export function removeTiles(draft: AtlasDraft, ids: readonly string[]): { pack: AtlasDraft; deleted: DeletedTile[] } {
+  let pack = draft;
+  const deleted: DeletedTile[] = [];
+  for (const id of ids) {
+    const r = removeTile(pack, id);
+    if (!r) continue;
+    pack = r.pack;
+    deleted.push(r.deleted);
+  }
+  return { pack, deleted };
+}
+
+/** Undo removeTiles: last one first, so each index fits again. */
+export function restoreTiles(draft: AtlasDraft, deleted: readonly DeletedTile[]): AtlasDraft {
+  return deleted.reduceRight(restoreTile, draft);
 }
 
 // ── System clipboard ───────────────────────────────────────────────────────────

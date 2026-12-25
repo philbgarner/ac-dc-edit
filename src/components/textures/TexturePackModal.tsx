@@ -15,9 +15,10 @@ import type { AtlasDraft, AttributeType, PixelTool, TileAttribute, TileDraft, Ti
 import { flipCanvas, quantizeToPalette } from "../../pixelEditor/pixelOps";
 import {
   addAtlasTiles, copyCanvasToClipboard, createBlankCanvas, emptyPack, exportPacks, heightFromImage, imageFromClipboard, imageFromFile, imageFromPasteEvent,
-  MAX_TILE, newHeightCanvas, newId, packsFromZip, removeTile, restoreTile, tileFromImage, tilesFromAtlas, uniqueName, type DeletedTile, type ImportedPack,
+  MAX_TILE, newHeightCanvas, newId, packsFromZip, removeTiles, restoreTiles, tileFromImage, tilesFromAtlas, uniqueName, type DeletedTile, type ImportedPack,
 } from "../../pixelEditor/texturePack";
 import type { PackInfo } from "../../pixelEditor/packLibrary";
+import { clickTile, selectedIds, selectOne } from "../../pixelEditor/tileSelection";
 import { clampTileBump, heightsFromRgba, shadeTileRgba, sobelNormals, TILE_BUMP_MAX, TILE_BUMP_MIN, TILE_BUMP_STEP } from "../../pixelEditor/normalMap";
 import { pickFiles } from "../../model/persistence";
 import { isTyping } from "../../runtime/isTyping";
@@ -43,6 +44,8 @@ interface Props {
   /** Download every pack in one zip; resolves with a message. */
   onExportAll: () => Promise<string>;
   onCopyPack: () => Promise<void>;
+  /** Copy tiles into another pack (null = a new one); resolves with a message. */
+  onCopyTiles: (tiles: readonly TileDraft[], packId: string | null) => Promise<string>;
   /** Delete the open pack and open another. */
   onDeletePack: () => Promise<void>;
 }
@@ -60,6 +63,10 @@ const ROLE_SLOTS: { key: keyof TileRoles; label: string; title?: string }[] = [
   { key: "ceilTile", label: "Ceiling" },
   { key: "topTile", label: "Top", title: "The default top texture (the cap seen from above). With no tile used as Top, tops default to None." },
 ];
+
+/** The "Copy to" list's entries that aren't packs (whose ids are UUIDs). */
+const COPY_LABEL = "";
+const COPY_NEW = "new";
 
 const ATTRIBUTE_TYPES: AttributeType[] = ["string", "number", "boolean"];
 const MAX_UNDO = 50;
@@ -112,9 +119,12 @@ function TileThumbnail({ tile }: { tile: TileDraft }) {
 }
 
 export default function TexturePackModal({
-  pack, packs, palette, onChange, onApply, onClose, onOpenPack, onAddPack, onAddPacks, onExportAll, onCopyPack, onDeletePack,
+  pack, packs, palette, onChange, onApply, onClose, onOpenPack, onAddPack, onAddPacks, onExportAll, onCopyPack, onCopyTiles, onDeletePack,
 }: Props) {
-  const [selectedId, setSelectedId] = useState<string | null>(pack.tiles[0]?.id ?? null);
+  const [selection, setSelection] = useState(() => selectOne(pack.tiles[0]?.id ?? null));
+  /** The tile being edited. */
+  const selectedId = selection.main;
+  const setSelectedId = useCallback((id: string | null) => setSelection(selectOne(id)), []);
   const [tool, setTool] = useState<PixelTool>("brush");
   const [color, setColor] = useState<string>(() => palette[palette.length - 1] ?? "#ffffff");
   const [secondary, setSecondary] = useState<string>(() => palette[0] ?? "#000000");
@@ -140,13 +150,15 @@ export default function TexturePackModal({
   packRef.current = pack;
   const history = useRef(new Map<string, { undo: Snapshot[]; redo: Snapshot[] }>());
 
-  /** Deleted tiles, the last one at the end. Their undo steps stay in `history`. */
-  const [deleted, setDeleted] = useState<(DeletedTile & { at: number })[]>([]);
+  /** Tile deletions, the last one at the end. The tiles' undo steps stay in `history`. */
+  const [deleted, setDeleted] = useState<{ at: number; tiles: DeletedTile[] }[]>([]);
   const deletedRef = useRef(deleted);
   deletedRef.current = deleted;
   const clock = useRef(0);
 
   const selected = pack.tiles.find((t) => t.id === selectedId) ?? null;
+  const tileIds = pack.tiles.map((t) => t.id);
+  const pickedIds = new Set(selectedIds(tileIds, selection));
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
 
@@ -212,16 +224,17 @@ export default function TexturePackModal({
     touchTile(t.id, { canvas, width: sn.width, height: sn.height, heightMap });
   }
 
-  /** Put the last deleted tile back and select it. */
+  /** Put back what the last delete took, and select it. */
   const undoDelete = useCallback(() => {
     const d = deletedRef.current[deletedRef.current.length - 1];
     if (!d) return;
     // Kept current at once, so holding Ctrl+Z never puts a tile back twice.
     deletedRef.current = deletedRef.current.slice(0, -1);
     setDeleted(deletedRef.current);
-    packRef.current = restoreTile(packRef.current, d);
+    packRef.current = restoreTiles(packRef.current, d.tiles);
     update(packRef.current);
-    setSelectedId(d.tile.id);
+    const [first, ...rest] = d.tiles.map((x) => x.tile.id);
+    setSelection({ main: first, others: new Set(rest) });
   }, [update]);
 
   const undo = useCallback(() => {
@@ -267,12 +280,20 @@ export default function TexturePackModal({
     setMessage(null);
   }
 
-  function handleDeleteTile(id: string) {
-    const r = removeTile(pack, id);
-    if (!r) return;
-    update(r.pack);
-    setDeleted([...deleted, { ...r.deleted, at: ++clock.current }].slice(-MAX_UNDO));
-    if (selectedId === id) setSelectedId((r.pack.tiles[r.deleted.index] ?? r.pack.tiles[r.deleted.index - 1])?.id ?? null);
+  /** Delete tiles, in one undo step. */
+  function deleteTiles(ids: readonly string[]) {
+    const { pack: next, deleted: tiles } = removeTiles(pack, ids);
+    if (!tiles.length) return;
+    update(next);
+    setDeleted([...deleted, { at: ++clock.current, tiles }].slice(-MAX_UNDO));
+    if (selectedId === null || !ids.includes(selectedId)) return;
+    const { index } = tiles[0];
+    setSelectedId((next.tiles[index] ?? next.tiles[next.tiles.length - 1])?.id ?? null);
+  }
+
+  function copyTilesTo(packId: string | null) {
+    const tiles = pack.tiles.filter((t) => pickedIds.has(t.id));
+    void changePacks("Copy", async () => say(await onCopyTiles(tiles, packId)));
   }
 
   function duplicateTile(t: TileDraft) {
@@ -563,6 +584,7 @@ export default function TexturePackModal({
 
   const setAttrs = (t: TileDraft, attributes: TileAttribute[]) => touchTile(t.id, { attributes });
 
+  const lastDeleted = deleted[deleted.length - 1]?.tiles ?? [];
   const hist = selected ? history.current.get(selected.id) : undefined;
 
   return (
@@ -607,22 +629,34 @@ export default function TexturePackModal({
             {pack.tiles.map((t) => {
               const roles = ROLE_SLOTS.filter((r) => pack.roles[r.key] === t.name).map((r) => r.label);
               return (
-                <div key={t.id} className={`${base.listItem} ${t.id === selectedId ? base.listItemActive : ""}`} onClick={() => setSelectedId(t.id)}>
+                <div key={t.id} className={`${base.listItem} ${t.id === selectedId ? base.listItemActive : pickedIds.has(t.id) ? styles.tilePicked : ""} ${styles.tileRow}`}
+                  title="Ctrl+click selects more tiles, Shift+click a range"
+                  onClick={(e) => setSelection(clickTile(tileIds, selection, t.id, { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey }))}>
                   <TileThumbnail tile={t} />
                   <span className={base.grow} style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
                     {t.name}
                     {roles.length > 0 && <span className={base.muted}> ({roles.join(", ")})</span>}
                   </span>
                   <span className={base.muted}>{t.width}×{t.height}</span>
-                  <button title="Delete tile" onClick={(e) => { e.stopPropagation(); handleDeleteTile(t.id); }}>✕</button>
+                  <button title="Delete tile" onClick={(e) => { e.stopPropagation(); deleteTiles([t.id]); }}>✕</button>
                 </div>
               );
             })}
             {!pack.tiles.length && <span className={base.muted}>No tiles yet. Create one, import images, or paste with Ctrl+V.</span>}
           </div>
+          {pickedIds.size > 0 && (
+            <Select title="Copy the selected tiles, with their heights and attributes, into another pack. This pack stays open" value={COPY_LABEL}
+              options={[
+                { value: COPY_LABEL, label: `Copy ${pickedIds.size === 1 ? "tile" : `${pickedIds.size} tiles`} to…` },
+                ...packs.filter((p) => p.id !== pack.id).map((p) => ({ value: p.id, label: `${p.name || "(no name)"} (${p.tileCount})` })),
+                { value: COPY_NEW, label: "+ New pack" },
+              ]}
+              onChange={(v) => { if (v !== COPY_LABEL) copyTilesTo(v === COPY_NEW ? null : v); }} />
+          )}
+          {pickedIds.size > 1 && <button onClick={() => deleteTiles([...pickedIds])}>Delete {pickedIds.size} tiles</button>}
           {deleted.length > 0 && (
-            <button onClick={undoDelete} title="Put the last deleted tile back, until this window closes or another pack opens">
-              Undo delete "{deleted[deleted.length - 1].tile.name}"
+            <button onClick={undoDelete} title="Put back what the last delete took, until this window closes or another pack opens">
+              Undo delete {lastDeleted.length === 1 ? `"${lastDeleted[0].tile.name}"` : `(${lastDeleted.length} tiles)`}
             </button>
           )}
           <div className={base.palGroup}>New tile</div>

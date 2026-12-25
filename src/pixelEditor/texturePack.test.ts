@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addAtlasTiles, allTransparent, emptyPack, frameBump, greyHeights, removeTile, restoreTile, uniqueName } from "./texturePack";
+import { addAtlasTiles, addTileCopies, allTransparent, emptyPack, frameBump, greyHeights, removeTile, removeTiles, restoreTile, restoreTiles, uniqueName } from "./texturePack";
 import { packShelves } from "./packing";
 import { spriteForObject } from "../engine/placeholderAtlas";
 import { PALETTE } from "../palette";
@@ -69,12 +69,31 @@ describe("deleting a tile and putting it back", () => {
     expect(removeTile(p, "nope")).toBeNull();
   });
 
+  it("deletes several at once, and undoes to the same pack in any order", () => {
+    for (const ids of [["a", "c"], ["c", "a"], ["b", "nope", "a", "c"]]) {
+      const r = removeTiles(p, ids);
+      expect(r.pack.tiles.map((t) => t.id)).toEqual(["a", "b", "c"].filter((id) => !ids.includes(id)));
+      expect(restoreTiles(r.pack, r.deleted)).toEqual(p);
+    }
+  });
+
   it("doesn't take back a name or a role that is in use by then", () => {
     const r = removeTile(p, "b")!;
     const later = { ...r.pack, tiles: [...r.pack.tiles, { ...tile("b"), id: "new" }], roles: { ...r.pack.roles, wallTile: "c" } };
     const back = restoreTile(later, r.deleted);
     expect(back.tiles.map((t) => t.name)).toEqual(["a", "b-2", "c", "b"]);
     expect(back.roles).toEqual({ wallTile: "c", floorTile: "a", ceilTile: "b-2", topTile: "" });
+  });
+});
+
+describe("copying tiles into a pack", () => {
+  it("adds them at the end, numbers taken names and leaves the pack's own tiles and roles alone", () => {
+    const p = { ...emptyPack(), tiles: [tile("a/wall")], roles: { wallTile: "a/wall", floorTile: "", ceilTile: "" } };
+    const r = addTileCopies(p, [tile("a/wall"), tile("door")], (t) => ({ ...t, id: `copy ${t.id}` }));
+    expect(r.pack.tiles.map((t) => [t.id, t.name])).toEqual([["a/wall", "a/wall"], ["copy a/wall", "a/wall-2"], ["copy door", "door"]]);
+    expect(r.renamed).toBe(1);
+    expect(r.pack.roles).toEqual(p.roles);
+    expect(p.tiles).toHaveLength(1);
   });
 });
 

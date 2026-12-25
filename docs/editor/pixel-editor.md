@@ -35,8 +35,14 @@ ac-dc-edit's atlas editor.
 - **Snap to palette:** replaces each pixel with the nearest swatch colour (the level palette) by squared RGB distance.
   Alpha is thresholded at 128.
 - **Undo/redo:** per tile, 50 steps, Ctrl+Z / Ctrl+Y. A step covers the colours and the height layer.
-- **Undo delete** (below the tile list) puts the last deleted tile back in its place, with its roles, attributes,
-  height and undo steps. Ctrl+Z does too when the delete came after the selected tile's last step. It can't be redone.
+- **Selecting several tiles:** Ctrl+click adds or removes one, Shift+click selects from the tile being edited to the
+  clicked one. Painting and the other tools still change only the tile being edited.
+- **Copy to…** (below the tile list) copies the selected tiles, with their heights, bump and attributes, into another
+  pack or a new one, and leaves this pack open. A name the other pack has gets a number, so nothing is overwritten. That
+  pack's roles don't change.
+- **Delete … tiles** deletes the selected tiles, as one step for **Undo delete**.
+- **Undo delete** (below the tile list) puts back what the last delete took, in place, with roles, attributes, height
+  and undo steps. Ctrl+Z does too when the delete came after the selected tile's last step. It can't be redone.
   It lasts until the dialog closes or another pack opens.
 - **Palette:** the active level's colour palette (section 4.6), taken when the pack loads and each time the editor
   opens; the pack's stored palette is ignored. **Level palette** resets the swatches to the active level's palette. The
