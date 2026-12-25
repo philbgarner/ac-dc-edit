@@ -470,4 +470,14 @@ export interface Project {
    * on every change, never mutated: the autosave writes the images only when the array is a new one.
    */
   skies?: SkyDef[];
+  /**
+   * The texture pack the project is made with. The pack itself is stored apart, in the browser. The name
+   * finds it again where it has another id (exported and imported on another machine). Absent = not known.
+   */
+  texturePack?: TexturePackRef;
+}
+
+export interface TexturePackRef {
+  id: string;
+  name: string;
 }

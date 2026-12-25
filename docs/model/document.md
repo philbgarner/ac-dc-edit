@@ -12,6 +12,7 @@ interface Project {
   gameplay: GameplaySettings; // play settings, see below
   fluids?: FluidTypeDef[];    // the Water source's fluid types (built-ins edited, plus custom ones); absent = the built-ins. See "Fluids" below
   skies?: SkyDef[];           // skyboxes the levels can show, at most 16; absent = none. Replaced as a whole on every change (the autosave compares by reference)
+  texturePack?: { id: string; name: string }; // the texture pack it is made with (section 9); the pack is stored apart. Absent = not known
 }
 
 // A sky (src/model/sky.ts). faces: px east, nx west, py up, ny down, pz south, nz north; each a square PNG data

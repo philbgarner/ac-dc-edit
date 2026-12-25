@@ -14,8 +14,8 @@ import { Select } from "../controls/Select";
 import type { AtlasDraft, AttributeType, PixelTool, TileAttribute, TileDraft, TileRoles } from "../../pixelEditor/types";
 import { flipCanvas, quantizeToPalette } from "../../pixelEditor/pixelOps";
 import {
-  copyCanvasToClipboard, createBlankCanvas, emptyPack, exportPack, heightFromImage, imageFromClipboard, imageFromFile, imageFromPasteEvent,
-  MAX_TILE, newHeightCanvas, newId, tileFromImage, tilesFromAtlas, uniqueName,
+  addAtlasTiles, copyCanvasToClipboard, createBlankCanvas, emptyPack, exportPack, heightFromImage, imageFromClipboard, imageFromFile, imageFromPasteEvent,
+  MAX_TILE, newHeightCanvas, newId, removeTile, restoreTile, tileFromImage, tilesFromAtlas, uniqueName, type DeletedTile,
 } from "../../pixelEditor/texturePack";
 import type { PackInfo } from "../../pixelEditor/packLibrary";
 import { clampTileBump, heightsFromRgba, shadeTileRgba, sobelNormals, TILE_BUMP_MAX, TILE_BUMP_MIN, TILE_BUMP_STEP } from "../../pixelEditor/normalMap";
@@ -71,6 +71,8 @@ const VIEWS: { id: View; label: string; title: string }[] = [
 ];
 
 interface Snapshot {
+  /** When it was taken, on the clock tile deletions use too: Ctrl+Z undoes the later of the two. */
+  at: number;
   width: number;
   height: number;
   data: ImageData;
@@ -134,6 +136,12 @@ export default function TexturePackModal({
   packRef.current = pack;
   const history = useRef(new Map<string, { undo: Snapshot[]; redo: Snapshot[] }>());
 
+  /** Deleted tiles, the last one at the end. Their undo steps stay in `history`. */
+  const [deleted, setDeleted] = useState<(DeletedTile & { at: number })[]>([]);
+  const deletedRef = useRef(deleted);
+  deletedRef.current = deleted;
+  const clock = useRef(0);
+
   const selected = pack.tiles.find((t) => t.id === selectedId) ?? null;
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
@@ -171,6 +179,7 @@ export default function TexturePackModal({
     return s;
   };
   const snap = (t: TileDraft): Snapshot => ({
+    at: ++clock.current,
     width: t.width,
     height: t.height,
     data: t.canvas.getContext("2d")!.getImageData(0, 0, t.width, t.height),
@@ -199,9 +208,23 @@ export default function TexturePackModal({
     touchTile(t.id, { canvas, width: sn.width, height: sn.height, heightMap });
   }
 
+  /** Put the last deleted tile back and select it. */
+  const undoDelete = useCallback(() => {
+    const d = deletedRef.current[deletedRef.current.length - 1];
+    if (!d) return;
+    // Kept current at once, so holding Ctrl+Z never puts a tile back twice.
+    deletedRef.current = deletedRef.current.slice(0, -1);
+    setDeleted(deletedRef.current);
+    packRef.current = restoreTile(packRef.current, d);
+    update(packRef.current);
+    setSelectedId(d.tile.id);
+  }, [update]);
+
   const undo = useCallback(() => {
     const t = selectedRef.current;
     const s = t && history.current.get(t.id);
+    const lastDelete = deletedRef.current[deletedRef.current.length - 1];
+    if (lastDelete && lastDelete.at > (s?.undo[s.undo.length - 1]?.at ?? 0)) return undoDelete();
     const sn = s?.undo.pop();
     if (!t || !s || !sn) return;
     s.redo.push(snap(t));
@@ -241,14 +264,11 @@ export default function TexturePackModal({
   }
 
   function handleDeleteTile(id: string) {
-    const tiles = pack.tiles.filter((t) => t.id !== id);
-    const name = pack.tiles.find((t) => t.id === id)?.name;
-    const roles = { ...pack.roles };
-    for (const k of Object.keys(roles) as (keyof TileRoles)[]) if (roles[k] === name) roles[k] = "";
-    update({ ...pack, tiles, roles });
-    history.current.delete(id);
-    for (const k of [...blankHeights.current.keys()]) if (k.startsWith(`${id}:`)) blankHeights.current.delete(k);
-    if (selectedId === id) setSelectedId(tiles[0]?.id ?? null);
+    const r = removeTile(pack, id);
+    if (!r) return;
+    update(r.pack);
+    setDeleted([...deleted, { ...r.deleted, at: ++clock.current }].slice(-MAX_UNDO));
+    if (selectedId === id) setSelectedId((r.pack.tiles[r.deleted.index] ?? r.pack.tiles[r.deleted.index - 1])?.id ?? null);
   }
 
   function duplicateTile(t: TileDraft) {
@@ -457,14 +477,8 @@ export default function TexturePackModal({
     const atlas = await pickAtlas();
     if (!atlas) return;
     const { tiles, roles, png, heightPng } = atlas;
-    let p = packRef.current;
-    const renamed = tiles.map((t) => {
-      const name = uniqueName(p, t.name);
-      p = { ...p, tiles: [...p.tiles, { ...t, name }] };
-      return { ...t, name };
-    });
-    update({ ...p, roles: roles && !pack.tiles.length ? roles : p.roles });
-    setSelectedId(renamed[0]?.id ?? selectedId);
+    update(addAtlasTiles(packRef.current, tiles, roles));
+    setSelectedId(tiles[0]?.id ?? selectedId);
     say(`Imported ${tiles.length} tiles from ${png.name}${heightPng ? ` with heights from ${heightPng.name}` : ""}`);
   }
 
@@ -582,6 +596,11 @@ export default function TexturePackModal({
             })}
             {!pack.tiles.length && <span className={base.muted}>No tiles yet. Create one, import images, or paste with Ctrl+V.</span>}
           </div>
+          {deleted.length > 0 && (
+            <button onClick={undoDelete} title="Put the last deleted tile back, until this window closes or another pack opens">
+              Undo delete "{deleted[deleted.length - 1].tile.name}"
+            </button>
+          )}
           <div className={base.palGroup}>New tile</div>
           <input placeholder="name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleNewTile()} />
           <div className={base.row}>
@@ -627,7 +646,7 @@ export default function TexturePackModal({
                     <input type="color" value={secondary} onChange={(e) => setSecondary(e.target.value)} title="Secondary (right click)" />
                   </>
                 )}
-                <button disabled={!hist?.undo.length} onClick={undo} title="Ctrl+Z">Undo</button>
+                <button disabled={!hist?.undo.length && !deleted.length} onClick={undo} title="Ctrl+Z">Undo</button>
                 <button disabled={!hist?.redo.length} onClick={redo} title="Ctrl+Y">Redo</button>
               </div>
               <div className={base.row} style={{ alignSelf: "stretch", flexWrap: "wrap" }}>

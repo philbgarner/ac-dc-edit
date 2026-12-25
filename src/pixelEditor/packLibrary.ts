@@ -1,4 +1,5 @@
 /** The list of saved texture packs (pure helpers; storage is in texturePack.ts). */
+import type { TexturePackRef } from "../model/types";
 import type { AtlasDraft } from "./types";
 
 export interface PackInfo {
@@ -25,6 +26,17 @@ export function withOpenPack(packs: readonly PackInfo[], open: PackInfo): PackIn
 export function packAfterDelete(packs: readonly PackInfo[], id: string): string | null {
   const i = packs.findIndex((p) => p.id === id);
   return (packs[i + 1] ?? packs[i - 1])?.id ?? null;
+}
+
+/**
+ * The saved pack a project was made with: the one with its id, else the only one with its name (a pack
+ * imported on another machine has a new id). Null when there is none, or several share the name.
+ */
+export function findProjectPack(packs: readonly PackInfo[], ref: TexturePackRef): PackInfo | null {
+  const byId = packs.find((p) => p.id === ref.id);
+  if (byId) return byId;
+  const named = packs.filter((p) => p.name.toLowerCase() === ref.name.toLowerCase());
+  return named.length === 1 ? named[0] : null;
 }
 
 /** `base` made safe for file names and, if a pack already has that name, numbered ("bricks-2"). */

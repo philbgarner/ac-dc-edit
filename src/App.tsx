@@ -6,7 +6,7 @@ import { rotatedNamesNeeded, type AtlasBundle, type RotationNeed } from "./engin
 import {
   bundleForPack, copyPack, deletePack, emptyPack, listPacks, loadActivePack, loadPack, packFiles, savePack, setActivePack,
 } from "./pixelEditor/texturePack";
-import { packAfterDelete, packInfo, uniquePackName, withOpenPack, type PackInfo } from "./pixelEditor/packLibrary";
+import { findProjectPack, packAfterDelete, packInfo, uniquePackName, withOpenPack, type PackInfo } from "./pixelEditor/packLibrary";
 import type { AtlasDraft } from "./pixelEditor/types";
 import { exportGame, skyFilesFor } from "./export/exportGame";
 import { buildGameZip, ZIP_PACK_NAME } from "./export/gameZip";
@@ -55,6 +55,9 @@ export default function App() {
   const skyImages = useSkyImages(store.project.skies);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pack, setPack] = useState<AtlasDraft | null>(null);
+  /** The open pack, for handlers made in an earlier render (Ctrl+S). */
+  const packRef = useRef(pack);
+  packRef.current = pack;
   const [savedPacks, setSavedPacks] = useState<PackInfo[]>([]);
   const [showTextures, setShowTextures] = useState(false);
   const [showNewGame, setShowNewGame] = useState(false);
@@ -85,17 +88,16 @@ export default function App() {
     }
   }, [store]);
 
-  // Texture pack → atlas, and autosave restore.
+  // Autosave restore, then the project's texture pack → atlas.
   useEffect(() => {
-    loadActivePack(store.activePalette)
-      .catch((e) => {
-        console.warn("Texture pack restore failed:", e);
-        return null;
-      })
-      .then(async (p) => {
-        setPack(p ?? emptyPack(store.activePalette));
-        await buildAtlas(p);
-      });
+    const restorePack = async () => {
+      const ref = store.project.texturePack;
+      const own = ref && findProjectPack(await listPacks(), ref);
+      const p = own ? await loadPack(own.id, store.activePalette).catch(() => null) : null;
+      if (!p) return loadActivePack(store.activePalette);
+      await setActivePack(p.id);
+      return p;
+    };
     loadAutosave()
       .then((p) => {
         if (p) {
@@ -107,7 +109,16 @@ export default function App() {
         console.warn("Autosave restore failed:", e);
         store.setStatus("Couldn't restore autosave — starting fresh");
       })
-      .finally(() => setLoaded(true));
+      .finally(() => setLoaded(true))
+      .then(restorePack)
+      .catch((e) => {
+        console.warn("Texture pack restore failed:", e);
+        return null;
+      })
+      .then(async (p) => {
+        setPack(p ?? emptyPack(store.activePalette));
+        await buildAtlas(p);
+      });
   }, [store, buildAtlas]);
 
   // Debounced autosave on any change (after the initial restore, so we never clobber it).
@@ -187,8 +198,24 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store]);
 
+  /** Note in the project that it is made with pack `p`. */
+  function setProjectPack(p: AtlasDraft) {
+    const ref = store.project.texturePack;
+    if (ref?.id === p.id && ref.name === p.name) return;
+    store.project.texturePack = { id: p.id, name: p.name };
+    store.changed();
+  }
+
+  /** A project that names no pack is made with the open one, once that has tiles. */
+  function setUnknownProjectPack() {
+    const p = packRef.current;
+    if (p?.tiles.length && !store.project.texturePack) setProjectPack(p);
+  }
+
   function changePack(p: AtlasDraft) {
     setPack(p);
+    // Keeps the name up to date. A project made with another pack (one that isn't saved here) keeps that.
+    if (!store.project.texturePack || store.project.texturePack.id === p.id) setProjectPack(p);
     unsavedPack.current = p;
     if (packSaveTimer.current) clearTimeout(packSaveTimer.current);
     packSaveTimer.current = setTimeout(() => {
@@ -235,9 +262,31 @@ export default function App() {
       throw new Error("that pack is no longer saved (deleted in another tab?)");
     }
     await showPack(next, false);
+    setProjectPack(next);
   }
 
-  const addPack = (p: AtlasDraft) => showPack({ ...p, name: uniquePackName(allPacks, p.name) }, true);
+  async function addPack(p: AtlasDraft) {
+    const next = { ...p, name: uniquePackName(allPacks, p.name) };
+    await showPack(next, true);
+    setProjectPack(next);
+  }
+
+  /** After a project is opened: offer its texture pack when another is open. Returns a note for the status line. */
+  async function offerProjectPack(): Promise<string> {
+    const ref = store.project.texturePack;
+    const open = packRef.current;
+    if (!ref || !open) return "";
+    const own = findProjectPack(withOpenPack(await listPacks(), packInfo(open)), ref);
+    if (!own) return ` — its texture pack "${ref.name}" isn't saved in this browser`;
+    if (own.id !== open.id && window.confirm(
+      `This project was made with the texture pack "${own.name}", but "${open.name}" is open.\n\nOK: open "${own.name}".\nCancel: use "${open.name}" for this project from now on.`,
+    )) {
+      await openPack(own.id);
+      return ` with texture pack "${own.name}"`;
+    }
+    setProjectPack(open);
+    return "";
+  }
 
   async function deleteOpenPack() {
     if (!pack) return;
@@ -251,6 +300,7 @@ export default function App() {
     await packSave.current.catch(() => {});
     unsavedPack.current = null;
     await deletePack(pack.id);
+    // The project still names the deleted pack, so Export for game asks before it uses this one.
     await showPack(next, !saved);
   }
 
@@ -285,6 +335,7 @@ export default function App() {
   }
 
   function saveFile() {
+    setUnknownProjectPack();
     downloadText(`${safeFilename(store.project.meta.title)}.Roguelike.json`, projectToJson(store.project));
     store.setStatus("Project saved");
   }
@@ -297,10 +348,22 @@ export default function App() {
       store.setStatus("Project opened");
     } catch (e) {
       alert(`Couldn't open project: ${(e as Error).message}`);
+      return;
+    }
+    try {
+      store.setStatus(`Project opened${await offerProjectPack()}`);
+    } catch (e) {
+      store.setStatus(`Project opened, but not its texture pack: ${(e as Error).message}`);
     }
   }
 
   async function exportForGame() {
+    const ref = store.project.texturePack;
+    if (pack && ref && ref.id !== pack.id) {
+      const using = pack.tiles.length ? `with "${pack.name}"` : "without textures";
+      if (!window.confirm(`This project was made with the texture pack "${ref.name}", which isn't open. Export ${using} instead?`)) return;
+    }
+    setUnknownProjectPack();
     try {
       store.setStatus("Exporting…");
       const bundle = await exportGame(store.project, atlas ?? undefined);

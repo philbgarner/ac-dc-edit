@@ -62,7 +62,9 @@ version 15 (level file 9, game export 11) added open sky cells (`ceilH` -128), `
 `Level.skyWalls`, all optional: older files have none and look the same, with no migration. The version went up so that
 an older build refuses the file: it would draw a sky cell as a very tall shaft. On load `normaliseSkies` keeps skies
 with a unique id and PNG data URLs, at most 16; a `skyId` that names none of them is dropped, and `skyWalls` is rounded
-and clamped to 1–4 (0 or anything else is dropped). The texture pack is **not** included.
+and clamped to 1–4 (0 or anything else is dropped). The texture pack is **not** included: the
+optional `texturePack` (`{ id, name }`, no version bump, dropped on load without a string id and name) only says which
+one the project is made with (section 9).
 
 `ItemDef.tint`, `ItemDef.tintStrength` and `ItemDef.effects` (written only when set, cleaned by `normaliseItem` on load;
 no version bump; the exported catalogue carries them), `ItemDef.variableQuality`, `ItemDef.article`, `ItemDef.use` and

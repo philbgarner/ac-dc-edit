@@ -7,7 +7,15 @@ The pack's wall, floor and ceiling roles are the fallback for every level that h
 Skirts take the same textures as the cell they are attached to.
 
 The editor keeps any number of packs and uses one at a time: the one open in the texture pack editor, which is also the
-one **Export for game** puts in the zip. Packs belong to the browser, not to the project.
+one **Export for game** puts in the zip. Packs are stored in the browser, not in the project file. The project only
+notes which pack it is made with (`Project.texturePack`, section 3): the one last opened or added in the editor, or, if
+it has none, the one open when it is saved, exported or its pack is edited.
+
+- **On load** the autosaved project's pack opens with it.
+- **Open** asks when the project's pack is saved here but another is open: OK opens it, Cancel makes the open one the
+  project's. If the pack isn't saved in this browser, the status line says so. It is found by id, else by name when
+  only one pack has that name.
+- **Export for game** asks first when the open pack isn't the project's.
 
 **Textures…** opens the texture pack editor. Its tile, canvas, palette and attribute functionality is ported from
 ac-dc-edit's atlas editor.
@@ -27,6 +35,9 @@ ac-dc-edit's atlas editor.
 - **Snap to palette:** replaces each pixel with the nearest swatch colour (the level palette) by squared RGB distance.
   Alpha is thresholded at 128.
 - **Undo/redo:** per tile, 50 steps, Ctrl+Z / Ctrl+Y. A step covers the colours and the height layer.
+- **Undo delete** (below the tile list) puts the last deleted tile back in its place, with its roles, attributes,
+  height and undo steps. Ctrl+Z does too when the delete came after the selected tile's last step. It can't be redone.
+  It lasts until the dialog closes or another pack opens.
 - **Palette:** the active level's colour palette (section 4.6), taken when the pack loads and each time the editor
   opens; the pack's stored palette is ignored. **Level palette** resets the swatches to the active level's palette. The
   default primary and secondary colours are the palette's last and first colours.
@@ -55,7 +66,9 @@ ac-dc-edit's atlas editor.
 - **Import atlas…** accepts a PNG and its TexturePacker-style JSON, selected together, plus optionally the pack's
   `<pack>.height.png` (any PNG whose name ends in `.height.png`). Each frame becomes a tile, and `frames[*].attributes`,
   `frames[*].bump` and `meta.RoguelikeRoles` are restored. With a height PNG, each frame's rect is cut from it into the
-  tile's height layer; a tile whose height rect is entirely transparent gets none.
+  tile's height layer; a tile whose height rect is entirely transparent gets none. Names are kept, so a frame named
+  `tiles/light0/brick_wall_stone` replaces that built-in tile; an image extension is dropped, and a name the pack
+  already has gets a number. The roles are only taken when the pack was empty.
 - **Export pack** downloads `<pack>.png` and `<pack>.json`. The JSON is a TexturePacker hash. Each frame carries an
   extra `attributes` object, and `meta.RoguelikeRoles` records the surface roles. Tiles are shelf-packed with 2 px
   padding. When any tile has a height layer it also downloads `<pack>.height.png` (the heights in the same frame layout;

@@ -1,4 +1,4 @@
-import type { CellLayers, Facing, ItemDef, Level, Link, LinkEvent, PlacedObject, Project, ToggleValue } from "./types";
+import type { CellLayers, Facing, ItemDef, Level, Link, LinkEvent, PlacedObject, Project, TexturePackRef, ToggleValue } from "./types";
 import { isRotationChoice, type RotationChoice } from "./cellRotation";
 import { LAYER_KEYS, PROJECT_VERSION } from "./types";
 import { normaliseItem } from "./items";
@@ -404,19 +404,27 @@ function emptyBottleTable(): Map<string, string> {
   return table;
 }
 
+/** The project's texture pack (optional, unversioned): dropped when it names no pack. */
+function normalisePackRef(v: unknown): TexturePackRef | undefined {
+  const { id, name } = (v ?? {}) as { id?: unknown; name?: unknown };
+  return typeof id === "string" && id && typeof name === "string" ? { id, name } : undefined;
+}
+
 export function deserializeProject(data: SerializedProject): Project {
   if (data.format !== "Roguelike-project") throw new Error("Not a Roguelike project file");
   if (data.version > PROJECT_VERSION)
     throw new Error(`Project version ${data.version} is newer than this editor (${PROJECT_VERSION})`);
-  const { format: _format, fluids: rawFluids, skies: rawSkies, ...rest } = data;
+  const { format: _format, fluids: rawFluids, skies: rawSkies, texturePack: rawPack, ...rest } = data;
   // Fluid types (optional, unversioned): cleaned; absent when they equal the built-in table.
   const fluids = normaliseFluids(rawFluids);
   // Skies (optional): cleaned; absent when none is left.
   const skies = normaliseSkies(rawSkies);
+  const texturePack = normalisePackRef(rawPack);
   const project: Project = {
     ...rest,
     ...(isDefaultFluids(fluids) ? {} : { fluids }),
     ...(skies ? { skies } : {}),
+    ...(texturePack ? { texturePack } : {}),
     version: PROJECT_VERSION,
     graphics: { ...DEFAULT_GRAPHICS, ...rest.graphics },
     // `mode` stays absent in older saves: effectiveMode() derives it from `realtime`.

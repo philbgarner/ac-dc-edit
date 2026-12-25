@@ -321,6 +321,59 @@ export function uniqueName(draft: AtlasDraft, base: string): string {
   for (let i = 2; ; i++) if (!taken.has(`${clean}-${i}`)) return `${clean}-${i}`;
 }
 
+/** `name` as it is, or numbered ("a/brick-2") when a tile already has it. */
+export function untakenName(draft: AtlasDraft, name: string): string {
+  const taken = new Set(draft.tiles.map((t) => t.name));
+  if (!taken.has(name)) return name;
+  for (let i = 2; ; i++) if (!taken.has(`${name}-${i}`)) return `${name}-${i}`;
+}
+
+/**
+ * `draft` with an atlas's tiles added. Names are kept, slashes and all, so a tile named after a built-in
+ * one ("tiles/light0/brick_wall_stone") replaces it; only an image extension goes, and a taken name is
+ * numbered. An empty pack also takes the atlas's roles, which follow their tiles' new names.
+ */
+export function addAtlasTiles(draft: AtlasDraft, tiles: readonly TileDraft[], roles?: Partial<AtlasDraft["roles"]>): AtlasDraft {
+  let next = draft;
+  const renamed = new Map<string, string>();
+  for (const t of tiles) {
+    const name = untakenName(next, t.name.replace(/\.(png|jpe?g|gif|webp|bmp)$/i, "") || "tile");
+    renamed.set(t.name, name);
+    next = { ...next, tiles: [...next.tiles, { ...t, name }] };
+  }
+  if (!roles || draft.tiles.length) return next;
+  const out = { ...draft.roles };
+  for (const k of Object.keys(out) as (keyof typeof out)[]) out[k] = renamed.get(roles[k] ?? "") ?? "";
+  return { ...next, roles: out };
+}
+
+/** A deleted tile, with what it takes to put it back. */
+export interface DeletedTile {
+  tile: TileDraft;
+  index: number;
+  /** The roles it had. */
+  roles: (keyof AtlasDraft["roles"])[];
+}
+
+/** Take a tile out of the pack, and out of the roles it had. Null when it isn't there. */
+export function removeTile(draft: AtlasDraft, id: string): { pack: AtlasDraft; deleted: DeletedTile } | null {
+  const index = draft.tiles.findIndex((t) => t.id === id);
+  if (index < 0) return null;
+  const tile = draft.tiles[index];
+  const had = (Object.keys(draft.roles) as (keyof AtlasDraft["roles"])[]).filter((k) => draft.roles[k] === tile.name);
+  const roles = { ...draft.roles };
+  for (const k of had) roles[k] = "";
+  return { pack: { ...draft, tiles: draft.tiles.filter((t) => t.id !== id), roles }, deleted: { tile, index, roles: had } };
+}
+
+/** Undo removeTile: numbered if its name was taken meanwhile, and without a role another tile has now. */
+export function restoreTile(draft: AtlasDraft, { tile, index, roles: had }: DeletedTile): AtlasDraft {
+  const name = untakenName(draft, tile.name);
+  const roles = { ...draft.roles };
+  for (const k of had) if (!roles[k]) roles[k] = name;
+  return { ...draft, roles, tiles: [...draft.tiles.slice(0, index), { ...tile, name }, ...draft.tiles.slice(index)] };
+}
+
 // ── System clipboard ───────────────────────────────────────────────────────────
 
 /** Image from a paste event (Ctrl+V), if it carries one. */

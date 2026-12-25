@@ -1224,3 +1224,12 @@ describe("skies", () => {
     for (const k of ["skyId", "skyWalls"]) expect(back.levels[0]).not.toHaveProperty(k);
   });
 });
+
+describe("the project's texture pack (no version bump)", () => {
+  const load = (texturePack: unknown) => deserializeProject({ ...serializeProject(createProject()), texturePack } as never);
+
+  it("round-trips, and is absent in older files or when malformed", () => {
+    expect(load({ id: "p1", name: "bricks", extra: 1 }).texturePack).toEqual({ id: "p1", name: "bricks" });
+    for (const bad of [undefined, null, "p1", {}, { id: "", name: "x" }, { id: 3, name: "x" }, { id: "p1" }]) expect(load(bad)).not.toHaveProperty("texturePack");
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { packAfterDelete, sortPacks, uniquePackName, withOpenPack, type PackInfo } from "./packLibrary";
+import { findProjectPack, packAfterDelete, sortPacks, uniquePackName, withOpenPack, type PackInfo } from "./packLibrary";
 
 const info = (id: string, name = id, tileCount = 0): PackInfo => ({ id, name, tileCount });
 const ids = (packs: PackInfo[]) => packs.map((p) => p.id);
@@ -22,6 +22,14 @@ describe("texture pack list", () => {
     expect(packAfterDelete(packs, "b")).toBe("c");
     expect(packAfterDelete(packs, "c")).toBe("b");
     expect(packAfterDelete([info("a")], "a")).toBeNull();
+  });
+
+  it("finds a project's pack by id, else by a name only one pack has", () => {
+    const packs = [info("a", "Cave"), info("b", "bricks"), info("c", "Bricks")];
+    expect(findProjectPack(packs, { id: "b", name: "cave" })?.id).toBe("b");
+    expect(findProjectPack(packs, { id: "gone", name: "cave" })?.id).toBe("a");
+    expect(findProjectPack(packs, { id: "gone", name: "bricks" })).toBeNull();
+    expect(findProjectPack(packs, { id: "gone", name: "other" })).toBeNull();
   });
 
   it("makes pack names safe and unused", () => {

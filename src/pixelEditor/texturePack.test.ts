@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allTransparent, emptyPack, frameBump, greyHeights, uniqueName } from "./texturePack";
+import { addAtlasTiles, allTransparent, emptyPack, frameBump, greyHeights, removeTile, restoreTile, uniqueName } from "./texturePack";
 import { packShelves } from "./packing";
 import { spriteForObject } from "../engine/placeholderAtlas";
 import { PALETTE } from "../palette";
@@ -37,6 +37,44 @@ describe("texture pack helpers", () => {
     expect(spriteForObject({ id: "m", kind: "monster", x: 0, z: 0, props: {} })).toBe("SB_MONSTER");
     expect(spriteForObject({ id: "m", kind: "monster", x: 0, z: 0, props: { sprite: "goblin_1" } })).toBe("goblin_1");
     expect(spriteForObject({ id: "t", kind: "trap", trapType: "darts", x: 0, z: 0, props: {} })).toBe("SB_TRAP_darts");
+  });
+});
+
+describe("adding an atlas", () => {
+  const names = (p: { tiles: TileDraft[] }) => p.tiles.map((t) => t.name);
+
+  it("keeps names with slashes, drops image extensions and numbers taken names", () => {
+    const p = { ...emptyPack(), tiles: [tile("a/brick")] };
+    expect(names(addAtlasTiles(p, [tile("a/brick"), tile("tiles/light0/wall"), tile("door.png"), tile("v1.5")]))).toEqual(
+      ["a/brick", "a/brick-2", "tiles/light0/wall", "door", "v1.5"]);
+  });
+
+  it("gives an empty pack the atlas's roles under the new names; other packs keep theirs", () => {
+    const roles = { wallTile: "a/wall", floorTile: "floor.png", ceilTile: "missing" };
+    const tiles = [tile("a/wall"), tile("floor.png")];
+    expect(addAtlasTiles(emptyPack(), tiles, roles).roles).toEqual({ wallTile: "a/wall", floorTile: "floor", ceilTile: "", topTile: "" });
+    const p = { ...emptyPack(), tiles: [tile("mine")], roles: { wallTile: "mine", floorTile: "", ceilTile: "" } };
+    expect(addAtlasTiles(p, tiles, roles).roles).toEqual(p.roles);
+  });
+});
+
+describe("deleting a tile and putting it back", () => {
+  const p = { ...emptyPack(), tiles: [tile("a"), tile("b"), tile("c")], roles: { wallTile: "b", floorTile: "a", ceilTile: "b", topTile: "" } };
+
+  it("clears its roles, and undoes to the same pack", () => {
+    const r = removeTile(p, "b")!;
+    expect(r.pack.tiles.map((t) => t.id)).toEqual(["a", "c"]);
+    expect(r.pack.roles).toEqual({ wallTile: "", floorTile: "a", ceilTile: "", topTile: "" });
+    expect(restoreTile(r.pack, r.deleted)).toEqual(p);
+    expect(removeTile(p, "nope")).toBeNull();
+  });
+
+  it("doesn't take back a name or a role that is in use by then", () => {
+    const r = removeTile(p, "b")!;
+    const later = { ...r.pack, tiles: [...r.pack.tiles, { ...tile("b"), id: "new" }], roles: { ...r.pack.roles, wallTile: "c" } };
+    const back = restoreTile(later, r.deleted);
+    expect(back.tiles.map((t) => t.name)).toEqual(["a", "b-2", "c", "b"]);
+    expect(back.roles).toEqual({ wallTile: "c", floorTile: "a", ceilTile: "b-2", topTile: "" });
   });
 });
 
