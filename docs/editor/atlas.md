@@ -52,7 +52,13 @@ In addition:
   placeholder pack), tops default to None, so an older project draws none.
 - **Per-object sprites.** Any object whose `props.sprite` is set uses that atlas name instead of its placeholder.
   Stairs, furniture, monsters, loot and every trap or trigger (except doors, which have their own frame and pane) expose
-  this in the Inspector as a thumbnail picker.
+  this in the Inspector as a sprite picker.
+- **Sprite picker.** Every sprite and texture field, also in New game and the preview's debugger, is a button with the
+  sprite's picture and name that opens the same window. Folders are on the left with their sprite counts, and below them
+  is a large preview of the sprite under the pointer or highlight, with its full name and size in pixels. The search
+  looks in every folder until one is clicked. The arrow keys move the highlight, Enter chooses it and Esc closes only
+  this window. The last 12 sprites chosen are listed as **Recent**. Recent sprites and the thumbnail size are kept in
+  the browser, not in the project. The rules are in `src/components/controls/spritePicking.ts`.
 - **No sprite.** Every sprite param (`sprite`, `midSprite`, `extendedSprite`, `brokenSprite`, `onSprite`,
   `pressedSprite`, `openedSprite`, a placed Item's `sprite`) can be set to **(none)** in the Inspector, which stores
   `null` in `props` (kept as `null` in saved projects and exports; blank `""` keeps meaning placeholder or default art,

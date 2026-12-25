@@ -4,6 +4,7 @@
  * the session-only prop overlay, and each can be saved back to the project explicitly.
  */
 import { useState, type MouseEvent, type ReactNode } from "react";
+import type { AtlasBundle } from "../../engine/placeholderAtlas";
 import type { EditorStore } from "../../model/store";
 import type { Facing } from "../../model/types";
 import { FLUID_LEVELS_PER_STEP } from "../../model/fluids";
@@ -45,6 +46,7 @@ export interface DebugPaneProps {
   snap: SessionSnapshot | null;
   overlay: PropOverlay;
   store: EditorStore;
+  atlas: AtlasBundle;
   prefs: PreviewPrefs;
   onPrefs: (patch: Partial<PreviewPrefs>) => void;
   onSection: (id: string, open: boolean) => void;
@@ -270,7 +272,7 @@ export default function DebugPane(props: DebugPaneProps) {
 
           <Section id="selected" title="Selected" prefs={prefs} onSection={onSection}>
             <SelectedSection
-              snap={snap} selected={props.selected} session={session} overlay={overlay} store={store}
+              snap={snap} selected={props.selected} session={session} overlay={overlay} store={store} atlas={props.atlas}
               onOverlay={props.onOverlay} onShowInEditor={props.onShowInEditor}
             />
           </Section>

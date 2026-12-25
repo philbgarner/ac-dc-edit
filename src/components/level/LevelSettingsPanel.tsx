@@ -50,7 +50,7 @@ export default function LevelSettingsPanel({ store, atlas }: { store: EditorStor
       <SkyPanel store={store} />
       {SURFACE_ROWS.map(({ key, label }) => (
         <DefaultTextureSelect
-          key={key} surface={key} label={label} value={level.defaultTextures?.[key]} atlas={atlas}
+          key={key} store={store} surface={key} label={label} value={level.defaultTextures?.[key]} atlas={atlas}
           title={key === "topTile"
             ? `Default top texture for "${level.name}": the cap seen from above, on rock and on the outside of ceilings (cells with no top of their own). None = no caps`
             : `Default ${label.toLowerCase()} texture for "${level.name}" (cells with no texture of their own)`}

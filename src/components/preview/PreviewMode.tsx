@@ -394,6 +394,7 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
         if (e.code === "Escape") { e.preventDefault(); (e.target as HTMLElement).blur(); }
         return;
       }
+      if (store.modalOpen) return; // a window over the preview (the sprite picker)
       // An open talk takes the keys: Enter/Space page on, 1-4 choose (last page), Escape closes it.
       const t = talkRef.current;
       const s = sessionRef.current;
@@ -558,7 +559,7 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
   const pane = prefs.open && (
     <div key="pane" className={styles.debugDock} style={side ? { width: paneSize } : { height: paneSize }}>
       <DebugPane
-        session={session} snap={snap} overlay={overlay} store={store}
+        session={session} snap={snap} overlay={overlay} store={store} atlas={atlas}
         prefs={prefs} onPrefs={updatePrefs} onSection={setSection}
         log={debugLog.log} rawLog={debugLog.raw}
         selected={selected} onSelect={setSelected}

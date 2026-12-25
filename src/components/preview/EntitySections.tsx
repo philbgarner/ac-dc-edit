@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { AtlasBundle } from "../../engine/placeholderAtlas";
 import type { EditorStore } from "../../model/store";
 import type { Facing, Level, PlacedObject } from "../../model/types";
 import type { FurnitureSnapshot, MonsterSnapshot, Session, SessionSnapshot, TrapSnapshot } from "../../runtime/session";
@@ -11,6 +12,7 @@ import { DamageTypeChecks } from "../controls/DamageTypeChecks";
 import { Row } from "../controls/Panel";
 import { FloatInput, IntInput, TextInput } from "../controls/Inputs";
 import { PaletteColorPicker } from "../controls/PaletteColorPicker";
+import { SpritePicker } from "../controls/SpritePicker";
 import { normaliseHex } from "../controls/paletteColor";
 import { ANY_FLUID, effectiveFluids } from "../../model/fluids";
 import { VISUAL_PROP_KEYS, type PropOverlay } from "./propOverlay";
@@ -144,12 +146,13 @@ interface SelectedProps {
   session: Session;
   overlay: PropOverlay;
   store: EditorStore;
+  atlas: AtlasBundle;
   /** The overlay changed (re-render). */
   onOverlay: () => void;
   onShowInEditor: (levelId: string, id: string) => void;
 }
 
-export function SelectedSection({ snap, selected, session, overlay, store, onOverlay, onShowInEditor }: SelectedProps) {
+export function SelectedSection({ snap, selected, session, overlay, store, atlas, onOverlay, onShowInEditor }: SelectedProps) {
   const [err, setErr] = useState<string | null>(null);
   const tryDo = (fn: () => unknown) => {
     try {
@@ -216,7 +219,7 @@ export function SelectedSection({ snap, selected, session, overlay, store, onOve
 
       {piece
         ? <div className={base.muted}>Dropped by falling block "{sealBlockIdOf(id)}": edit its Dropped furniture there.</div>
-        : <PropsEditor o={o} levelId={levelId} overlay={overlay} store={store} onOverlay={onOverlay} tryDo={tryDo} />}
+        : <PropsEditor o={o} levelId={levelId} overlay={overlay} store={store} atlas={atlas} onOverlay={onOverlay} tryDo={tryDo} />}
 
       <div className={base.palGroup}>Actions</div>
       <div className={styles.debugButtons}>
@@ -338,8 +341,8 @@ function TrapRuntime({ t, tryDo, session, pieces }: { t: TrapSnapshot; tryDo: Tr
 
 const NAME_PARAM: ParamSchema = { key: "name", label: "Name", type: "text", default: "" };
 
-function PropsEditor({ o, levelId, overlay, store, onOverlay, tryDo }: {
-  o: PlacedObject; levelId: string; overlay: PropOverlay; store: EditorStore; onOverlay: () => void; tryDo: TryDo;
+function PropsEditor({ o, levelId, overlay, store, atlas, onOverlay, tryDo }: {
+  o: PlacedObject; levelId: string; overlay: PropOverlay; store: EditorStore; atlas: AtlasBundle; onOverlay: () => void; tryDo: TryDo;
 }) {
   const params = [NAME_PARAM, ...paramsFor(o.kind, o.trapType)];
   const keys = overlay.overriddenKeys(levelId, o.id);
@@ -373,7 +376,7 @@ function PropsEditor({ o, levelId, overlay, store, onOverlay, tryDo }: {
         return (
           <div key={p.key} className={changed ? styles.debugChanged : undefined}>
             <Row label={`${changed ? "● " : ""}${p.label}`} title={p.help}>
-              <PropInput p={p} value={o.props[p.key]} onChange={(v) => set(p.key, v)} store={store} />
+              <PropInput p={p} value={o.props[p.key]} onChange={(v) => set(p.key, v)} store={store} atlas={atlas} />
               {changed && <button title="Save to project (undoable in the editor)" onClick={() => save(rowKeys)}>⤒</button>}
               {changed && <button title="Revert to the project's value" onClick={() => revert(rowKeys)}>↺</button>}
             </Row>
@@ -385,7 +388,7 @@ function PropsEditor({ o, levelId, overlay, store, onOverlay, tryDo }: {
   );
 }
 
-function PropInput({ p, value, onChange, store }: { p: ParamSchema; value: unknown; onChange: (v: unknown) => void; store: EditorStore }) {
+function PropInput({ p, value, onChange, store, atlas }: { p: ParamSchema; value: unknown; onChange: (v: unknown) => void; store: EditorStore; atlas: AtlasBundle }) {
   switch (p.type) {
     case "damageTypes":
       return <div className={base.grow}><DamageTypeChecks label="" title={p.help} options={p.options ?? []} value={value} onChange={onChange} /></div>;
@@ -422,12 +425,10 @@ function PropInput({ p, value, onChange, store }: { p: ParamSchema; value: unkno
       // none (null) draws nothing in play; blank is the placeholder or default art.
       const none = value === null;
       return (
-        <>
-          <TextInput value={none ? "" : String(value ?? "")} onChange={onChange} placeholder={none ? "(none)" : "(placeholder)"} />
-          {!p.noNone && (
-            <Checkbox title="No sprite: draws nothing in play (blank = placeholder)" checked={none} onChange={(on) => onChange(on ? null : "")} label="none" />
-          )}
-        </>
+        <SpritePicker
+          store={store} atlas={atlas} names={atlas.spriteNames} value={none ? "" : String(value ?? "")} onChange={onChange}
+          blankLabel="(placeholder)" title={p.label} none={p.noNone ? undefined : { active: none, onPick: () => onChange(null) }}
+        />
       );
     }
     case "itemList": {

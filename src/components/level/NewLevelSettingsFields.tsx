@@ -1,4 +1,5 @@
 import type { AtlasBundle } from "../../engine/placeholderAtlas";
+import type { EditorStore } from "../../model/store";
 import {
   MAX_NEW_LEVEL_SIDE, MIN_LEVEL_SIDE, paletteChoiceIndex, SURFACE_ROWS, withDefaultTexture, type NewLevelSettings, type PaletteChoice,
 } from "../../model/levelSettings";
@@ -9,7 +10,8 @@ import DefaultTextureSelect from "./DefaultTextureSelect";
 import styles from "../../styles/level.module.css";
 
 /** A new level's size, palette and default textures. */
-export default function NewLevelSettingsFields({ value, onChange, atlas, palettes }: {
+export default function NewLevelSettingsFields({ store, value, onChange, atlas, palettes }: {
+  store: EditorStore;
   value: NewLevelSettings; onChange: (v: NewLevelSettings) => void;
   atlas: AtlasBundle | null; palettes: readonly PaletteChoice[];
 }) {
@@ -35,7 +37,7 @@ export default function NewLevelSettingsFields({ value, onChange, atlas, palette
       </div>
       {SURFACE_ROWS.map(({ key, label }) => (
         <DefaultTextureSelect
-          key={key} surface={key} label={label} value={value.defaultTextures[key]} atlas={atlas}
+          key={key} store={store} surface={key} label={label} value={value.defaultTextures[key]} atlas={atlas}
           title={`The new level's default ${label.toLowerCase()} texture`}
           onChange={(v) => onChange({ ...value, defaultTextures: withDefaultTexture(value.defaultTextures, key, v) })}
         />

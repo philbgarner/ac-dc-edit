@@ -51,7 +51,7 @@ export default function PromptLevelModal({ store, atlas, initial, onClose }: { s
   const cancel = useCallback(() => { if (!stop()) onClose(); }, [stop, onClose]);
 
   const running = phase === "running";
-  const levelFields = <NewLevelSettingsFields value={levelSettings} onChange={setLevelSettings} atlas={atlas} palettes={palettes} />;
+  const levelFields = <NewLevelSettingsFields store={store} value={levelSettings} onChange={setLevelSettings} atlas={atlas} palettes={palettes} />;
   const footer = (
     <>
       <span className={`${base.grow} ${error && error !== "Cancelled." ? base.warn : base.muted}`}>{running ? p.busyText : error ?? ""}</span>

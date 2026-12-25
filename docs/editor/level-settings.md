@@ -61,14 +61,14 @@ they do not follow palette edits (a hint says so). Unticking turns off only the 
 `showFloatingText` still draws. **Reset** puts the tick box and the colours back. See section 8 for what shows a number.
 
 **Level default textures.** The Level tab has Floor, Wall, Ceiling and Top texture rows for the current level, each a
-dropdown with a **Pack default** entry (the default). Top also has **None** (stored as `topTile: null`): the level draws
-no tops, except on cells with a top stack of their own (a cell set to None draws none either way). The Top default sits
-under a cell's own top stack like the others. A set texture replaces the pack's role for cells with no texture of their
-own (tile index 0) in that level only. Painted cells keep their stacks, layered over the level default: a stack with
-transparent pixels shows the level default beneath, and a four-layer stack drops the default (a surface holds at most
-four layers). Changing a default is undoable and doesn't touch painted cells. A name missing from the atlas is ignored
-(the pack default shows). Skirts follow the cell they belong to: a ceiling skirt (where the ceiling steps) uses the
-ceiling texture of the higher-ceiling cell, a floor skirt the floor texture of the higher-floor cell, and a wall skirt
-(above a short wall face) the open cell's own wall texture, which is normally the level default wall because the wall
-brush only paints solid cells. Tile index 0 means the level default, else the pack's role. There is no separate skirt
-setting.
+sprite picker (9.1) with a **Pack default** choice (the default). Top also has **None** (stored as `topTile: null`): the
+level draws no tops, except on cells with a top stack of their own (a cell set to None draws none either way). The Top
+default sits under a cell's own top stack like the others. A set texture replaces the pack's role for cells with no
+texture of their own (tile index 0) in that level only. Painted cells keep their stacks, layered over the level default:
+a stack with transparent pixels shows the level default beneath, and a four-layer stack drops the default (a surface
+holds at most four layers). Changing a default is undoable and doesn't touch painted cells. A name missing from the
+atlas is ignored (the pack default shows). Skirts follow the cell they belong to: a ceiling skirt (where the ceiling
+steps) uses the ceiling texture of the higher-ceiling cell, a floor skirt the floor texture of the higher-floor cell,
+and a wall skirt (above a short wall face) the open cell's own wall texture, which is normally the level default wall
+because the wall brush only paints solid cells. Tile index 0 means the level default, else the pack's role. There is no
+separate skirt setting.

@@ -74,7 +74,7 @@ export default function NewGameModal({ store, atlas, onSave, onClose }: { store:
           <Row label="Play mode" title="How time passes in the preview and the exported game">
             <Select<PlayMode> value={form.mode} options={PLAY_MODE_OPTIONS} onChange={(mode) => setForm((f) => ({ ...f, mode }))} />
           </Row>
-          <NewLevelSettingsFields value={form.level} onChange={(level) => setForm((f) => ({ ...f, level }))} atlas={atlas} palettes={palettes} />
+          <NewLevelSettingsFields store={store} value={form.level} onChange={(level) => setForm((f) => ({ ...f, level }))} atlas={atlas} palettes={palettes} />
           <Checkbox
             label="Copy settings from the current project" title="Graphics, gameplay and fluids"
             checked={form.copySettings} onChange={(on) => setForm((f) => setCopySettings(f, on, store.project))}
