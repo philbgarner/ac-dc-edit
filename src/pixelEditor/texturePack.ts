@@ -1,20 +1,26 @@
 /**
- * The user's texture pack: a set of editable pixel-art tiles (same draft
- * model as ac-dc-edit's atlas editor), persisted in IndexedDB and composited
- * into an atomic-core atlas source on top of the placeholder sprites.
+ * The user's texture packs: sets of editable pixel-art tiles (same draft
+ * model as ac-dc-edit's atlas editor), persisted in IndexedDB. One is active:
+ * it is composited into an atomic-core atlas source on top of the placeholder sprites.
  */
 import type { AtlasSource, TextureAtlasJson } from "atomic-core";
 import { compositeAtlasDraft } from "./compositeAtlas";
 import { clampTileBump } from "./normalMap";
 import { attributesFromRecord, type AtlasDraft, type TileAttribute, type TileDraft } from "./types";
 import { decodeRawImage } from "../engine/rawImage";
-import { loadRecord, saveRecord, downloadBlob, downloadText } from "../model/persistence";
+import { changeRecords, loadRecord, loadRecords, saveRecord, downloadBlob, downloadText } from "../model/persistence";
 import { createAtlasBundle, type AtlasBundle, type RotationNeed } from "../engine/placeholderAtlas";
 import type { HeightSource } from "../engine/normalAtlas";
 import type { PackFiles } from "../export/gameZip";
 import { PALETTE } from "../palette";
+import { packInfo, sortPacks, type PackInfo } from "./packLibrary";
 
-const PACK_KEY = "texturePack";
+/** Each pack is a record of its own, so two tabs editing different packs don't overwrite each other. */
+const PACK_PREFIX = "texturePack:";
+/** The id of the pack the editor uses. */
+const ACTIVE_KEY = "activeTexturePack";
+/** The only pack, from before there could be several. Copied into the list once, by loadActivePack. */
+const LEGACY_KEY = "texturePack";
 export const MAX_TILE = 512;
 
 interface StoredTile {
@@ -114,6 +120,24 @@ export function tileFromImage(name: string, img: CanvasImageSource & { width: nu
   return { id: newId(), name, width, height, canvas, attributes: [] };
 }
 
+/** A copy of `draft` under a new id and `name`, sharing no canvases with it. */
+export function copyPack(draft: AtlasDraft, name: string): AtlasDraft {
+  return {
+    id: newId(),
+    name,
+    palette: [...draft.palette],
+    roles: { ...draft.roles },
+    tiles: draft.tiles.map((t) => ({
+      ...t,
+      id: newId(),
+      canvas: tileFromImage(t.name, t.canvas).canvas,
+      attributes: structuredClone(t.attributes),
+      ...(t.heightMap ? { heightMap: tileFromImage(t.name, t.heightMap).canvas } : {}),
+    })),
+  };
+}
+
+/** Save the pack and make it the active one. */
 export async function savePack(draft: AtlasDraft): Promise<void> {
   const tiles: StoredTile[] = await Promise.all(
     draft.tiles.map(async (t) => ({
@@ -128,12 +152,47 @@ export async function savePack(draft: AtlasDraft): Promise<void> {
     })),
   );
   const stored: StoredPack = { id: draft.id, name: draft.name, palette: draft.palette, roles: draft.roles, tiles };
-  await saveRecord(PACK_KEY, stored);
+  await changeRecords({ [PACK_PREFIX + draft.id]: stored, [ACTIVE_KEY]: draft.id });
 }
 
-/** The saved pack, or null. Its swatches are `palette` (the active level's); the stored palette is ignored. */
-export async function loadPack(palette: readonly string[] = PALETTE): Promise<AtlasDraft | null> {
-  const s = await loadRecord<StoredPack>(PACK_KEY);
+/** The saved packs, sorted by name. */
+export async function listPacks(): Promise<PackInfo[]> {
+  return sortPacks((await loadRecords<StoredPack>(PACK_PREFIX)).map(packInfo));
+}
+
+export function setActivePack(id: string): Promise<void> {
+  return saveRecord(ACTIVE_KEY, id);
+}
+
+/** Delete a saved pack for good. */
+export async function deletePack(id: string): Promise<void> {
+  const legacy = await loadRecord<StoredPack>(LEGACY_KEY);
+  await changeRecords({}, [PACK_PREFIX + id, ...(legacy?.id === id ? [LEGACY_KEY] : [])]);
+}
+
+/**
+ * The active pack (see loadPack), or null when none is saved. The first call copies the single pack of
+ * older versions into the list; that record stays as it was, so an older version still finds its pack.
+ */
+export async function loadActivePack(palette: readonly string[] = PALETTE): Promise<AtlasDraft | null> {
+  let id = await loadRecord<string>(ACTIVE_KEY);
+  if (id === undefined) {
+    const legacy = await loadRecord<StoredPack>(LEGACY_KEY);
+    if (legacy) {
+      id = legacy.id;
+      await changeRecords({ [PACK_PREFIX + id]: legacy, [ACTIVE_KEY]: id });
+    }
+  }
+  const active = id === undefined ? null : await loadPack(id, palette);
+  if (active) return active;
+  // Deleted in another tab: use any other pack.
+  const [first] = await listPacks();
+  return first ? loadPack(first.id, palette) : null;
+}
+
+/** A saved pack, or null. Its swatches are `palette` (the active level's); the stored palette is ignored. */
+export async function loadPack(id: string, palette: readonly string[] = PALETTE): Promise<AtlasDraft | null> {
+  const s = await loadRecord<StoredPack>(PACK_PREFIX + id);
   if (!s) return null;
   const tiles = await Promise.all(
     s.tiles.map(async (t) => {
@@ -141,7 +200,7 @@ export async function loadPack(palette: readonly string[] = PALETTE): Promise<At
       const tile = tileFromImage(t.name, bitmap);
       const out: TileDraft = { ...tile, id: t.id, width: t.width, height: t.height, attributes: t.attributes };
       // A height that won't decode costs only that tile its height: a rejection here would fail the
-      // whole pack, and the editor's next autosave would write the empty fallback over the stored one.
+      // whole pack.
       const hb = t.heightMapBlob
         ? await decodeRawImage(t.heightMapBlob).catch((err: unknown) => {
             console.warn(`Texture pack: tile "${t.name}" has a height image that can't be read; loading it without one`, err);

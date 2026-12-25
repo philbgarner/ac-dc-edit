@@ -129,6 +129,31 @@ export async function loadRecord<T>(key: string): Promise<T | undefined> {
   });
 }
 
+/** Every record whose key starts with `prefix`. */
+export async function loadRecords<T>(prefix: string): Promise<T[]> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readonly");
+    const req = tx.objectStore(STORE).getAll(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+    req.onsuccess = () => resolve(req.result as T[]);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Write and delete several records together: all of it happens, or none. */
+export async function changeRecords(puts: Record<string, unknown>, deletes: readonly string[] = []): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    const records = tx.objectStore(STORE);
+    for (const [key, value] of Object.entries(puts)) records.put(value, key);
+    for (const key of deletes) records.delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
 export function downloadBlob(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

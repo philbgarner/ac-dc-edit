@@ -6,6 +6,9 @@ The pack's wall, floor and ceiling roles are the fallback for every level that h
 (`Level.defaultTextures`, section 4.6); brush stacks layer over the level default, which layers over nothing else.
 Skirts take the same textures as the cell they are attached to.
 
+The editor keeps any number of packs and uses one at a time: the one open in the texture pack editor, which is also the
+one **Export for game** puts in the zip. Packs belong to the browser, not to the project.
+
 **Textures…** opens the texture pack editor. Its tile, canvas, palette and attribute functionality is ported from
 ac-dc-edit's atlas editor.
 
@@ -41,6 +44,13 @@ ac-dc-edit's atlas editor.
 
 ## 9.4 Import and export
 
+- **Pack** (top left) lists the saved packs with their tile counts. Picking one saves the open pack, then opens and
+  applies the other. **Name** renames the open pack.
+- **New pack** starts an empty pack and **Duplicate pack** copies the open one. Both open the new pack.
+- **Import pack…** takes the same files as **Import atlas…** but makes a new pack of them, named after the PNG, with
+  tile names and roles unchanged.
+- **Delete pack** asks first, then deletes the open pack and all its tiles, and opens the next one (an empty pack if it
+  was the last). It can't be undone. Levels that named its tiles lose those textures.
 - **Import images…** creates one tile per image file.
 - **Import atlas…** accepts a PNG and its TexturePacker-style JSON, selected together, plus optionally the pack's
   `<pack>.height.png` (any PNG whose name ends in `.height.png`). Each frame becomes a tile, and `frames[*].attributes`,

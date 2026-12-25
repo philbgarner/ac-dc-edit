@@ -8,7 +8,9 @@ IndexedDB database `Roguelike-dc-edit`, object store `projects`:
 | --- | --- | --- |
 | `autosave` | Serialised project JSON string, without the skies | 800 ms after the last change |
 | `autosaveSkies` | The project's skies with their images (an empty list = none) | With `autosave`, only when the skies changed |
-| `texturePack` | Pack name, palette (ignored on load: the swatches are the active level's palette), roles, and tiles as PNG blobs with attributes (plus an optional height PNG blob and `bump` per tile, section 9.5) | 400 ms after the last change, and on Apply |
+| `texturePack:<id>` | One per texture pack: pack name, palette (ignored on load: the swatches are the active level's palette), roles, and tiles as PNG blobs with attributes (plus an optional height PNG blob and `bump` per tile, section 9.5) | 400 ms after the last change, on Apply, and before another pack opens |
+| `activeTexturePack` | The id of the pack in use | With each pack save, and when another pack opens |
+| `texturePack` | The single pack of older versions. Copied into the list once, when there is no `activeTexturePack`, and otherwise left alone; deleted along with its copy | Never |
 
 The autosave is restored on load. Persistence is per browser profile. Use project files and pack exports to move work
 between machines or collaborators.

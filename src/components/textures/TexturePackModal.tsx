@@ -2,19 +2,22 @@
  * Texture pack editor — ported from ac-dc-edit's AtlasEditorModal (tile list,
  * pixel canvas, palette, attributes, role assignment) with Roguelike extras:
  * system-clipboard paste/copy, per-tile undo, image/atlas import, flip,
- * snap-to-palette and PNG+JSON export.
+ * snap-to-palette and PNG+JSON export, and the list of saved packs (open,
+ * new, duplicate, import, rename, delete).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Modal from "../controls/Modal";
 import PixelCanvas from "./PixelCanvas";
 import { Checkbox } from "../controls/Checkbox";
 import { IntInput } from "../controls/Inputs";
+import { Select } from "../controls/Select";
 import type { AtlasDraft, AttributeType, PixelTool, TileAttribute, TileDraft, TileRoles } from "../../pixelEditor/types";
 import { flipCanvas, quantizeToPalette } from "../../pixelEditor/pixelOps";
 import {
-  copyCanvasToClipboard, createBlankCanvas, exportPack, heightFromImage, imageFromClipboard, imageFromFile, imageFromPasteEvent,
+  copyCanvasToClipboard, createBlankCanvas, emptyPack, exportPack, heightFromImage, imageFromClipboard, imageFromFile, imageFromPasteEvent,
   MAX_TILE, newHeightCanvas, newId, tileFromImage, tilesFromAtlas, uniqueName,
 } from "../../pixelEditor/texturePack";
+import type { PackInfo } from "../../pixelEditor/packLibrary";
 import { clampTileBump, heightsFromRgba, shadeTileRgba, sobelNormals, TILE_BUMP_MAX, TILE_BUMP_MIN, TILE_BUMP_STEP } from "../../pixelEditor/normalMap";
 import { pickFiles } from "../../model/persistence";
 import { isTyping } from "../../runtime/isTyping";
@@ -23,12 +26,21 @@ import styles from "../../styles/textures.module.css";
 
 interface Props {
   pack: AtlasDraft;
+  /** Every pack, the open one included, in list order. */
+  packs: readonly PackInfo[];
   /** The active level's colour palette (the "Level palette" button and the default colours). */
   palette: readonly string[];
   onChange: (pack: AtlasDraft) => void;
   /** Rebuild the live atlas from the pack. */
   onApply: (pack: AtlasDraft) => Promise<void>;
   onClose: () => void;
+  /** These save the open pack's edits first, and apply the pack they open. */
+  onOpenPack: (id: string) => Promise<void>;
+  /** Add a pack to the list (renamed if its name is taken) and open it. */
+  onAddPack: (pack: AtlasDraft) => Promise<void>;
+  onCopyPack: () => Promise<void>;
+  /** Delete the open pack and open another. */
+  onDeletePack: () => Promise<void>;
 }
 
 const TOOLS: { id: PixelTool; label: string; title: string; key: string }[] = [
@@ -93,7 +105,9 @@ function TileThumbnail({ tile }: { tile: TileDraft }) {
   return <canvas ref={ref} width={32} height={32} className={styles.thumb} />;
 }
 
-export default function TexturePackModal({ pack, palette, onChange, onApply, onClose }: Props) {
+export default function TexturePackModal({
+  pack, packs, palette, onChange, onApply, onClose, onOpenPack, onAddPack, onCopyPack, onDeletePack,
+}: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(pack.tiles[0]?.id ?? null);
   const [tool, setTool] = useState<PixelTool>("brush");
   const [color, setColor] = useState<string>(() => palette[palette.length - 1] ?? "#ffffff");
@@ -111,6 +125,9 @@ export default function TexturePackModal({ pack, palette, onChange, onApply, onC
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [applying, setApplying] = useState(false);
   const [dirty, setDirty] = useState(false);
+  /** A pack is being opened, added or deleted: no edits until it is done. The ref is for the window listeners. */
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [, setHistoryTick] = useState(0);
 
   const packRef = useRef(pack);
@@ -362,6 +379,7 @@ export default function TexturePackModal({ pack, palette, onChange, onApply, onC
   useEffect(() => {
     let shiftHeld = false;
     const onPaste = async (e: ClipboardEvent) => {
+      if (busyRef.current) return;
       if (isTyping(e.target) && !Array.from(e.clipboardData?.items ?? []).some((i) => i.type.startsWith("image/"))) return;
       const img = await imageFromPasteEvent(e);
       if (!img) {
@@ -373,7 +391,7 @@ export default function TexturePackModal({ pack, palette, onChange, onApply, onC
     };
     const onKey = (e: KeyboardEvent) => {
       shiftHeld = e.shiftKey;
-      if (isTyping(e.target)) return;
+      if (busyRef.current || isTyping(e.target)) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.code === "KeyZ") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (mod && e.code === "KeyY") { e.preventDefault(); redo(); return; }
@@ -416,27 +434,73 @@ export default function TexturePackModal({ pack, palette, onChange, onApply, onC
     if (files.length) { update(p); say(`Imported ${files.length} image(s)`); }
   }
 
-  async function importAtlas() {
+  /** Ask for an atlas's files and split them into tiles; null (with a message) when that fails. */
+  async function pickAtlas() {
     const files = await pickFiles(".png,.json,image/png,application/json");
     const isHeight = (f: File) => f.name.toLowerCase().endsWith(".height.png");
     const png = files.find((f) => !isHeight(f) && (f.type === "image/png" || f.name.toLowerCase().endsWith(".png")));
     const heightPng = files.find(isHeight);
     const json = files.find((f) => f.name.toLowerCase().endsWith(".json"));
-    if (!png || !json) return say("Pick both the atlas PNG and its JSON (select the two files together, plus its .height.png if it has one)", true);
+    if (!png || !json) {
+      say("Pick both the atlas PNG and its JSON (select the two files together, plus its .height.png if it has one)", true);
+      return null;
+    }
     try {
-      const { tiles, roles } = await tilesFromAtlas(png, await json.text(), heightPng);
-      let p = packRef.current;
-      const renamed = tiles.map((t) => {
-        const name = uniqueName(p, t.name);
-        p = { ...p, tiles: [...p.tiles, { ...t, name }] };
-        return { ...t, name };
-      });
-      update({ ...p, roles: roles && !pack.tiles.length ? roles : p.roles });
-      setSelectedId(renamed[0]?.id ?? selectedId);
-      say(`Imported ${tiles.length} tiles from ${png.name}${heightPng ? ` with heights from ${heightPng.name}` : ""}`);
+      return { ...(await tilesFromAtlas(png, await json.text(), heightPng)), png, heightPng };
     } catch (e) {
       say(`Import failed: ${(e as Error).message}`, true);
+      return null;
     }
+  }
+
+  async function importAtlas() {
+    const atlas = await pickAtlas();
+    if (!atlas) return;
+    const { tiles, roles, png, heightPng } = atlas;
+    let p = packRef.current;
+    const renamed = tiles.map((t) => {
+      const name = uniqueName(p, t.name);
+      p = { ...p, tiles: [...p.tiles, { ...t, name }] };
+      return { ...t, name };
+    });
+    update({ ...p, roles: roles && !pack.tiles.length ? roles : p.roles });
+    setSelectedId(renamed[0]?.id ?? selectedId);
+    say(`Imported ${tiles.length} tiles from ${png.name}${heightPng ? ` with heights from ${heightPng.name}` : ""}`);
+  }
+
+  // ── Packs ────────────────────────────────────────────────────────────────────
+
+  /** Run a pack list action. On success the dialog starts afresh with the pack it opened. */
+  async function changePacks(what: string, action: () => Promise<void>) {
+    if (busyRef.current || applying) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await action();
+    } catch (e) {
+      say(`${what} failed: ${(e as Error).message}`, true);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  /** An exported pack comes back as it was: tile names and roles unchanged. */
+  async function importPack() {
+    const atlas = await pickAtlas();
+    if (!atlas) return;
+    const fresh = emptyPack(palette);
+    await changePacks("Import", () => onAddPack({
+      ...fresh, name: atlas.png.name.replace(/\.png$/i, ""), tiles: atlas.tiles, roles: { ...fresh.roles, ...atlas.roles },
+    }));
+  }
+
+  function deleteOpenPack() {
+    const n = pack.tiles.length;
+    const what = `Delete the texture pack "${pack.name}"${n ? ` and its ${n} tile${n === 1 ? "" : "s"}` : ""}?`;
+    const uses = n ? " Levels that use its tiles lose those textures." : "";
+    if (!window.confirm(`${what}${uses} This can't be undone.`)) return;
+    void changePacks("Delete", onDeletePack);
   }
 
   async function apply() {
@@ -453,6 +517,7 @@ export default function TexturePackModal({ pack, palette, onChange, onApply, onC
   }
 
   async function close() {
+    if (busyRef.current) return;
     if (dirty) await apply();
     onClose();
   }
@@ -472,21 +537,33 @@ export default function TexturePackModal({ pack, palette, onChange, onApply, onC
           {message && <span className={`${base.grow} ${message.error ? styles.error : base.muted}`}>{message.text}</span>}
           {!message && <span className={`${base.grow} ${base.help}`}>Ctrl+V pastes an image into the tile (Shift+Ctrl+V: as a new tile) · Ctrl+C copies the tile · Ctrl+Z/Y undo/redo · X swaps colours</span>}
           <button onClick={() => void exportPack(pack)} disabled={!pack.tiles.length} title="Download PNG + JSON (+ .height.png when a tile has a height)">Export pack</button>
-          <button onClick={() => void apply()} disabled={applying} className={dirty ? base.active : ""}>{applying ? "Applying…" : "Apply"}</button>
-          <button onClick={() => void close()}>Close</button>
+          <button onClick={() => void apply()} disabled={applying || busy} className={dirty ? base.active : ""}>{applying ? "Applying…" : "Apply"}</button>
+          <button onClick={() => void close()} disabled={busy}>Close</button>
         </>
       }
     >
-      <div className={styles.modalBody}>
+      <div className={styles.modalBody} inert={busy}>
         {/* Left: pack + tiles */}
         <div className={styles.modalCol}>
           <div className={base.row}>
             <label className={base.label} style={{ width: 40 }}>Pack</label>
-            <input className={base.grow} value={pack.name} onChange={(e) => update({ ...pack, name: e.target.value.replace(/[^\w-]+/g, "_") })} />
+            <Select className={base.grow} title="The pack the editor and Export for game use" value={pack.id}
+              options={packs.map((p) => ({ value: p.id, label: `${p.name || "(no name)"} (${p.tileCount})` }))}
+              onChange={(id) => void changePacks("Open", () => onOpenPack(id))} />
+          </div>
+          <div className={base.grid2}>
+            <button onClick={() => void changePacks("New pack", () => onAddPack({ ...emptyPack(palette), name: "new-pack" }))} title="Start an empty pack">New pack</button>
+            <button onClick={() => void changePacks("Duplicate", onCopyPack)} title="Copy this pack and open the copy">Duplicate pack</button>
+            <button onClick={() => void importPack()} title="Select an exported pack's PNG and JSON together (and its .height.png, if any); they become a new pack">Import pack…</button>
+            <button onClick={deleteOpenPack} title="Delete this pack and all its tiles">Delete pack</button>
+          </div>
+          <div className={base.row}>
+            <label className={base.label} style={{ width: 40 }}>Name</label>
+            <input className={base.grow} aria-label="Pack name" value={pack.name} onChange={(e) => update({ ...pack, name: e.target.value.replace(/[^\w-]+/g, "_") })} />
           </div>
           <div className={base.grid2}>
             <button onClick={() => void importImages()} title="Each image becomes a tile">Import images…</button>
-            <button onClick={() => void importAtlas()} title="Select an atlas PNG and its JSON together (and its .height.png, if any); frames become tiles">Import atlas…</button>
+            <button onClick={() => void importAtlas()} title="Select an atlas PNG and its JSON together (and its .height.png, if any); frames become tiles of this pack">Import atlas…</button>
           </div>
           <div className={base.list}>
             {pack.tiles.map((t) => {

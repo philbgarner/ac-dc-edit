@@ -3,7 +3,10 @@ import { EditorStore, useEditor } from "./model/store";
 import { loadAutosave, saveAutosave, downloadBlob, downloadText, pickTextFile, safeFilename } from "./model/persistence";
 import { projectFromJson, projectToJson } from "./model/serialize";
 import { rotatedNamesNeeded, type AtlasBundle, type RotationNeed } from "./engine/placeholderAtlas";
-import { bundleForPack, emptyPack, loadPack, packFiles, savePack } from "./pixelEditor/texturePack";
+import {
+  bundleForPack, copyPack, deletePack, emptyPack, listPacks, loadActivePack, loadPack, packFiles, savePack, setActivePack,
+} from "./pixelEditor/texturePack";
+import { packAfterDelete, packInfo, uniquePackName, withOpenPack, type PackInfo } from "./pixelEditor/packLibrary";
 import type { AtlasDraft } from "./pixelEditor/types";
 import { exportGame, skyFilesFor } from "./export/exportGame";
 import { buildGameZip, ZIP_PACK_NAME } from "./export/gameZip";
@@ -52,9 +55,14 @@ export default function App() {
   const skyImages = useSkyImages(store.project.skies);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pack, setPack] = useState<AtlasDraft | null>(null);
+  const [savedPacks, setSavedPacks] = useState<PackInfo[]>([]);
   const [showTextures, setShowTextures] = useState(false);
   const [showNewGame, setShowNewGame] = useState(false);
   const packSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The pack as last edited, until it is saved. */
+  const unsavedPack = useRef<AtlasDraft | null>(null);
+  /** The newest pack save. Each waits for the one before, so an older one can't land last. */
+  const packSave = useRef<Promise<void>>(Promise.resolve());
   // Rotated billboard copies the current atlas has (grows as objects get a Rotate; see rotatedNamesNeeded).
   const bakedNeeds = useRef(new Map<string, RotationNeed>());
   const bakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,7 +87,7 @@ export default function App() {
 
   // Texture pack → atlas, and autosave restore.
   useEffect(() => {
-    loadPack(store.activePalette)
+    loadActivePack(store.activePalette)
       .catch((e) => {
         console.warn("Texture pack restore failed:", e);
         return null;
@@ -181,16 +189,69 @@ export default function App() {
 
   function changePack(p: AtlasDraft) {
     setPack(p);
+    unsavedPack.current = p;
     if (packSaveTimer.current) clearTimeout(packSaveTimer.current);
     packSaveTimer.current = setTimeout(() => {
-      savePack(p).catch((e) => console.warn("Texture pack save failed:", e));
+      flushPack().catch((e) => console.warn("Texture pack save failed:", e));
     }, 400);
   }
 
-  async function applyPack(p: AtlasDraft) {
+  /** Save any unsaved pack edits now. After a failure they are still unsaved, so the next call retries. */
+  function flushPack(): Promise<void> {
     if (packSaveTimer.current) clearTimeout(packSaveTimer.current);
-    await savePack(p);
+    const p = unsavedPack.current;
+    if (!p) return packSave.current;
+    unsavedPack.current = null;
+    packSave.current = packSave.current.catch(() => {}).then(() => savePack(p)).catch((e: unknown) => {
+      unsavedPack.current ??= p;
+      throw e;
+    });
+    return packSave.current;
+  }
+
+  async function applyPack(p: AtlasDraft) {
+    unsavedPack.current = p;
+    await flushPack();
     await buildAtlas(p);
+  }
+
+  // ── The texture pack list. The dialog takes no input while one of these runs. ──
+
+  const allPacks = pack ? withOpenPack(savedPacks, packInfo(pack)) : savedPacks;
+
+  /** Save the open pack, then use `next` in its place; `isNew` = it isn't saved yet. */
+  async function showPack(next: AtlasDraft, isNew: boolean) {
+    await flushPack();
+    await buildAtlas(next);
+    await (isNew ? savePack(next) : setActivePack(next.id));
+    setSavedPacks(await listPacks());
+    setPack(next);
+  }
+
+  async function openPack(id: string) {
+    const next = await loadPack(id, store.activePalette);
+    if (!next) {
+      setSavedPacks(await listPacks());
+      throw new Error("that pack is no longer saved (deleted in another tab?)");
+    }
+    await showPack(next, false);
+  }
+
+  const addPack = (p: AtlasDraft) => showPack({ ...p, name: uniquePackName(allPacks, p.name) }, true);
+
+  async function deleteOpenPack() {
+    if (!pack) return;
+    const nextId = packAfterDelete(allPacks, pack.id);
+    // A pack that can't be read mustn't block the delete.
+    const saved = nextId === null ? null : await loadPack(nextId, store.activePalette).catch(() => null);
+    const next = saved ?? emptyPack(store.activePalette);
+    // Drop its unsaved edits, and let a running save finish, or it would bring the pack back.
+    if (packSaveTimer.current) clearTimeout(packSaveTimer.current);
+    unsavedPack.current = null;
+    await packSave.current.catch(() => {});
+    unsavedPack.current = null;
+    await deletePack(pack.id);
+    await showPack(next, !saved);
   }
 
   function openTextures() {
@@ -198,6 +259,7 @@ export default function App() {
     // The swatches are the active level's palette (the pack's stored palette isn't used).
     setPack((p) => (p ? { ...p, palette: [...store.activePalette] } : p));
     setShowTextures(true);
+    listPacks().then(setSavedPacks).catch((e) => console.warn("Couldn't list the texture packs:", e));
   }
 
   function closeTextures() {
@@ -293,7 +355,13 @@ export default function App() {
       </div>
 
       {store.preview && atlas && <PreviewMode store={store} atlas={atlas} skies={skyImages} />}
-      {showTextures && pack && <TexturePackModal pack={pack} palette={store.activePalette} onChange={changePack} onApply={applyPack} onClose={closeTextures} />}
+      {showTextures && pack && (
+        // Keyed by pack: the selected tile, undo steps and unapplied mark belong to one pack.
+        <TexturePackModal
+          key={pack.id} pack={pack} packs={allPacks} palette={store.activePalette} onChange={changePack} onApply={applyPack} onClose={closeTextures}
+          onOpenPack={openPack} onAddPack={addPack} onCopyPack={() => addPack(copyPack(pack, `${pack.name}-copy`))} onDeletePack={deleteOpenPack}
+        />
+      )}
       {showNewGame && <NewGameModal store={store} atlas={atlas} onSave={saveFile} onClose={closeNewGame} />}
     </div>
   );
