@@ -19,6 +19,7 @@ import Inspector from "./components/objects/Inspector";
 import LevelTabs from "./components/level/LevelTabs";
 import PreviewMode from "./components/preview/PreviewMode";
 import TexturePackModal from "./components/textures/TexturePackModal";
+import DungeonModal from "./components/project/DungeonModal";
 import NewGameModal from "./components/project/NewGameModal";
 import { isTyping } from "./runtime/isTyping";
 import base from "./styles/base.module.css";
@@ -61,6 +62,7 @@ export default function App() {
   const [savedPacks, setSavedPacks] = useState<PackInfo[]>([]);
   const [showTextures, setShowTextures] = useState(false);
   const [showNewGame, setShowNewGame] = useState(false);
+  const [showDungeon, setShowDungeon] = useState(false);
   const packSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** The pack as last edited, until it is saved. */
   const unsavedPack = useRef<AtlasDraft | null>(null);
@@ -389,6 +391,16 @@ export default function App() {
     setShowNewGame(false);
   }
 
+  function openDungeon() {
+    store.modalOpen = true;
+    setShowDungeon(true);
+  }
+
+  function closeDungeon() {
+    store.modalOpen = false;
+    setShowDungeon(false);
+  }
+
   function selectAll() {
     const l = store.level;
     const cells = [];
@@ -471,7 +483,7 @@ export default function App() {
       </div>
 
       <div className={styles.bottom}>
-        <LevelTabs store={store} atlas={atlas} />
+        <LevelTabs store={store} atlas={atlas} onDungeon={openDungeon} />
         <span className={styles.status}>
           {hoverText}
           {hoverText && store.status ? " · " : ""}
@@ -487,6 +499,7 @@ export default function App() {
           onOpenPack={openPack} onAddPack={addPack} onAddPacks={addPacks} onExportAll={exportAllPacks} onCopyTiles={copyTilesToPack} onCopyPack={() => addPack(copyPack(pack, `${pack.name}-copy`))} onDeletePack={deleteOpenPack}
         />
       )}
+      {showDungeon && <DungeonModal store={store} onClose={closeDungeon} />}
       {showNewGame && <NewGameModal store={store} atlas={atlas} onSave={saveFile} onClose={closeNewGame} />}
     </div>
   );

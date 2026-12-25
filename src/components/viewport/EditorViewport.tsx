@@ -56,6 +56,8 @@ type Drag =
 const MIN_H = 6;
 const REBUILD_INTERVAL_MS = 120;
 const MAX_H = 260;
+/** Close enough to make out the object the view goes to. */
+const FOCUS_H = 40;
 
 /** Per-level camera positions survive level switches. */
 const savedCams = new Map<string, Cam>();
@@ -123,6 +125,16 @@ export default function EditorViewport({ store, atlas, uiFont }: Props) {
     const fov = (live.renderer.camera.fov * Math.PI) / 180;
     return (2 * camRef.current.h * Math.tan(fov / 2)) / (host.clientHeight || 1) / TILE_SIZE;
   }
+
+  // Before the effect that builds a level, which takes the camera from `savedCams`.
+  const { focus } = store;
+  useEffect(() => {
+    if (!focus || focus.levelId !== store.level.id) return;
+    const { x, z } = focus;
+    camRef.current = { x, z, h: Math.min(FOCUS_H, savedCams.get(focus.levelId)?.h ?? FOCUS_H) };
+    savedCams.set(focus.levelId, { ...camRef.current });
+    applyCam();
+  }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Build the live atomic-core level for the active level ────────────────────
 

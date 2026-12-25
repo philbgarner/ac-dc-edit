@@ -131,6 +131,9 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   (`src/traps/linkEvents.test.ts`, `src/traps/gates.test.ts`), `checkTokens`, snapshots and gates
   (`src/traps/simulate.test.ts`), and turns, talks, arrivals, loops, restart and checkpoints in a session
   (`src/runtime/tokenTrigger.session.test.ts`);
+- the Dungeon window: exits, connections and rows of levels (`src/model/dungeonLinks.test.ts`), every problem the
+  project check finds and where the party can get to (`src/model/projectCheck.test.ts`), going to an object on another
+  level (`src/model/store.test.ts`);
 - generated levels: option clamping, graph clean-up, pruning and the host view (`src/model/roomGraph.test.ts`), the BSP
   and cave conversion with real atomic-core, determinism, the Passage, heights, start and stairs
   (`src/engine/generateLevel.test.ts`), `addLevel` with a generated level and room deletes that prune the graph with

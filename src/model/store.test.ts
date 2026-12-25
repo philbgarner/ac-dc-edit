@@ -1601,3 +1601,21 @@ describe("sky", () => {
     expect(store.status).toMatch(/at most 16/);
   });
 });
+
+describe("showObject", () => {
+  it("opens the object's level, shows its kind, selects it and centres the map on it", () => {
+    const store = new EditorStore();
+    const first = store.level;
+    const second = store.addLevel("Second", 8, 8);
+    second.objects.push({ id: "way", kind: "stairs", x: 3, z: 4, props: {} });
+    store.setActiveLevel(first.id);
+    store.setChipHidden("stairs", true);
+    store.showObject(second.id, "way");
+    expect(store.level).toBe(second);
+    expect(store.selectedObjectId).toBe("way");
+    expect(store.hiddenChips.has("stairs")).toBe(false);
+    expect(store.focus).toEqual({ levelId: second.id, x: 3, z: 4 });
+    store.showObject(first.id, "way");
+    expect(store.level).toBe(second);
+  });
+});

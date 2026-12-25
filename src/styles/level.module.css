@@ -43,3 +43,110 @@
 .skySlot img, .skyEmpty { width: 64px; height: 64px; border: 1px solid #000000; image-rendering: pixelated; }
 .skyEmpty { display: flex; align-items: center; justify-content: center; opacity: 0.5; }
 .skySlot > div:last-child { display: flex; }
+
+/* ── Dungeon window (components/project/DungeonModal) ─────────────────────── */
+
+.dungeon {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.dungeonMap {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  display: flex;
+  background: #000000;
+}
+
+.dungeonCanvas {
+  position: relative;
+  flex: none;
+  margin: auto;
+}
+
+.dungeonCanvas > svg {
+  position: absolute;
+  inset: 0;
+}
+
+.dungeonLine {
+  fill: none;
+  stroke: #9badb7;
+  stroke-width: 2;
+}
+
+.dungeonApart {
+  fill: #df7126;
+}
+
+.dungeonLabel {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0 4px;
+  background: #000000;
+  color: #cbdbfc;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+[data-ui="editor"] button.dungeonLevel {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  background: #222034;
+  border: 1px solid #3f3f74;
+}
+
+[data-ui="editor"] button.dungeonLevel:hover,
+[data-ui="editor"] button.dungeonLevelActive {
+  border-color: #5b6ee1;
+}
+
+.dungeonLevel > .roomName {
+  flex: none;
+  max-width: 100%;
+}
+
+.dungeonPlan {
+  image-rendering: pixelated;
+}
+
+.dungeonProblems {
+  width: 380px;
+  flex: none;
+  overflow-y: auto;
+  padding: 8px;
+  border-left: 1px solid #3f3f74;
+}
+
+.dungeonGroup {
+  margin-top: 12px;
+  color: #fbf236;
+}
+
+.dungeonProblem {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+
+[data-ui="editor"] button.dungeonProblem {
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  text-align: left;
+  white-space: normal;
+}
+
+[data-ui="editor"] button.dungeonProblem:hover {
+  border-color: #5b6ee1;
+}
+
+.dungeonError {
+  color: #d95763;
+}

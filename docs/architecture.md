@@ -20,6 +20,7 @@ are never read back into the document.
 | `src/engine/skyTexture.ts` | Sky images: picked files to stored PNGs, decoding, and the cube texture the view shows. |
 | `src/model/persistence.ts` | IndexedDB autosave, file download/upload helpers. |
 | `src/model/roomGraph.ts` | Generated levels' room graphs (`Level.graph`): generate-option types, defaults and clamping, load clean-up (`normaliseLevelGraph`), room-delete pruning and the host view (`roomGraphView`). No atomic-core import. |
+| `src/model/dungeonLinks.ts`, `projectCheck.ts` | How the levels connect, and what is wrong with it: the Dungeon window (4.8) |
 | `src/traps/registry.ts` | Data-driven catalogue of trap, trigger and object types and their parameter schemas. |
 | `src/traps/dice.ts` | Dice expression parsing, validation and rolling. |
 | `src/traps/simulate.ts` | Pure, deterministic turn-based trap simulator. |

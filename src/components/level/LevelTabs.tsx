@@ -13,7 +13,7 @@ import { InlineRename } from "../controls/InlineRename";
 import { randomSeed } from "../../ui/labels";
 import styles from "../../styles/shell.module.css";
 
-export default function LevelTabs({ store, atlas }: { store: EditorStore; atlas: AtlasBundle | null }) {
+export default function LevelTabs({ store, atlas, onDungeon }: { store: EditorStore; atlas: AtlasBundle | null; onDungeon: () => void }) {
   const [adding, setAdding] = useState(false);
   const [size, setSize] = useState({ w: 64, h: 64 });
   const [kind, setKind] = useState<"empty" | "bsp" | "cellular" | "prompt">("empty");
@@ -116,7 +116,10 @@ export default function LevelTabs({ store, atlas }: { store: EditorStore; atlas:
           <button disabled={generating} title={generating ? "Generating…" : undefined} onClick={() => setAdding(false)}>Cancel</button>
         </>
       ) : (
-        <button title="Add level" onClick={() => setAdding(true)}>+ Level</button>
+        <>
+          <button title="Add level" onClick={() => setAdding(true)}>+ Level</button>
+          <button title="How the levels connect, and what is wrong with them" onClick={onDungeon}>Dungeon…</button>
+        </>
       )}
     </>
   );

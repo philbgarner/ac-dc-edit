@@ -15,6 +15,7 @@ method, event, trap or panel, run `scripts/doc-find.sh <name>`.
 - [4.6b From prompt and New project](docs/editor/from-prompt.md): levels from a prompt, the proposal, new projects
 - [4.6c Decorate and Furnish](docs/editor/decorate-furnish.md): filling rooms with barrow
 - [4.6d Level settings](docs/editor/level-settings.md): colour palette, depth, default textures, floating numbers
+- [4.8 Dungeon window](docs/editor/dungeon.md): the diagram of the levels, the project check
 - [5a Objects](docs/objects/objects.md): player start, stairs, decorations, monsters, loot, items and their settings
 - [5b NPCs](docs/objects/npcs.md): movement, the dialogue flow chart, talking
 - [5c, 5d, 5e Sprite effects, death effects, tint](docs/objects/effects-tint.md): effect types and their settings

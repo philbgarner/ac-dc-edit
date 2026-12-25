@@ -12,8 +12,8 @@ The window is divided into these areas:
 - **Centre:** a strip with what the map shows (**Show ▾**, **Targets**, **Tilt**, **Tops**, **Palette check**, and the
   level's name and size), above the atomic-core viewport.
 - **Right column:** the Inspector.
-- **Bottom bar:** the level tabs, **+ Level** and a status line, which shows the hovered cell's coordinates, solidity,
-  room and heights.
+- **Bottom bar:** the level tabs, **+ Level**, **Dungeon…** (4.8) and a status line, which shows the hovered cell's
+  coordinates, solidity, room and heights.
 
 | Tab | Holds |
 | --- | --- |

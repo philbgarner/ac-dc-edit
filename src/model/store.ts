@@ -22,7 +22,7 @@ import { appendLevel } from "./levelBuild";
 import { defaultProps, dormantOf, getTrapType, isCheckpoint, isRestPoint, paramsFor, type TrapTypeDef } from "../traps/registry";
 import { listCheckpoints, type CheckpointRow } from "./checkpointList";
 import { readLayout, withRecent, workspaceForTool, writeLayout, type LayoutPrefs, type SectionId, type Workspace } from "./layoutPrefs";
-import { isShown, readHiddenChips, writeHiddenChips, CHIPS, type ChipId } from "./objectFilter";
+import { chipOf, isShown, readHiddenChips, writeHiddenChips, CHIPS, type ChipId } from "./objectFilter";
 import { sendToTopOrder, stackAt } from "./stack";
 import { copyObjects, groupDelta, stampObjects, typeLabel, type ObjectClip } from "./multiSelect";
 import { nextUnusedEvent, objectEvents, oppositeAction } from "../traps/linkEvents";
@@ -109,6 +109,8 @@ export class EditorStore {
   /** Editor-only: a level made From prompt… whose Furnish session opens once its proposal is applied or discarded. */
   pendingFurnish: PendingFurnish | null = null;
   status = "";
+  /** The cell the map view centres on next (showObject). A new object each time. */
+  focus: { levelId: string; x: number; z: number } | null = null;
   readonly history = new History();
 
   private version = 0;
@@ -1146,6 +1148,18 @@ export class EditorStore {
     this.pasting = false;
     this.openPendingFurnish();
     this.changed();
+  }
+
+  /** Go to an object on any level: open the level, select the object and centre the map on it. */
+  showObject(levelId: string, objectId: string) {
+    const o = this.levelById(levelId)?.objects.find((k) => k.id === objectId);
+    if (!o) return;
+    if (this.pickTarget) this.cancelPick();
+    if (levelId !== this.activeLevelId) this.setActiveLevel(levelId);
+    this.setSelection([]);
+    if (!this.isObjectShown(o)) this.setChipHidden(chipOf(o), false);
+    this.focus = { levelId, x: o.x, z: o.z };
+    this.selectObject(objectId);
   }
 
   /**
