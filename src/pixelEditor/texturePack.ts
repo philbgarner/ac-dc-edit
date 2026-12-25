@@ -8,12 +8,13 @@ import { compositeAtlasDraft } from "./compositeAtlas";
 import { clampTileBump } from "./normalMap";
 import { attributesFromRecord, type AtlasDraft, type TileAttribute, type TileDraft } from "./types";
 import { decodeRawImage } from "../engine/rawImage";
-import { changeRecords, loadRecord, loadRecords, saveRecord, downloadBlob, downloadText } from "../model/persistence";
+import { changeRecords, loadRecord, loadRecords, saveRecord, downloadBlob } from "../model/persistence";
 import { createAtlasBundle, type AtlasBundle, type RotationNeed } from "../engine/placeholderAtlas";
 import type { HeightSource } from "../engine/normalAtlas";
 import type { PackFiles } from "../export/gameZip";
 import { PALETTE } from "../palette";
-import { packInfo, sortPacks, type PackInfo } from "./packLibrary";
+import { buildPackZip, readPackZip, type NamedPack } from "../export/packZip";
+import { packInfo, sortPacks, uniquePackName, type PackInfo } from "./packLibrary";
 
 /** Each pack is a record of its own, so two tabs editing different packs don't overwrite each other. */
 const PACK_PREFIX = "texturePack:";
@@ -137,8 +138,8 @@ export function copyPack(draft: AtlasDraft, name: string): AtlasDraft {
   };
 }
 
-/** Save the pack and make it the active one. */
-export async function savePack(draft: AtlasDraft): Promise<void> {
+/** Save the pack and, unless `activate` is false, make it the active one. */
+export async function savePack(draft: AtlasDraft, activate = true): Promise<void> {
   const tiles: StoredTile[] = await Promise.all(
     draft.tiles.map(async (t) => ({
       id: t.id,
@@ -152,7 +153,7 @@ export async function savePack(draft: AtlasDraft): Promise<void> {
     })),
   );
   const stored: StoredPack = { id: draft.id, name: draft.name, palette: draft.palette, roles: draft.roles, tiles };
-  await changeRecords({ [PACK_PREFIX + draft.id]: stored, [ACTIVE_KEY]: draft.id });
+  await changeRecords({ [PACK_PREFIX + draft.id]: stored, ...(activate ? { [ACTIVE_KEY]: draft.id } : {}) });
 }
 
 /** The saved packs, sorted by name. */
@@ -264,23 +265,51 @@ export async function packFiles(draft: AtlasDraft, name: string): Promise<PackFi
   };
 }
 
-/** Download the pack's files (see packFiles). */
-export async function exportPack(draft: AtlasDraft): Promise<void> {
-  const files = await packFiles(draft, draft.name);
-  if (!files) return;
-  downloadBlob(`${draft.name}.png`, pngBlob(files.image));
-  if (files.height) downloadBlob(`${draft.name}.height.png`, pngBlob(files.height));
-  downloadText(`${draft.name}.json`, JSON.stringify(files.json, null, 2));
+/**
+ * Download packs in one zip called `filename` (see packZip.ts). Packs without tiles are left out, and two with the
+ * same name get a number. Returns how many packs are in it; with none, nothing is downloaded.
+ */
+export async function exportPacks(drafts: readonly AtlasDraft[], filename: string): Promise<number> {
+  const packs: NamedPack[] = [];
+  const names: PackInfo[] = [];
+  for (const d of drafts) {
+    const name = uniquePackName(names, d.name);
+    const files = await packFiles(d, name);
+    if (!files) continue;
+    names.push({ ...packInfo(d), name });
+    packs.push({ name, files });
+  }
+  if (packs.length) downloadBlob(filename, new Blob([buildPackZip(packs) as Uint8Array<ArrayBuffer>], { type: "application/zip" }));
+  return packs.length;
 }
 
 const pngBlob = (bytes: Uint8Array) => new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/png" });
+
+export interface ImportedPack {
+  name: string;
+  tiles: TileDraft[];
+  roles?: Partial<AtlasDraft["roles"]>;
+}
+
+/** The packs in a zip from exportPacks (or a game's zip). One that can't be read fails them all, by name. */
+export async function packsFromZip(zip: Blob): Promise<ImportedPack[]> {
+  const out: ImportedPack[] = [];
+  for (const { name, files } of readPackZip(new Uint8Array(await zip.arrayBuffer()))) {
+    try {
+      out.push({ name, ...(await tilesFromAtlas(pngBlob(files.image), JSON.stringify(files.json), files.height ? pngBlob(files.height) : undefined)) });
+    } catch (e) {
+      throw new Error(`"${name}" in the zip can't be read (${(e as Error).message})`);
+    }
+  }
+  return out;
+}
 
 /**
  * Split an atlas PNG + JSON (TexturePacker / our own export) into editable tiles. With `heightPng`
  * (our `<name>.height.png`), each frame's rect is cut from it into the tile's height layer; a tile
  * whose height rect is entirely transparent gets none. A frame's numeric `bump` is read too.
  */
-export async function tilesFromAtlas(png: File, jsonText: string, heightPng?: File): Promise<{ tiles: TileDraft[]; roles?: AtlasDraft["roles"] }> {
+export async function tilesFromAtlas(png: Blob, jsonText: string, heightPng?: Blob): Promise<{ tiles: TileDraft[]; roles?: AtlasDraft["roles"] }> {
   const json = JSON.parse(jsonText) as TextureAtlasJson & { meta?: { RoguelikeRoles?: AtlasDraft["roles"] } };
   if (!json.frames || typeof json.frames !== "object") throw new Error("JSON has no 'frames' object");
   const img = await decodeRawImage(png);

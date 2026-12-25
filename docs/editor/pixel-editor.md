@@ -58,22 +58,27 @@ ac-dc-edit's atlas editor.
 - **Pack** (top left) lists the saved packs with their tile counts. Picking one saves the open pack, then opens and
   applies the other. **Name** renames the open pack.
 - **New pack** starts an empty pack and **Duplicate pack** copies the open one. Both open the new pack.
-- **Import pack…** takes the same files as **Import atlas…** but makes a new pack of them, named after the PNG, with
-  tile names and roles unchanged.
+- **Import pack…** takes a zip from **Export pack** or **Export all packs** (or a game's `.game.zip`), or the same loose
+  files as **Import atlas…**, and adds each pack as a new one with its tile names and roles unchanged. It is named after
+  its JSON in the zip, or the loose PNG, with a number when that name is taken. A single pack opens. With several, the
+  open pack stays open, unless it is empty (the first one opens) or the project's own pack was missing and is among them
+  (it opens).
 - **Delete pack** asks first, then deletes the open pack and all its tiles, and opens the next one (an empty pack if it
   was the last). It can't be undone. Levels that named its tiles lose those textures.
 - **Import images…** creates one tile per image file.
-- **Import atlas…** accepts a PNG and its TexturePacker-style JSON, selected together, plus optionally the pack's
-  `<pack>.height.png` (any PNG whose name ends in `.height.png`). Each frame becomes a tile, and `frames[*].attributes`,
-  `frames[*].bump` and `meta.RoguelikeRoles` are restored. With a height PNG, each frame's rect is cut from it into the
-  tile's height layer; a tile whose height rect is entirely transparent gets none. Names are kept, so a frame named
-  `tiles/light0/brick_wall_stone` replaces that built-in tile; an image extension is dropped, and a name the pack
-  already has gets a number. The roles are only taken when the pack was empty.
-- **Export pack** downloads `<pack>.png` and `<pack>.json`. The JSON is a TexturePacker hash. Each frame carries an
-  extra `attributes` object, and `meta.RoguelikeRoles` records the surface roles. Tiles are shelf-packed with 2 px
-  padding. When any tile has a height layer it also downloads `<pack>.height.png` (the heights in the same frame layout;
-  tiles without one are transparent), each such tile's frame carries `bump`, and `meta.RoguelikeHeight` names the height
-  file (informational). A pack without heights exports exactly as before.
+- **Import atlas…** accepts a PNG and its TexturePacker-style JSON, selected together (or one pack's zip), plus
+  optionally the pack's `<pack>.height.png` (any PNG whose name ends in `.height.png`). Each frame becomes a tile, and
+  `frames[*].attributes`, `frames[*].bump` and `meta.RoguelikeRoles` are restored. With a height PNG, each frame's rect
+  is cut from it into the tile's height layer; a tile whose height rect is entirely transparent gets none. Names are
+  kept, so a frame named `tiles/light0/brick_wall_stone` replaces that built-in tile; an image extension is dropped, and
+  a name the pack already has gets a number. The roles are only taken when the pack was empty.
+- **Export pack** downloads `<pack>.pack.zip` (`src/export/packZip.ts`), which holds `<pack>.png` and `<pack>.json`. The
+  JSON is a TexturePacker hash. Each frame carries an extra `attributes` object, and `meta.RoguelikeRoles` records the
+  surface roles. Tiles are shelf-packed with 2 px padding. When any tile has a height layer the zip also holds
+  `<pack>.height.png` (the heights in the same frame layout; tiles without one are transparent), each such tile's frame
+  carries `bump`, and `meta.RoguelikeHeight` names the height file.
+- **Export all packs** downloads every pack that has tiles in one `texture-packs-<date>.zip`, as a backup: packs are
+  only stored in the browser. Packs with the same name get a number. It says which packs it left out.
 
 Changes autosave to IndexedDB. **Apply**, or closing the modal with unapplied changes, rebuilds the atlas and every live
 view.

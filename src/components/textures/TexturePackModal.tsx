@@ -14,8 +14,8 @@ import { Select } from "../controls/Select";
 import type { AtlasDraft, AttributeType, PixelTool, TileAttribute, TileDraft, TileRoles } from "../../pixelEditor/types";
 import { flipCanvas, quantizeToPalette } from "../../pixelEditor/pixelOps";
 import {
-  addAtlasTiles, copyCanvasToClipboard, createBlankCanvas, emptyPack, exportPack, heightFromImage, imageFromClipboard, imageFromFile, imageFromPasteEvent,
-  MAX_TILE, newHeightCanvas, newId, removeTile, restoreTile, tileFromImage, tilesFromAtlas, uniqueName, type DeletedTile,
+  addAtlasTiles, copyCanvasToClipboard, createBlankCanvas, emptyPack, exportPacks, heightFromImage, imageFromClipboard, imageFromFile, imageFromPasteEvent,
+  MAX_TILE, newHeightCanvas, newId, packsFromZip, removeTile, restoreTile, tileFromImage, tilesFromAtlas, uniqueName, type DeletedTile, type ImportedPack,
 } from "../../pixelEditor/texturePack";
 import type { PackInfo } from "../../pixelEditor/packLibrary";
 import { clampTileBump, heightsFromRgba, shadeTileRgba, sobelNormals, TILE_BUMP_MAX, TILE_BUMP_MIN, TILE_BUMP_STEP } from "../../pixelEditor/normalMap";
@@ -38,6 +38,10 @@ interface Props {
   onOpenPack: (id: string) => Promise<void>;
   /** Add a pack to the list (renamed if its name is taken) and open it. */
   onAddPack: (pack: AtlasDraft) => Promise<void>;
+  /** Add several packs; the open one usually stays open. */
+  onAddPacks: (packs: AtlasDraft[]) => Promise<void>;
+  /** Download every pack in one zip; resolves with a message. */
+  onExportAll: () => Promise<string>;
   onCopyPack: () => Promise<void>;
   /** Delete the open pack and open another. */
   onDeletePack: () => Promise<void>;
@@ -108,7 +112,7 @@ function TileThumbnail({ tile }: { tile: TileDraft }) {
 }
 
 export default function TexturePackModal({
-  pack, packs, palette, onChange, onApply, onClose, onOpenPack, onAddPack, onCopyPack, onDeletePack,
+  pack, packs, palette, onChange, onApply, onClose, onOpenPack, onAddPack, onAddPacks, onExportAll, onCopyPack, onDeletePack,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(pack.tiles[0]?.id ?? null);
   const [tool, setTool] = useState<PixelTool>("brush");
@@ -454,19 +458,22 @@ export default function TexturePackModal({
     if (files.length) { update(p); say(`Imported ${files.length} image(s)`); }
   }
 
-  /** Ask for an atlas's files and split them into tiles; null (with a message) when that fails. */
-  async function pickAtlas() {
-    const files = await pickFiles(".png,.json,image/png,application/json");
-    const isHeight = (f: File) => f.name.toLowerCase().endsWith(".height.png");
-    const png = files.find((f) => !isHeight(f) && (f.type === "image/png" || f.name.toLowerCase().endsWith(".png")));
-    const heightPng = files.find(isHeight);
-    const json = files.find((f) => f.name.toLowerCase().endsWith(".json"));
-    if (!png || !json) {
-      say("Pick both the atlas PNG and its JSON (select the two files together, plus its .height.png if it has one)", true);
-      return null;
-    }
+  /** Ask for an atlas's files, or a zip of packs, and split them into tiles; null (with a message) when that fails. */
+  async function pickPacks(): Promise<ImportedPack[] | null> {
+    const files = await pickFiles(".zip,.png,.json,application/zip,image/png,application/json");
+    if (!files.length) return null;
+    const ends = (f: File, ext: string) => f.name.toLowerCase().endsWith(ext);
+    const zip = files.find((f) => ends(f, ".zip"));
+    const heightPng = files.find((f) => ends(f, ".height.png"));
+    const png = files.find((f) => f !== heightPng && !ends(f, ".height.png") && (f.type === "image/png" || ends(f, ".png")));
+    const json = files.find((f) => ends(f, ".json"));
     try {
-      return { ...(await tilesFromAtlas(png, await json.text(), heightPng)), png, heightPng };
+      if (zip) {
+        if (files.length > 1) throw new Error("pick one zip on its own");
+        return await packsFromZip(zip);
+      }
+      if (!png || !json) throw new Error("pick a pack's zip, or an atlas PNG and its JSON together (plus its .height.png if it has one)");
+      return [{ name: png.name.replace(/\.png$/i, ""), ...(await tilesFromAtlas(png, await json.text(), heightPng)) }];
     } catch (e) {
       say(`Import failed: ${(e as Error).message}`, true);
       return null;
@@ -474,12 +481,13 @@ export default function TexturePackModal({
   }
 
   async function importAtlas() {
-    const atlas = await pickAtlas();
-    if (!atlas) return;
-    const { tiles, roles, png, heightPng } = atlas;
+    const packs = await pickPacks();
+    if (!packs) return;
+    if (packs.length > 1) return say(`That zip has ${packs.length} packs in it; use Import pack…`, true);
+    const [{ name, tiles, roles }] = packs;
     update(addAtlasTiles(packRef.current, tiles, roles));
     setSelectedId(tiles[0]?.id ?? selectedId);
-    say(`Imported ${tiles.length} tiles from ${png.name}${heightPng ? ` with heights from ${heightPng.name}` : ""}`);
+    say(`Imported ${tiles.length} tiles from ${name}${tiles.some((t) => t.heightMap) ? " with heights" : ""}`);
   }
 
   // ── Packs ────────────────────────────────────────────────────────────────────
@@ -500,13 +508,28 @@ export default function TexturePackModal({
   }
 
   /** An exported pack comes back as it was: tile names and roles unchanged. */
-  async function importPack() {
-    const atlas = await pickAtlas();
-    if (!atlas) return;
-    const fresh = emptyPack(palette);
-    await changePacks("Import", () => onAddPack({
-      ...fresh, name: atlas.png.name.replace(/\.png$/i, ""), tiles: atlas.tiles, roles: { ...fresh.roles, ...atlas.roles },
-    }));
+  async function importPacks() {
+    const imported = await pickPacks();
+    if (!imported) return;
+    const drafts = imported.map(({ name, tiles, roles }): AtlasDraft => {
+      const fresh = emptyPack(palette);
+      return { ...fresh, name, tiles, roles: { ...fresh.roles, ...roles } };
+    });
+    await changePacks("Import", async () => {
+      if (drafts.length === 1) return onAddPack(drafts[0]);
+      await onAddPacks(drafts);
+      say(`Imported ${drafts.length} packs`);
+    });
+  }
+
+  const exportAll = () => changePacks("Export", async () => say(await onExportAll()));
+
+  async function exportOpenPack() {
+    try {
+      await exportPacks([pack], `${pack.name || "pack"}.pack.zip`);
+    } catch (e) {
+      say(`Export failed: ${(e as Error).message}`, true);
+    }
   }
 
   function deleteOpenPack() {
@@ -550,7 +573,8 @@ export default function TexturePackModal({
         <>
           {message && <span className={`${base.grow} ${message.error ? styles.error : base.muted}`}>{message.text}</span>}
           {!message && <span className={`${base.grow} ${base.help}`}>Ctrl+V pastes an image into the tile (Shift+Ctrl+V: as a new tile) · Ctrl+C copies the tile · Ctrl+Z/Y undo/redo · X swaps colours</span>}
-          <button onClick={() => void exportPack(pack)} disabled={!pack.tiles.length} title="Download PNG + JSON (+ .height.png when a tile has a height)">Export pack</button>
+          <button onClick={() => void exportOpenPack()} disabled={busy || !pack.tiles.length} title="Download this pack as one zip (PNG + JSON, + .height.png when a tile has a height)">Export pack</button>
+          <button onClick={() => void exportAll()} disabled={busy || packs.every((p) => !p.tileCount)} title="Download every pack in one zip, as a backup. Import pack… reads it">Export all packs</button>
           <button onClick={() => void apply()} disabled={applying || busy} className={dirty ? base.active : ""}>{applying ? "Applying…" : "Apply"}</button>
           <button onClick={() => void close()} disabled={busy}>Close</button>
         </>
@@ -568,7 +592,7 @@ export default function TexturePackModal({
           <div className={base.grid2}>
             <button onClick={() => void changePacks("New pack", () => onAddPack({ ...emptyPack(palette), name: "new-pack" }))} title="Start an empty pack">New pack</button>
             <button onClick={() => void changePacks("Duplicate", onCopyPack)} title="Copy this pack and open the copy">Duplicate pack</button>
-            <button onClick={() => void importPack()} title="Select an exported pack's PNG and JSON together (and its .height.png, if any); they become a new pack">Import pack…</button>
+            <button onClick={() => void importPacks()} title="Select a zip from Export pack or Export all packs, or an atlas PNG and its JSON together (and its .height.png, if any); each pack is added as a new one">Import pack…</button>
             <button onClick={deleteOpenPack} title="Delete this pack and all its tiles">Delete pack</button>
           </div>
           <div className={base.row}>
@@ -577,7 +601,7 @@ export default function TexturePackModal({
           </div>
           <div className={base.grid2}>
             <button onClick={() => void importImages()} title="Each image becomes a tile">Import images…</button>
-            <button onClick={() => void importAtlas()} title="Select an atlas PNG and its JSON together (and its .height.png, if any); frames become tiles of this pack">Import atlas…</button>
+            <button onClick={() => void importAtlas()} title="Select an atlas PNG and its JSON together (and its .height.png, if any), or a pack's zip; frames become tiles of this pack">Import atlas…</button>
           </div>
           <div className={base.list}>
             {pack.tiles.map((t) => {

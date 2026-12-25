@@ -34,6 +34,7 @@ are never read back into the document.
 | `src/pixelEditor/*` | Tile drafts, pixel operations, shelf packer, atlas compositing, texture pack persistence and clipboard I/O. |
 | `src/export/exportGame.ts` | Game export bundle. |
 | `src/export/gameZip.ts` | The export zip: written by the editor, read by the runtime. |
+| `src/export/packZip.ts` | The texture pack zip (**Export pack**, **Export all packs**), sharing its reader with the export zip. |
 | `src/runtime/session.ts` | Framework-free game session (turns, pushes, doors, travel, party, events), shared by the preview and the runtime. |
 | `src/runtime/index.ts` | Standalone runtime entry (`Roguelike.load`), built to `dist-runtime/`. |
 | `src/runtime/bundle.ts` | Game export → `Level` decoding and start location. |

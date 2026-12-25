@@ -4,7 +4,7 @@ import { loadAutosave, saveAutosave, downloadBlob, downloadText, pickTextFile, s
 import { projectFromJson, projectToJson } from "./model/serialize";
 import { rotatedNamesNeeded, type AtlasBundle, type RotationNeed } from "./engine/placeholderAtlas";
 import {
-  bundleForPack, copyPack, deletePack, emptyPack, listPacks, loadActivePack, loadPack, packFiles, savePack, setActivePack,
+  bundleForPack, copyPack, deletePack, emptyPack, exportPacks, listPacks, loadActivePack, loadPack, packFiles, savePack, setActivePack,
 } from "./pixelEditor/texturePack";
 import { findProjectPack, packAfterDelete, packInfo, uniquePackName, withOpenPack, type PackInfo } from "./pixelEditor/packLibrary";
 import type { AtlasDraft } from "./pixelEditor/types";
@@ -271,6 +271,45 @@ export default function App() {
     setProjectPack(next);
   }
 
+  /**
+   * Add several packs (a backup). The open pack stays open, unless it is empty or the project's own pack was
+   * missing and is one of these.
+   */
+  async function addPacks(added: AtlasDraft[]) {
+    const ref = store.project.texturePack;
+    const missing = ref && !findProjectPack(allPacks, ref) ? findProjectPack(added.map(packInfo), ref) : null;
+    let infos = allPacks;
+    const named = added.map((p) => {
+      const next = { ...p, name: uniquePackName(infos, p.name) };
+      infos = [...infos, packInfo(next)];
+      return next;
+    });
+    for (const p of named) await savePack(p, false);
+    const own = missing && named.find((p) => p.id === missing.id);
+    const show = own ?? (pack?.tiles.length ? null : named[0]);
+    if (show) await showPack(show, false);
+    else setSavedPacks(await listPacks());
+    if (own) setProjectPack(own);
+  }
+
+  /** Download every pack in one zip. Returns what to tell the user; throws when no pack could be exported. */
+  async function exportAllPacks(): Promise<string> {
+    await flushPack();
+    const drafts: AtlasDraft[] = [];
+    const unread: string[] = [];
+    for (const { id, name } of withOpenPack(await listPacks(), packInfo(pack!))) {
+      const p = id === pack!.id ? pack : await loadPack(id, store.activePalette).catch(() => null);
+      if (p) drafts.push(p);
+      else unread.push(`"${name}"`);
+    }
+    const now = new Date();
+    const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+    const n = await exportPacks(drafts, `texture-packs-${day}.zip`);
+    if (unread.length) throw new Error(`${unread.join(", ")} can't be read and ${unread.length === 1 ? "isn't" : "aren't"} in the zip (${n} other pack(s) are)`);
+    const empty = drafts.length - n;
+    return `Exported ${n} pack(s)${empty ? `; left out ${empty} without tiles` : ""}`;
+  }
+
   /** After a project is opened: offer its texture pack when another is open. Returns a note for the status line. */
   async function offerProjectPack(): Promise<string> {
     const ref = store.project.texturePack;
@@ -422,7 +461,7 @@ export default function App() {
         // Keyed by pack: the selected tile, undo steps and unapplied mark belong to one pack.
         <TexturePackModal
           key={pack.id} pack={pack} packs={allPacks} palette={store.activePalette} onChange={changePack} onApply={applyPack} onClose={closeTextures}
-          onOpenPack={openPack} onAddPack={addPack} onCopyPack={() => addPack(copyPack(pack, `${pack.name}-copy`))} onDeletePack={deleteOpenPack}
+          onOpenPack={openPack} onAddPack={addPack} onAddPacks={addPacks} onExportAll={exportAllPacks} onCopyPack={() => addPack(copyPack(pack, `${pack.name}-copy`))} onDeletePack={deleteOpenPack}
         />
       )}
       {showNewGame && <NewGameModal store={store} atlas={atlas} onSave={saveFile} onClose={closeNewGame} />}

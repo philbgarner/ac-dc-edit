@@ -25,15 +25,18 @@ export interface PackFiles {
 /** The base name of the texture files in the zip: textures.png, textures.json, textures.height.png. */
 export const ZIP_PACK_NAME = "textures";
 
+/** Add a pack's files to a zip; `name` is its JSON file's name without the extension. */
+export function addPackFiles(files: Zippable, name: string, pack: PackFiles): void {
+  // PNGs are already compressed: store them.
+  files[pack.json.meta.image] = [pack.image, { level: 0 }];
+  files[`${name}.json`] = strToU8(JSON.stringify(pack.json, null, 2));
+  if (pack.height && pack.json.meta.RoguelikeHeight) files[pack.json.meta.RoguelikeHeight] = [pack.height, { level: 0 }];
+}
+
 /** The zip's bytes. `name` is the game file's name without its extension (`<name>.game.json`); `images`: the sky images (skyFilesFor). */
 export function buildGameZip(name: string, game: GameExport, pack: PackFiles | null, images?: ReadonlyMap<string, Uint8Array>): Uint8Array {
   const files: Zippable = { [`${name}.game.json`]: strToU8(JSON.stringify(game)) };
-  if (pack) {
-    // PNGs are already compressed: store them.
-    files[pack.json.meta.image] = [pack.image, { level: 0 }];
-    files[`${ZIP_PACK_NAME}.json`] = strToU8(JSON.stringify(pack.json, null, 2));
-    if (pack.height && pack.json.meta.RoguelikeHeight) files[pack.json.meta.RoguelikeHeight] = [pack.height, { level: 0 }];
-  }
+  if (pack) addPackFiles(files, ZIP_PACK_NAME, pack);
   for (const [file, png] of images ?? []) files[file] = [png, { level: 0 }];
   return zipSync(files);
 }
@@ -61,25 +64,52 @@ function skyFilesNamed(game: Record<string, unknown>): string[] {
   return [...out];
 }
 
-/** The game (unchecked: pass it to parseGameExport), the textures and the sky images (by file name) in an export zip. Throws a readable Error. */
-export function readGameZip(bytes: Uint8Array): { game: unknown; pack: PackFiles | null; images: Map<string, Uint8Array> } {
-  let files: Map<string, Uint8Array>;
+/** The JSON and PNG files in a zip, by path. Throws a readable Error. */
+export function unzipJsonAndPng(bytes: Uint8Array): Map<string, Uint8Array> {
   try {
     // macOS adds a __MACOSX folder of "._name" files when it zips.
     const wanted = (path: string) => /\.(json|png)$/i.test(path) && !/(^|\/)(__MACOSX\/|\._)/.test(path);
-    files = new Map(Object.entries(unzipSync(bytes, { filter: (f) => wanted(f.name) })));
+    return new Map(Object.entries(unzipSync(bytes, { filter: (f) => wanted(f.name) })));
   } catch (e) {
     throw new Error(`The zip file can't be read (${e instanceof Error ? e.message : String(e)})`);
   }
-  const games: { path: string; json: Record<string, unknown> }[] = [];
-  const packs: { path: string; json: PackJson }[] = [];
+}
+
+/** The texture packs among a zip's files (`read` finds a pack's images, or throws a readable Error), and its other JSON objects. */
+export function packsIn(files: ReadonlyMap<string, Uint8Array>): {
+  packs: { path: string; read: () => PackFiles }[];
+  others: { path: string; json: Record<string, unknown> }[];
+} {
+  const packs: { path: string; read: () => PackFiles }[] = [];
+  const others: { path: string; json: Record<string, unknown> }[] = [];
   for (const [path, data] of files) {
     if (!/\.json$/i.test(path)) continue;
     const json = parseJsonBytes(data, `${path} in the zip`);
     if (!isObject(json)) continue;
-    if (json.format === "Roguelike-game") games.push({ path, json });
-    else if (isObject(json.frames)) packs.push({ path, json: json as unknown as PackJson });
+    if (json.format !== "Roguelike-game" && isObject(json.frames)) packs.push({ path, read: () => readPack(files, path, json as unknown as PackJson) });
+    else others.push({ path, json });
   }
+  return { packs, others };
+}
+
+function readPack(files: ReadonlyMap<string, Uint8Array>, path: string, json: PackJson): PackFiles {
+  const folder = path.slice(0, path.lastIndexOf("/") + 1);
+  const base = path.replace(/\.json$/i, "");
+  // The file the JSON names, else the one named after the JSON (a renamed set).
+  const file = (named: unknown, fallback: string) => {
+    const found = (typeof named === "string" ? files.get(folder + named) : undefined) ?? files.get(fallback);
+    if (!found) throw new Error(`${path} in the zip needs ${typeof named === "string" ? folder + named : fallback}, which isn't there`);
+    return found;
+  };
+  const height = json.meta?.RoguelikeHeight;
+  return { image: file(json.meta?.image, `${base}.png`), json, height: height === undefined ? null : file(height, `${base}.height.png`) };
+}
+
+/** The game (unchecked: pass it to parseGameExport), the textures and the sky images (by file name) in an export zip. Throws a readable Error. */
+export function readGameZip(bytes: Uint8Array): { game: unknown; pack: PackFiles | null; images: Map<string, Uint8Array> } {
+  const files = unzipJsonAndPng(bytes);
+  const { packs, others } = packsIn(files);
+  const games = others.filter((o) => o.json.format === "Roguelike-game");
   if (!games.length) throw new Error('The zip file has no game export in it (a .game.json from "Export for game")');
   if (games.length > 1) throw new Error("The zip file has more than one game export in it; put each in its own zip");
   const game = games[0].json;
@@ -93,20 +123,5 @@ export function readGameZip(bytes: Uint8Array): { game: unknown; pack: PackFiles
   if (!packs.length) return { game, pack: null, images };
   if (packs.length > 1) throw new Error(`The zip file has more than one texture JSON in it (${packs.map((p) => p.path).join(", ")}); keep one`);
 
-  const { path, json } = packs[0];
-  const folder = path.slice(0, path.lastIndexOf("/") + 1);
-  const base = path.replace(/\.json$/i, "");
-  // The file the JSON names, else the one named after the JSON (a renamed set).
-  const file = (named: unknown, fallback: string) => {
-    const found = (typeof named === "string" ? files.get(folder + named) : undefined) ?? files.get(fallback);
-    if (!found) throw new Error(`${path} in the zip needs ${typeof named === "string" ? folder + named : fallback}, which isn't there`);
-    return found;
-  };
-  const height = json.meta?.RoguelikeHeight;
-  return {
-    game,
-    images,
-    pack: { image: file(json.meta?.image, `${base}.png`), json, height: height === undefined ? null : file(height, `${base}.height.png`) },
-  };
+  return { game, images, pack: packs[0].read() };
 }
-
