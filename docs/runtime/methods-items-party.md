@@ -120,6 +120,14 @@ less, it takes nothing and returns `null`. The pack can have two coin slots, so 
 Fires `inventory` (`reason: "take"`), logs nothing and passes no turn; works while paused. Throws for a uid that isn't a
 non-empty string, or an `amount` that isn't a whole number ≥ 1.
 
+### `setCharges(uid, charges?)`
+
+Set how many castings a pack item with a spell has left (section 7.4), e.g. at a place that recharges staffs: returns
+its `InventoryEntry`, or `null` for a uid the pack doesn't have or an item with no spell. Without `charges` it is filled
+to what a new one has. A number may go over that, up to 99; at 0 the item stays in the pack, spent, a consumable too.
+Fires `inventory` (`reason: "charges"`) when it changed something, logs nothing and passes no turn; works while paused.
+Throws for a uid that isn't a non-empty string, or `charges` that aren't a whole number 0–99.
+
 ### `dropItem(uid, amount?)`
 
 Drop a pack item in front of the player (as `dropItems`), passing a turn (as `useItem`, in combat too). A coin slot
@@ -170,28 +178,6 @@ it can't disarm a trap whose Disarm chance is 0. Emits `skillcheck` (the roll) a
 broadcast). Throws a readable `Error` on an `objectId` that isn't a non-empty string, `opts` that isn't an object, a
 `result` that isn't a boolean, and an id that isn't a trap on the current level. Gets the party up from a rest first
 (once past its refusals).
-
-### `applyDamage(id, amount, type?)`
-
-Hurt destructible furniture (section 7.3) the way your game decides: a weapon swing, a spell, a click. `id` is a
-decoration's id or a falling block's piece (`<blockId>~seal<n>`). `type` is the hit's `DamageType` (default the party's
-melee type now: a wielded weapon's, else its own), reported on `furniturehit` and `furnituredestroyed`; a value not in
-`DAMAGE_TYPES` throws. Subtracts `Math.round(amount)` HP with no roll or save (do any rolling yourself) and **no reach
-check** (check reach yourself if you want melee only; `hoverAt`'s `reachable` and `x`/`z` help). At 0 HP the piece is
-destroyed the normal way: its destroyed sprite (or it disappears), drops tossed out, links fired, then `floor` and
-`furnituredestroyed` (no `sourceId`).
-
-Every call that lands emits `furniturehit` and passes a turn like `interact` (monsters act afterwards; in a fight it
-takes the whole turn, as `useItem` and `disarm` do). Returns a promise of `ApplyDamageResult`:
-`{ ok: true, id, hp, maxHp, destroyed, text }` (`hp`/`maxHp` after the hit, `destroyed`: this hit broke it, `text` the
-log line), or `{ ok: false, reason: "busy" }` (no level, paused, mid-action, dead or loading; nothing queued, no turn
-passes) or `{ ok: false, reason: "destroyed", id }` (already broken, or a falling block's piece that is no longer there:
-forgotten after it was destroyed, cleared as debris, or removed by a debugger, even an indestructible one; no turn).
-
-Throws a readable `Error` on an `id` that isn't a non-empty string, an `amount` that isn't a finite number or rounds
-below 1, an id that isn't furniture on the current level ("found no furniture …", for ids that never existed: a piece
-number past its block's count, or a block that drops nothing), and furniture that isn't destructible ("… isn't
-destructible (tick Destructible)"). Gets the party up from a rest first (once past its refusals).
 
 ### `floorItems(opts?)`
 

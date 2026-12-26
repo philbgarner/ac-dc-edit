@@ -87,13 +87,20 @@ level, a debugger repair (`patchObject` with `destroyed: false`) or its falling 
 drops still apply. Not sent for animations wiped by `restoreCheckpoint()`, `respawn()` or `restart()`. TypeScript:
 `FurnitureRemovedEvent`.
 
+### `heal`
+
+*Payload:* `levelId, turn, id, healed, hp, maxHp, text`
+
+`heal()` gave `id` (`"party"`, a monster or furniture) `healed` HP; `hp`/`maxHp` after it, `text` its log line (`""` for
+none). Only `heal()` fires it: for potions, rests and healing spells listen to `hp`.
+
 ### `furniturehit`
 
 *Payload:* `levelId, turn, id, name, x, z, amount, damageType, hp, maxHp, destroyed, stage, text`
 
-`applyDamage()` hit a piece of furniture (only `applyDamage` fires it: trap hits and monster smashes stay in the log and
-`sim`). `x`/`z` is its live cell, `name` as in `furnituredestroyed`, `amount` the damage dealt, `damageType` its type,
-`hp`/`maxHp` after the hit, `destroyed` whether this hit broke it, `stage` the piece's look after the hit
+`applyDamage()` or `dealDamage()` hit a piece of furniture (only they fire it: trap hits and monster smashes stay in the
+log and `sim`). `x`/`z` is its live cell, `name` as in `furnituredestroyed`, `amount` the damage dealt, `damageType` its
+type, `hp`/`maxHp` after the hit, `destroyed` whether this hit broke it, `stage` the piece's look after the hit
 (`"normal" | "damaged" | "lowHp" | "destroyed"`, section 7.3), `text` the log line. On the killing hit it comes after
 `floor` and `furnituredestroyed`.
 

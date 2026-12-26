@@ -27,8 +27,8 @@
 3. **Pending work.** Delayed link propagations and timer expiries due this turn are processed, including any zero-delay
    follow-ups they schedule. After each round of due work the logic gates settle (section 6.3, "Logic gates"), and the
    two loop until neither has anything left (at most 64 rounds). Every other call that runs pending work (`fire`,
-   `broadcast`, `damageFurniture`, `disarm`, `throwAt`, `swapWithParty`) settles gates the same way. Burning walls of
-   flame then hurt whoever is in them (gas clouds hurt at the end of the turn instead, step 7).
+   `broadcast`, `damageFurniture`, `damageMonster`, `disarm`, `throwAt`, `swapWithParty`) settles gates the same way.
+   Burning walls of flame then hurt whoever is in them (gas clouds hurt at the end of the turn instead, step 7).
 
    **Rolling furniture** (see `fallingBlock`) moves between this step and step 4: every falling block's piece still
    rolling, oldest landing first, advances by its block's Roll speed, hitting and shoving whoever is in the way and

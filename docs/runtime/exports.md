@@ -59,9 +59,10 @@ fluid types `FluidAt` (`{ type, depth, level }`, what `getFluidAt` returns and `
 (`"sea" | "flood" | "drain" | "flow" | "host"`), `AddFluidOptions` (`{ radius?, drowns? }`), `SeaInfo` (what `getSea`
 returns), `SeaInput` (what `setSea` takes), `TideInfo` (what `getTide` returns) and `TidePhase` (`"low" | "rising" |
 "high" | "falling"`), `SkillCheck` and `SkillCheckKind` (the `skillcheck` payload and its
-`check` values), `DisarmResult`, `DisarmOptions`, `DisarmableTrap`, `ApplyDamageResult`, `DetectMagicOptions` (`{
-radius? }`), `DetectMagicResult`, `MagicFound`, `PartySnapshot` (`CheckpointState.party`: `{ hp, maxHp, stats }`) and
-`PackSnapshot`, and for debugging tools `SessionSnapshot` (`inspect()`), `MonsterSnapshot`, `TrapSnapshot`,
+`check` values), `DisarmResult`, `DisarmOptions`, `DisarmableTrap`, `ApplyDamageResult`,
+`DealDamageOptions`, `DealDamageResult`, `HealOptions`, `HealResult`, `DetectMagicOptions` (`{ radius? }`),
+`DetectMagicResult`, `MagicFound`, `PartySnapshot` (`CheckpointState.party`: `{ hp, maxHp, stats }`) and `PackSnapshot`,
+and for debugging tools `SessionSnapshot` (`inspect()`), `MonsterSnapshot`, `TrapSnapshot`,
 `GateSnapshot` (`TrapSnapshot.gate`), `LootSnapshot`, `FurnitureSnapshot`, `InspectReason`, `MonsterPatch`,
 `ObjectPatch`, `TrapState`, `TrapStatePatch`, `LootState`, `LootStatePatch`, `FurnitureState` and `FurnitureStatePatch`,
 and `IllusionLook` (`"wall" | "barrier" | "open"`, the `look` on `SimEvent.illusion`), `LinkEvent` (`"any" | "enter" |

@@ -241,7 +241,7 @@ export type CastResult =
   | { ok: false; reason: 'missing' | 'notCastable' | 'noCharges' | 'noTarget' | 'alreadyCharmed' | 'unhurt' | 'busy' }
 
 export type InventoryReason =
-  | 'pickup' | 'use' | 'drop' | 'throw' | 'restart' | 'checkpoint' | 'equip' | 'cast' | 'give' | 'take'
+  | 'pickup' | 'use' | 'drop' | 'throw' | 'restart' | 'checkpoint' | 'equip' | 'cast' | 'give' | 'take' | 'charges'
 
 /** A player action for `Game.act`. */
 export type Action =
@@ -347,6 +347,13 @@ export interface Game {
   disarm(objectId?: string, opts?: { result?: boolean }): Promise<DisarmResult>
   /** Damage destructible furniture; passes a turn. */
   applyDamage(id: string, amount: number, type?: DamageType): Promise<ApplyDamageResult>
+  /**
+   * Hurt "party", a monster or destructible furniture at once, as a trap's hit does: resistance, drops, death channel and
+   * links count. No turn passes; works in event handlers and while paused. Throws on an unknown id or a bad amount.
+   */
+  dealDamage(target: string, amount: number, opts?: DealDamageOptions): DealDamageResult
+  /** Give "party", a monster or destructible furniture HP back, at most to its maximum; never revives. No turn passes. */
+  heal(target: string, amount: number, opts?: { text?: string }): HealResult
   /** Reveal the magic within `radius` (0..12, default 4) in sight; passes a turn. */
   detectMagic(opts?: { radius?: number }): Promise<DetectMagicResult>
 
@@ -413,6 +420,11 @@ export interface Game {
    * uid or more gp than the slot holds. No turn passes, nothing is logged.
    */
   takeItem(uid: string, amount?: number): ItemFound | null
+  /**
+   * Set the charges of a pack item with a spell (0..99); without `charges`, fill it. Null for an unknown uid or an item
+   * with no spell. No turn passes, nothing is logged.
+   */
+  setCharges(uid: string, charges?: number): InventoryEntry | null
   /** Drop a pack item in front of the player, passing a turn. Keys can't be dropped. */
   dropItem(uid: string, amount?: number): Promise<DropResult>
   /** The items on the current level's floor (all, or only `reachable` ones), oldest first. */
@@ -680,6 +692,24 @@ export interface DisarmResult {
   text?: string
 }
 
+export interface DealDamageOptions {
+  /** Default "magic". */
+  type?: DamageType
+  /** The log line, instead of the runtime's own. */
+  text?: string
+  /** A monster turns on the party, as after an attack (default). False: it takes it as from a trap. */
+  provoke?: boolean
+}
+
+/** `amount`: after resistance; `lost`: the HP it cost; `dead`: it killed or destroyed the target. */
+export type DealDamageResult =
+  | { ok: true; target: string; amount: number; lost: number; hp: number; maxHp: number; dead: boolean; resisted?: number; text: string }
+  | { ok: false; reason: 'dead' | 'destroyed' | 'dormant' | 'loading'; target: string }
+
+export type HealResult =
+  | { ok: true; target: string; healed: number; hp: number; maxHp: number }
+  | { ok: false; reason: 'unhurt' | 'dead' | 'destroyed' | 'dormant' | 'loading'; target: string }
+
 export type ApplyDamageResult =
   | { ok: true; id: string; hp: number; maxHp: number; destroyed: boolean; text: string }
   | { ok: false; reason: 'busy' | 'destroyed'; id?: string }
@@ -901,7 +931,9 @@ export interface GameEvents {
   }
   /** Destroyed furniture is out of the way. */
   furnitureremoved: At & { id: string; name: string; x: number; z: number; effect: DeathEffectType | 'none'; interrupted: boolean }
-  /** applyDamage() or a click hit furniture. */
+  /** heal() gave `id` ("party", a monster or furniture) HP. Potions, rests and spells don't fire it. `text`: its log line, "" for none. */
+  heal: At & { id: string; healed: number; hp: number; maxHp: number; text: string }
+  /** applyDamage(), dealDamage() or a click hit furniture. */
   furniturehit: At & {
     id: string
     name: string

@@ -62,7 +62,7 @@ import { checkPaletteFor, type PaletteCheckSetting } from "../engine/paletteChec
 import { levelPalette, MAX_PALETTE_COLORS, normaliseHex } from "../palette";
 import {
   coinFields, itemFromDef,
-  channelOf, createSimulator, FACING_STEP, objectLabel, type Combatant, type CombatRoll, type DoorOp, type FloorItem, type FurnitureState, type FurnitureStatePatch, type ItemFound, type LootFound, type LootState,
+  channelOf, createSimulator, FACING_STEP, objectLabel, PARTY_ID, type Combatant, type CombatRoll, type DoorOp, type FloorItem, type FurnitureState, type FurnitureStatePatch, type ItemFound, type LootFound, type LootState,
   type LootStatePatch, type MonsterPatch, type MonsterState, type SimEvent, type SimEventKind, type Simulator, type TrapState,
   type TrapStatePatch,
 } from "../traps/simulate";
@@ -117,7 +117,7 @@ import { COMBAT_STAT_DEFAULTS, createParty, type HpChange, type PartyDef, type S
 import { matchingKey, tokenUnlocks } from "./keys";
 import { describeHover, type HoverObject } from "./hover";
 import { createInventory, diffInventory, gpOf, itemThrowEffect, itemThrownOf, itemUseEffect, itemUseOf, bareItem, type CastResult, type DropResult, type InventoryEntry, type InventoryOptions, type SpellHit, type SpellResult, type SpellTarget, type ThrowResult, type UseResult } from "./inventory";
-import { castText, chargesLeft, itemSpellOf, spellDice, spellNeedsTarget, spellRange } from "../model/spells";
+import { castText, chargesLeft, fullCharges, itemSpellOf, MAX_SPELL_CHARGES, spellDice, spellNeedsTarget, spellRange } from "../model/spells";
 import { equipSlotOf, gearTotals, resistHit, staleEquipped, type GearTotals } from "../model/gear";
 import { isTyping } from "./isTyping";
 import { attachLookInput, lookKeys } from "./lookInput";
@@ -352,6 +352,34 @@ export type ApplyDamageResult =
   | { ok: true; id: string; hp: number; maxHp: number; destroyed: boolean; text: string }
   | { ok: false; reason: "busy" | "destroyed"; id?: string };
 
+export interface DealDamageOptions {
+  /** Default "magic". */
+  type?: DamageType;
+  /** The log line and the event's `text`, instead of the runtime's own. */
+  text?: string;
+  /** A monster turns on the party, as after an attack (default). False: it takes it as from a trap. */
+  provoke?: boolean;
+}
+
+/**
+ * What dealDamage() resolved to. `amount`: the damage after resistance (`resisted`: what that took off, absent when
+ * nothing); `lost`: the HP it cost; `hp`/`maxHp`: after it; `dead`: it killed or destroyed the target. Not ok: "dead"
+ * (the target, or the party), "destroyed" (furniture), "dormant" (a monster not released yet) or "loading" (no level).
+ */
+export type DealDamageResult =
+  | { ok: true; target: string; amount: number; lost: number; hp: number; maxHp: number; dead: boolean; resisted?: number; text: string }
+  | { ok: false; reason: "dead" | "destroyed" | "dormant" | "loading"; target: string };
+
+export interface HealOptions {
+  /** A line for the log (default: none). */
+  text?: string;
+}
+
+/** What heal() resolved to. `healed`: the HP gained; `hp`/`maxHp`: after it. Not ok: "unhurt" (full HP), or as dealDamage(). */
+export type HealResult =
+  | { ok: true; target: string; healed: number; hp: number; maxHp: number }
+  | { ok: false; reason: "unhurt" | "dead" | "destroyed" | "dormant" | "loading"; target: string };
+
 /** detectMagic()'s options. */
 export interface DetectMagicOptions {
   /** How far it reaches (Chebyshev cells, in line of sight): a whole number 0-12, default 4. 0 = only the party's own cell. */
@@ -571,11 +599,11 @@ export interface SessionEvents {
    * took the potion out of the pack (its empty bottle lands on the floor, not in the pack).
    * "equip": useItem() wielded, put on or took off gear (a swap lists both entries in `changed`).
    * "cast": castItem() took a charge (the item in `changed`, or in `removed` when used up). "give": giveItem() or
-   * giveCoins(). "take": takeItem().
+   * giveCoins(). "take": takeItem(). "charges": setCharges().
    */
   inventory: At & {
     items: InventoryEntry[]; added: InventoryEntry[]; removed: InventoryEntry[]; changed: InventoryEntry[];
-    reason: "pickup" | "use" | "drop" | "throw" | "restart" | "checkpoint" | "equip" | "cast" | "give" | "take";
+    reason: "pickup" | "use" | "drop" | "throw" | "restart" | "checkpoint" | "equip" | "cast" | "give" | "take" | "charges";
   };
   /**
    * castItem() cast the spell of pack item `uid`; `item` is as it was before. The other fields are the
@@ -614,7 +642,12 @@ export interface SessionEvents {
   /** Furniture that gives light went on or out: a link did it, or setLight ("host"). `x`/`z`: where it stands. Not when it is destroyed. */
   light: At & { id: string; name: string; x: number; z: number; on: boolean; by: "link" | "host"; text: string };
   /**
-   * applyDamage() hit furniture `id` (only applyDamage fires it). `x`/`z`: its live cell. `amount`:
+   * heal() gave `id` ("party", a monster or furniture) `healed` HP. Only heal() fires it: potions, rests and spells don't.
+   * `text`: its log line, "" for none.
+   */
+  heal: At & { id: string; healed: number; hp: number; maxHp: number; text: string };
+  /**
+   * applyDamage() or dealDamage() hit furniture `id` (only they fire it). `x`/`z`: its live cell. `amount`:
    * the damage dealt; `hp`/`maxHp`: after the hit; `destroyed`: this hit broke it (then it follows
    * "floor" and "furnituredestroyed"). `text`: the log line.
    */
@@ -989,6 +1022,13 @@ export interface Session {
    */
   takeItem(uid: string, amount?: number): ItemFound | null;
   /**
+   * Set how many times pack item `uid` can still be cast; without `charges`, fill it to what a new one has. More than
+   * that is allowed, up to 99, and at 0 it stays in the pack, spent. Returns its entry, or null for an unknown uid or an
+   * item with no spell. Fires "inventory" (reason "charges") on a change; logs nothing and passes no turn; works while
+   * paused. Throws on a uid that isn't a string or charges that aren't a whole number 0-99.
+   */
+  setCharges(uid: string, charges?: number): InventoryEntry | null;
+  /**
    * Drop a pack item in front of the player, passing a turn (as useItem). A coin slot drops all its
    * gp, or `amount` gp (the slot empties at 0). Resolves "ok", "missing", "key" (keys can't be
    * dropped) or "busy". Throws on a uid that isn't a string or an amount that isn't a whole number >= 1.
@@ -1025,6 +1065,20 @@ export interface Session {
    * isn't furniture on this level, or furniture that isn't destructible.
    */
   applyDamage(id: string, amount: number, type?: DamageType): Promise<ApplyDamageResult>;
+  /**
+   * The host hurts `target` ("party", a monster's id or destructible furniture's) for `amount` (rounded), at once: no
+   * roll, no save, no reach check. Resistance counts, and a kill is like any other: drops, deathChannel, links, death
+   * effect. Fires what a trap's hit does ("damage", "monster", or "furniturehit" and "furnituredestroyed"). Passes no
+   * turn; works in event handlers and while paused. Returns DealDamageResult. Throws on an id that is none of these on
+   * this level, an amount that isn't finite or rounds below 1, and bad opts.
+   */
+  dealDamage(target: string, amount: number, opts?: DealDamageOptions): DealDamageResult;
+  /**
+   * The host gives `target` (as dealDamage()) up to `amount` HP (rounded) back, at most to its maximum; never revives.
+   * Fires "heal" (for the party after "stat" and "hp") and shows the number. Passes no turn; works in event handlers and
+   * while paused. Returns HealResult. Throws as dealDamage().
+   */
+  heal(target: string, amount: number, opts?: HealOptions): HealResult;
   /**
    * Detect magic (a spell, say), passing a turn as useItem does, even when nothing is found. It reaches every cell within `opts.radius` (default
    * 4) of the party in line of sight (walls and closed doors hide what's behind them; a solid
@@ -3534,6 +3588,113 @@ export function createSession(opts: SessionOptions): Session {
     }, (res) => res.ok || res.reason === "failed");
   }
 
+  /** The host's hit on standing destructible furniture: its events, "furniturehit" last. `line` replaces the log line. */
+  function hitFurniture(cur: Current, o: PlacedObject, n: number, type: DamageType, line?: string) {
+    const before = cur.sim.furnitureState(o.id)?.hp ?? 0;
+    const evs = withText(cur.sim.damageFurniture(o.id, n, turn, playerCell(cur), type), (e) => e.furniture?.id === o.id, line);
+    const hit = evs.find((e) => e.furniture?.id === o.id);
+    settle(cur, evs, null);
+    syncEncounter(cur, false);
+    const fs = cur.sim.furnitureState(o.id);
+    const hp = fs?.hp ?? 0, maxHp = fs?.maxHp ?? 0, wasDestroyed = !!hit?.furniture?.destroyed;
+    const text = hit?.text ?? "";
+    const c = furnitureCell(cur, o);
+    const name = (typeof o.props.name === "string" && o.props.name.trim()) || String(o.props.type || "furniture");
+    const amount = hit?.furniture?.amount ?? n;
+    events.emit("furniturehit", {
+      levelId: cur.level.id, turn, id: o.id, name, x: c.x, z: c.z, amount, damageType: type, hp, maxHp, destroyed: wasDestroyed,
+      stage: fs ? furnitureStage(o.props, fs) : "destroyed", text,
+    });
+    return { amount, lost: Math.min(before, amount), hp, maxHp, dead: wasDestroyed, text };
+  }
+
+  /** `evs` with the host's own line on the hit it dealt. */
+  function withText(evs: SimEvent[], isHit: (e: SimEvent) => boolean, line: string | undefined): SimEvent[] {
+    if (line === undefined) return evs;
+    return evs.map((e) => (isHit(e) ? { ...e, text: e.resisted ? `${line} (resisted)` : line } : e));
+  }
+
+  /** Check the target and amount of dealDamage() or heal(), and what kind of target it is; or why it is none now. */
+  function hostTarget(method: "dealDamage" | "heal", idIn: unknown, amountIn: unknown):
+    { cur: Current; n: number; o: PlacedObject | null } | { refused: "dead" | "destroyed" | "dormant" | "loading" } {
+    if (typeof idIn !== "string" || !idIn)
+      throw new Error(`Roguelike: ${method}(target, amount) needs "party" or an object's id (got ${String(idIn)})`);
+    if (typeof amountIn !== "number" || !Number.isFinite(amountIn) || Math.round(amountIn) < 1)
+      throw new Error(`Roguelike: ${method}(target, amount) needs an amount of 1 or more (got ${String(amountIn)})`);
+    const cur = current;
+    if (!cur || destroyed) return { refused: "loading" };
+    const n = Math.round(amountIn);
+    if (idIn === PARTY_ID) return dead || party.state().down ? { refused: "dead" } : { cur, n, o: null };
+    const o = pieceOf(cur, idIn);
+    if (!o && isForgottenPiece(cur, idIn)) return { refused: "destroyed" };
+    if (o?.kind === "decoration") {
+      if (!isDestructible(o)) throw new Error(`Roguelike: ${method}(target) furniture "${idIn}" isn't destructible (tick Destructible)`);
+      if (cur.sim.furnitureState(o.id)?.destroyed) return { refused: "destroyed" };
+    } else {
+      const ms = o?.kind === "monster" ? cur.sim.monsterState(o.id) : undefined;
+      if (!ms) throw new Error(`Roguelike: ${method}(target) found no monster or furniture "${idIn}" on this level`);
+      if (ms.dead) return { refused: "dead" };
+      if (ms.dormant) return { refused: "dormant" };
+    }
+    return dead ? { refused: "dead" } : { cur, n, o: o! };
+  }
+
+  function hostOptions<T extends { text?: string }>(method: string, optsIn: T | undefined): Partial<T> {
+    if (optsIn !== undefined && (optsIn === null || typeof optsIn !== "object" || Array.isArray(optsIn)))
+      throw new Error(`Roguelike: ${method}(target, amount, opts) needs opts to be an object`);
+    if (optsIn?.text !== undefined && typeof optsIn.text !== "string") throw new Error(`Roguelike: ${method} text must be a string`);
+    return optsIn ?? {};
+  }
+
+  function dealDamage(target: string, amountIn: number, optsIn?: DealDamageOptions): DealDamageResult {
+    const { type = "magic", text: line, provoke = true } = hostOptions("dealDamage", optsIn);
+    if (!isDamageType(type)) throw new Error(`Roguelike: dealDamage type must be a damage type (${DAMAGE_TYPES.join(", ")}; got "${String(type)}")`);
+    if (typeof provoke !== "boolean") throw new Error("Roguelike: dealDamage provoke must be true or false");
+    const t = hostTarget("dealDamage", target, amountIn);
+    if ("refused" in t) return { ok: false, reason: t.refused, target };
+    const { cur, n, o } = t;
+    let done: Omit<Extract<DealDamageResult, { ok: true }>, "ok" | "target">;
+    if (o === null) {
+      const { amount, resisted } = resistHit({ amount: n, type }, gearNow().resists);
+      const { hp, maxHp } = party.state();
+      const text = `${line ?? `You take ${amount} ${type} damage`}${resisted ? " (resisted)" : ""}`;
+      const lost = Math.min(hp, amount);
+      done = { amount, lost, hp: hp - lost, maxHp, dead: lost >= hp, ...(resisted ? { resisted } : {}), text };
+      settle(cur, [{ kind: "damage", turn, amount, damageType: type, text, ...(resisted ? { resisted } : {}) }], null);
+    } else if (o.kind === "monster") {
+      const isHit = (e: SimEvent) => e.kind === "monster" && e.monster?.id === o.id;
+      const evs = withText(cur.sim.damageMonster(o.id, n, turn, playerCell(cur), type, provoke), isHit, line);
+      const hit = evs.find(isHit)!;
+      const { amount, lost = amount, hp, dead: killed } = hit.monster!;
+      done = { amount, lost, hp, maxHp: cur.sim.monsterState(o.id)!.maxHp, dead: killed, ...(hit.resisted ? { resisted: hit.resisted } : {}), text: hit.text };
+      settle(cur, evs, null);
+      if (current === cur && !destroyed) syncEncounter(cur, false);
+    } else done = hitFurniture(cur, o, n, type, line);
+    // What a death channel or a link set off may have moved the party, as after fire().
+    if (!busy && current === cur && !destroyed) void flushSealPushes(cur);
+    return { ok: true, target, ...done };
+  }
+
+  function heal(target: string, amountIn: number, optsIn?: HealOptions): HealResult {
+    const { text = "" } = hostOptions("heal", optsIn);
+    const t = hostTarget("heal", target, amountIn);
+    if ("refused" in t) return { ok: false, reason: t.refused, target };
+    const { cur, n, o } = t;
+    const state = o === null ? party.state() : o.kind === "monster" ? cur.sim.monsterState(o.id)! : cur.sim.furnitureState(o.id)!;
+    if (state.hp >= state.maxHp) return { ok: false, reason: "unhurt", target };
+    const healed = Math.min(n, state.maxHp - state.hp);
+    const done = { healed, hp: state.hp + healed, maxHp: state.maxHp };
+    if (o === null) party.heal(n);
+    else {
+      cur.sim.heal(o.id, n);
+      if (o.kind === "decoration") showFurniture(cur, o);
+    }
+    floatNumber(cur, o === null ? PARTY_SPRITE_ID : o.id, "heal", healed);
+    if (text) log("info", text);
+    events.emit("heal", { levelId: cur.level.id, turn, id: target, ...done, text });
+    return { ok: true, target, ...done };
+  }
+
   async function applyDamage(idIn: string, amountIn: number, typeIn?: DamageType): Promise<ApplyDamageResult> {
     if (typeof idIn !== "string" || !idIn)
       throw new Error(`Roguelike: applyDamage(id, amount) needs a furniture id string (got ${String(idIn)})`);
@@ -3555,19 +3716,7 @@ export function createSession(opts: SessionOptions): Session {
     if (cur.sim.furnitureState(o.id)?.destroyed) return { ok: false, reason: "destroyed", id: o.id };
     interruptRest("input");
     return runTask(cur, async (): Promise<ApplyDamageResult> => {
-      const evs = cur.sim.damageFurniture(o.id, n, turn, playerCell(cur), type);
-      const hit = evs.find((e) => e.furniture?.id === o.id);
-      settle(cur, evs, null);
-      syncEncounter(cur, false);
-      const fs = cur.sim.furnitureState(o.id);
-      const hp = fs?.hp ?? 0, maxHp = fs?.maxHp ?? 0, wasDestroyed = !!hit?.furniture?.destroyed;
-      const text = hit?.text ?? "";
-      const c = furnitureCell(cur, o);
-      const name = (typeof o.props.name === "string" && o.props.name.trim()) || String(o.props.type || "furniture");
-      events.emit("furniturehit", {
-        levelId: cur.level.id, turn, id: o.id, name, x: c.x, z: c.z, amount: hit?.furniture?.amount ?? n, damageType: type, hp, maxHp, destroyed: wasDestroyed,
-        stage: fs ? furnitureStage(o.props, fs) : "destroyed", text,
-      });
+      const { hp, maxHp, dead: wasDestroyed, text } = hitFurniture(cur, o, n, type);
       if (!dead && current === cur && !destroyed) await passTurn(cur);
       return { ok: true, id: o.id, hp, maxHp, destroyed: wasDestroyed, text };
     }, (r) => r.ok);
@@ -3900,6 +4049,19 @@ export function createSession(opts: SessionOptions): Session {
     }
     emitInventory("take", before);
     return taken;
+  }
+
+  function setCharges(uidIn: string, chargesIn?: number): InventoryEntry | null {
+    const uid = requireUid(uidIn, "setCharges");
+    if (chargesIn !== undefined && (!Number.isInteger(chargesIn) || chargesIn < 0 || chargesIn > MAX_SPELL_CHARGES))
+      throw new Error(`Roguelike: setCharges charges must be a whole number 0-${MAX_SPELL_CHARGES} (got ${String(chargesIn)})`);
+    const e = pack.get(uid);
+    const spell = e && itemSpellOf(e, itemById);
+    if (!spell || destroyed) return null;
+    const before = pack.entries();
+    const after = pack.setCharges(uid, chargesIn ?? fullCharges(spell));
+    emitInventory("charges", before);
+    return after;
   }
 
   async function dropFromPack(uidIn: string, amount?: number): Promise<DropResult> {
@@ -5236,6 +5398,8 @@ export function createSession(opts: SessionOptions): Session {
     },
     disarm: disarmTrap,
     applyDamage,
+    dealDamage,
+    heal,
     disarmable,
     detectMagic,
     useItem: useFromPack,
@@ -5246,6 +5410,7 @@ export function createSession(opts: SessionOptions): Session {
     giveItem,
     giveCoins,
     takeItem,
+    setCharges,
     dropItem: dropFromPack,
     floorItems(fOpts) {
       const cur = current;

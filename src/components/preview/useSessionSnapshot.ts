@@ -4,7 +4,7 @@ import type { Session, SessionEvents, SessionSnapshot } from "../../runtime/sess
 /** Events after which the snapshot may be stale. */
 const REFRESH_ON: (keyof SessionEvents)[] = [
   "turn", "levelchange", "hp", "stat", "monster", "monstermove", "monsterengage", "monsteralert", "encounter",
-  "loot", "floor", "inventory", "death", "pause", "inspect", "sim", "tokenchange",
+  "loot", "floor", "inventory", "death", "pause", "inspect", "sim", "tokenchange", "heal",
 ];
 /** While the game runs, refresh at most this often (ms); while paused, on the next frame. */
 const RUNNING_INTERVAL_MS = 100;

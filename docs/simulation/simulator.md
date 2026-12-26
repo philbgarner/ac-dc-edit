@@ -52,6 +52,8 @@ const events = sim.step({ turn, player, prev, interact });
 
 Every `damage`, `monster` and `furniture` event carries `damageType`.
 `sim.damageFurniture(id, amount, turn, player, type?)` takes the type of the host's hit (default `slashing`).
+`sim.damageMonster(id, amount, turn, player, type, provoke)` and `sim.heal(id, amount)` are the host's hit on a monster
+and its healing (section 11.5h).
 
 **`TrapFx`** (on `SimEvent.fx`): `{ preset, cells, facing?, from?, to?, turns?, direction?, speed?, density? }`. Gas
 presets: `gasPuff:<variant>` (a gas trap's release: a one-shot burst on its cell) and `gasCloud:<variant>` (the drifting

@@ -42,11 +42,12 @@ method, event, trap or panel, run `scripts/doc-find.sh <name>`.
   modes, `getState`
 - [11.5b Methods: debugging](docs/runtime/methods-debug.md): `inspect`, `patchMonster`, `patchObject`
 - [11.5c Methods: checkpoints](docs/runtime/methods-checkpoints.md): restore, respawn, the saved state
-- [11.5d Methods: items and party](docs/runtime/methods-items-party.md): pack, throwing, disarming, `applyDamage`,
-  HP, stats, tokens
+- [11.5d Methods: items and party](docs/runtime/methods-items-party.md): pack, throwing, charges, disarming, HP,
+  stats, tokens
 - [11.5e Methods: clicks](docs/runtime/methods-pointer.md): `clickAt`, `hoverAt`, click damage, click rules
 - [11.5f Methods: map, palette, fluid](docs/runtime/methods-map-visuals.md): dungeon handle, room graph, minimap
 - [11.5g Methods: effects](docs/runtime/methods-effects.md): sprite effects, death effects, tint, floating text
+- [11.5h Methods: damage and healing](docs/runtime/methods-damage.md): `dealDamage`, `heal`, `applyDamage`
 - [11.6a Events: world](docs/runtime/events-world.md): levels, traps, skill checks, tokens, fluid, talk, rest, `blocked`
 - [11.6b Events: combat](docs/runtime/events-combat.md): damage, HP, death, monsters, furniture, encounters
 - [11.6c Events: items and log](docs/runtime/events-items-log.md): loot, inventory, `log`, `sim` and `SimEvent`

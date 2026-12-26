@@ -763,6 +763,18 @@ export interface Simulator {
    * type (default slashing).
    */
   damageFurniture(id: string, amount: number, turn: number, player: CellRef, type?: DamageType): SimEvent[];
+  /**
+   * The host deals `amount` damage (a whole number of 1 or more, already validated) to monster `id`: no roll, no save,
+   * its resistance counts. A kill is like any other (drops, deathChannel). `provoke`: it turns on the party, as after a
+   * party attack; else it takes it as from a trap. The `monster` event has no sourceId. Throws unless `id` is a living,
+   * released monster on this level. `player`: where the party stands.
+   */
+  damageMonster(id: string, amount: number, turn: number, player: CellRef, type: DamageType, provoke: boolean): SimEvent[];
+  /**
+   * The host heals monster or destructible furniture `id` by up to `amount` HP. Returns what it gained, with its HP
+   * after; undefined for anything else, the dead and the destroyed. No event.
+   */
+  heal(id: string, amount: number): { healed: number; hp: number; maxHp: number } | undefined;
   /** Is furniture `id` lit? False once destroyed; undefined if it doesn't give light. */
   lightOn(id: string): boolean | undefined;
   /** The host lights `id` or puts it out. No events if nothing changes (already so, destroyed, or not a light). `turn` is only stamped on the event. */
@@ -3623,6 +3635,33 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       processPending(0);
       sweepEngaged();
       return events;
+    },
+    damageMonster(id, amount, t, player, type, provoked) {
+      const m = monsterById.get(id);
+      const ms = S.monsters.get(id);
+      if (!m || !ms) throw new Error(`No monster "${id}" on this level`);
+      if (!active(ms)) throw new Error(`${capital(theName(m))} can't be hurt (${ms.dead ? "dead" : "dormant"})`);
+      S.turn = t;
+      S.lastPlayer = player;
+      reserved = [];
+      events = [];
+      dealToMonster(m, { amount, type }, (dealt) => ({ text: `${capital(theName(m))} takes ${dealt} ${type} damage${hpNote(ms)}` }));
+      if (provoked) {
+        provoke(m, ms);
+        afterPartyHit(m, ms);
+      } else if (ms.dead) monsterDied(m);
+      processPending(0);
+      sweepEngaged();
+      return events;
+    },
+    heal(id, amount) {
+      const ms = S.monsters.get(id);
+      const fs = S.furniture.get(id);
+      const it = ms && !ms.dead ? ms : fs && !fs.destroyed ? fs : undefined;
+      if (!it) return undefined;
+      const before = it.hp;
+      it.hp = Math.min(it.maxHp, before + amount);
+      return { healed: it.hp - before, hp: it.hp, maxHp: it.maxHp };
     },
     lightOn(id) {
       const light = lightState(id);

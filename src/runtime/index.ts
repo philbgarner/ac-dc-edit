@@ -47,7 +47,7 @@ export type { CellMark } from "./session";
 export type { AddFluidOptions, FluidAt, FluidChangeReason, SeaInfo } from "./session";
 export type { SeaInput } from "./sea";
 export type { TideInfo, TidePhase } from "./tide";
-export type { ApplyDamageResult, CheckpointEvent, DetectMagicOptions, DetectMagicResult, DisarmableTrap, DisarmOptions, DisarmResult, MagicFound } from "./session";
+export type { ApplyDamageResult, CheckpointEvent, DealDamageOptions, DealDamageResult, HealOptions, HealResult, DetectMagicOptions, DetectMagicResult, DisarmableTrap, DisarmOptions, DisarmResult, MagicFound } from "./session";
 export type { SkillCheck, SkillCheckKind } from "../traps/skillcheck";
 export type { HoverButton, HoverDecoration, HoverDoor, HoverLever, HoverLoot, HoverMonster, HoverNpc, HoverObject, HoverObjectBase, HoverSign, HoverStairs, HoverTrap, HoverTripwire } from "./hover";
 export { CHECKPOINT_VERSION } from "./checkpoint";
