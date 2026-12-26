@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createLevel, createProject } from "./ops";
-import type { Level, Link, PlacedObject } from "./types";
+import type { ItemDef, ItemSpell, Level, Link, PlacedObject } from "./types";
 import { checkProject, reachOf } from "./projectCheck";
 
 /** Rows of a map: `#` is rock. */
@@ -100,6 +100,23 @@ describe("destinations", () => {
     put(b, "last", "trap", 0, 0, {}, "pit");
     save(a); save(b);
     expect(said(a, b)).toEqual(['warning a/pit: Drops nobody: "b" is solid rock below it.']);
+  });
+});
+
+describe("casting monsters", () => {
+  it("warns about an item with no spell a monster can use", () => {
+    const said1 = (castItemId: string, spell?: ItemSpell) => {
+      const lv = hall({ startsLocked: false });
+      put(lv, "imp", "monster", 1, 0, { castItemId });
+      const staff: ItemDef = { id: "staff", name: "staff", sprite: "", kind: "treasure", valueTier: 0, slots: 1, ...(spell ? { spell } : {}) };
+      return checkProject({ levels: [lv], items: [staff] }).map((p) => `${p.severity} ${p.levelId}/${p.objectId}: ${p.message}`);
+    };
+    expect(said1("")).toEqual([]);
+    expect(said1("staff", { effect: "damage", dice: "1d6" })).toEqual([]);
+    expect(said1("staff", { effect: "heal" })).toEqual([]);
+    expect(said1("staff", { effect: "charm" })).toEqual(["warning hall/imp: Casts nothing: monsters can't use the spell of \"staff\" (only Damage and Heal)."]);
+    expect(said1("staff")).toEqual(['warning hall/imp: Casts nothing: "staff" has no spell.']);
+    expect(said1("gone")).toEqual(["warning hall/imp: Casts from an item that isn't in the catalogue. Fine if your game adds it."]);
   });
 });
 

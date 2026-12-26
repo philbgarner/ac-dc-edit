@@ -37,6 +37,7 @@ interface SimEvent {
   monster?: { id: string; amount: number; lost?: number; hp: number; dead: boolean }; // a trap or the party hurt a monster (amount dealt; lost = HP actually lost)
   furniture?: { id: string; amount: number; hp: number; maxHp: number; destroyed: boolean; dropped: FloorItem[] }; // a trap hurt destructible furniture
   combat?: CombatRoll;           // the melee roll behind a "monster"/"damage" hit or a "combat" miss
+  cast?: MonsterCast;             // a "cast" event: a monster began, cast or lost a spell
   move?: { id: string; from: CellRef; to: CellRef }; // a monster stepped
   roll?: { id: string; from: CellRef; to: CellRef; energy: number; stopped?: RollStop; push?: CellRef }; // a falling block's piece rolled one cell (push = where the party was shoved), or came to rest (stopped; from = to)
   engage?: { id: string; engaged: boolean }; // a monster joined or left the fight (only on a change)

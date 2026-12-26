@@ -253,8 +253,9 @@ export interface LiveLevel {
    * rush toward the party and back, hold, then its idle look again), all on the freezable animation clock.
    * Returns the attack sprite it played, or null when it played the small lunge (or did nothing).
    * `toward` (a cell): lunge and rush at that cell's centre instead of the party (a monster smashing furniture).
+   * `still`: show the attack frame where it stands (a shot, a spell); without an attack sprite nothing moves.
    */
-  lungeAttack(id: string, toward?: { x: number; z: number }): string | null;
+  lungeAttack(id: string, toward?: { x: number; z: number }, opts?: { still?: boolean }): string | null;
   /**
    * Preview: lay items on the floor at their sub-cell positions. With `tossFrom` (continuous cell
    * units, like FloorItem x/z) they arc out from there to where they land, one after another.
@@ -3067,7 +3068,7 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       // Surface-displayed monsters aren't billboards; only billboards glide.
       return game.dungeon.moveObject(id, x, z);
     },
-    lungeAttack(id, toward) {
+    lungeAttack(id, toward, { still = false } = {}) {
       const st = sway.get(id);
       const p = game.dungeon.objects.find((o) => o.id === id) as ObjectPlacement | undefined;
       if (!st || !p) return null;
@@ -3075,7 +3076,7 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       const target = toward ?? game.player;
       const dx = target.x - (p.x + st.base.offsetX), dz = target.z - (p.z + st.base.offsetZ);
       const len = Math.hypot(dx, dz) || 1;
-      st.lungeDir = { x: dx / len, z: dz / len };
+      st.lungeDir = still ? { x: 0, z: 0 } : { x: dx / len, z: dz / len };
       const attackTile = attackTileOf(st);
       if (attackTile) {
         // Attack frame (turned and mirrored like the idle one) shows for the whole sequence; looks keeps the idle look.
@@ -3096,7 +3097,7 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
         st.attackStart = animClock.now();
         return attackTile;
       }
-      st.lungeStart = animClock.now();
+      if (!still) st.lungeStart = animClock.now();
       return null;
     },
     removeObject(id) {

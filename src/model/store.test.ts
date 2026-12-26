@@ -1,3 +1,4 @@
+import { referencedItemIds } from "./levelFile";
 import { describe, expect, it } from "vitest";
 import { EditorStore } from "./store";
 import { PALETTE } from "../palette";
@@ -1628,5 +1629,12 @@ describe("itemUsage of monster drops", () => {
       { id: "m2", kind: "monster", x: 2, z: 1, props: { dropItemIds: "item_a" } },
     );
     expect(store.itemUsage("item_a")).toBe(2);
+  });
+  it("counts the item a monster casts from, and an exported level file takes it along", () => {
+    const store = new EditorStore();
+    const level = store.project.levels[0];
+    level.objects.push({ id: "m1", kind: "monster", x: 1, z: 1, props: { castItemId: "item_a", dropItemIds: ["item_a"] } });
+    expect(store.itemUsage("item_a")).toBe(2);
+    expect(referencedItemIds(level)).toEqual(["item_a"]);
   });
 });

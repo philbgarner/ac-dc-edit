@@ -16,6 +16,7 @@ const ALL: TrapFx[] = [
   ...["fireball", "lightning", "sleep", "paralysis", "fear", "teleport"].map((g) => ({ preset: `glyph:${g}`, cells })),
   { preset: "darts", cells: [cells[0]], facing: 1 as const },
   ...["fireball", "frost", "lightning", "acid", "arrow"].map((p) => ({ preset: `projectile:${p}`, cells: [cells[0]], facing: 0 as const, from: cells[0], to: { x: 2, z: 6 } })),
+  ...["piercing", "bludgeoning", "fire", "poison", "psychic"].map((t) => ({ preset: `shot:${t}`, cells: [cells[1]], from: cells[0], to: cells[1] })),
 ];
 
 function fakeRenderer() {

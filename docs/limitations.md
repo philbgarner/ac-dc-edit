@@ -2,10 +2,11 @@
 
 ## 14 Known limitations
 
-- **Monsters** fight only in melee: no ranged attacks, spells, morale or door-opening, and the `illusionMonster` trap
-  still only logs text instead of spawning a monster (place a dormant monster released by a link for a real one, section
-  7.5). The party has no spells either; detect magic (`detectMagic()` or a Detect magic item) is the one built-in magic
-  effect, and spell lists, charges and rest limits are the host's.
+- **Monsters** don't summon, heal each other, run out of ammunition, lose heart as a group or open doors, and their
+  spells have no area, and the `illusionMonster` trap still only logs text instead of spawning a monster (place a
+  dormant monster released by a link for a real one, section 7.5). The party casts only from items; detect magic
+  (`detectMagic()` or a Detect magic item) is the one built-in magic effect, and spell lists, charges and rest limits
+  are the host's.
 - **No multi-turn trap animations yet.** Every trap resolves within one turn and projectiles hit instantly; future
   multi-frame animations must step on the turn counter, not wall-clock time (section 7.5).
 - **`flameWall` duration, `rotatingPuzzle` and door locks** are simulated as events and state only. They do not alter

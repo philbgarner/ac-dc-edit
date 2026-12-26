@@ -573,6 +573,10 @@ export interface MonsterState {
   /** Turns of poison left. */
   poisoned: number
   charmed: boolean
+  /** It has begun a spell, which lands on its next action. */
+  casting?: true
+  /** It is running from the party. */
+  fleeing?: true
 }
 
 export type MonsterPatch = Partial<Pick<MonsterState, 'hp' | 'maxHp' | 'dead' | 'x' | 'z' | 'hostile' | 'alerted' | 'engaged' | 'poisoned' | 'charmed'>>
@@ -832,6 +836,8 @@ export interface CombatRoll {
   needed: number
   hit: boolean
   amount: number
+  /** A monster's shot from afar; absent for a blow. */
+  ranged?: true
 }
 
 export interface GameEvents {
@@ -909,6 +915,21 @@ export interface GameEvents {
   /** A monster saw the party for the first time. */
   monsteralert: At & { id: string; x: number; z: number; text: string }
   monsterattack: At & { id: string; x: number; z: number; attackSprite: string | null; text: string }
+  /**
+   * A monster's spell. "begin": the warning, one action before it lands. "cast": it landed; a damage spell's `damage`
+   * event follows, a healing one has `healed`. "lost": the party was out of its sight or range.
+   */
+  monstercast: At & {
+    id: string
+    phase: 'begin' | 'cast' | 'lost'
+    spell: string
+    itemId: string
+    effect: 'damage' | 'heal'
+    healed?: number
+    x: number
+    z: number
+    text: string
+  }
   /** A monster joined or left the fight. */
   monsterengage: At & { id: string; engaged: boolean; text: string }
   /** A link let a dormant monster out. */

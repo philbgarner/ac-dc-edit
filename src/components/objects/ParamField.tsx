@@ -100,7 +100,7 @@ export function ParamField({ param, value: rawValue, onChange, store, objectId, 
       return (
         <Row label={p.label} title={p.help ?? "Dice: NdM±K, e.g. 2d6, 1d4+1, or a flat number"}>
           <TextInput value={String(value ?? p.default)} onChange={onChange} validate={(t) => (!!p.allowBlank && !t.trim()) || isValidDice(t)} mixed={mixed} />
-          <span className={base.muted}>{blank ? "full" : range ? `${range[0]}–${range[1]}` : ""}</span>
+          <span className={base.muted}>{blank ? p.blankLabel ?? "full" : range ? `${range[0]}–${range[1]}` : ""}</span>
         </Row>
       );
     }
@@ -182,7 +182,7 @@ export function ParamField({ param, value: rawValue, onChange, store, objectId, 
           <Select
             className={base.grow} value={id} onChange={onChange} mixed={mixed}
             options={[
-              { value: "", label: "(coins)" },
+              { value: "", label: p.blankLabel ?? "(coins)" },
               ...(id && !def ? [{ value: id, label: "missing item" }] : []),
               ...store.project.items.map((i) => ({ value: i.id, label: i.name })),
             ]}

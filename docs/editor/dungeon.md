@@ -21,6 +21,7 @@ the object is selected and the map centres on it. The check finds:
 - levels that nothing leads to, or whose way in the party can't get to;
 - locked doors that nothing opens, or whose keys, quest tokens and links the party can't get to. When no level has the
   key or the token, it is only a warning, as the game itself can give it (`giveItem`, `setToken`);
+- monsters whose Casts item has no spell they can use (only Damage and Heal work), or isn't in the catalogue;
 - endings that can't go off: the party can't stand on it, or, once something is linked to it (which stops it going off
   by foot), can't get to anything that activates it. It is only a warning while another ending can be reached. A project
   without an Ending is fine.

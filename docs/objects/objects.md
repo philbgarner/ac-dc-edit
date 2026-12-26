@@ -131,9 +131,12 @@ block's dropped furniture can't give light.
 *Parameters:* `type`, `sprite`, `attackSprite` (optional attack frame, see the attack lunge in section 8), `display`,
 `rotate`, `hitDice`, `armourClass`, `damage` (default `1d4`), `damageType` (the type of its melee damage, default
 `slashing`, section 6.2), `damageResists` (list of damage types it resists, default none: a resisted hit is halved,
-rounded down, at least 1, section 7.3), `smashesFurniture` (default off: breaks destructible furniture in its way,
-section 7.5), `ignoresWards` (default off: walks onto warding glyphs and attacks and engages a party standing on one,
-section 7.5 "Warding glyphs"), `hostile`, `dormant` (`no`/`absent`/`inert`, default `no`), `behaviour`
+rounded down, at least 1, section 7.3), `rangedDamage` (dice, blank = it doesn't shoot), `rangedDamageType`
+(`piercing`), `rangedRange` (2-12, default 5), `keepsDistance` (off), `castItemId` (**Casts**, a catalogue item whose
+spell it knows, default none), `castEvery` (turns, default 4), `fleesBelow` (percent of its HP, default 0 = never; all
+seven in section 7.5 "Shooting, casting and fleeing"), `smashesFurniture` (default off: breaks destructible furniture in
+its way, section 7.5), `ignoresWards` (default off: walks onto warding glyphs and attacks and engages a party standing
+on one, section 7.5 "Warding glyphs"), `hostile`, `dormant` (`no`/`absent`/`inert`, default `no`), `behaviour`
 (`static`/`guard`/`chase`/`wander`), `sightRange`, `speed`, `leash`, `engageRange`, `alertChannel`, `deathChannel`,
 `dropItemIds` (**Drops**, default none), `sway`, `swayHops`, `artFacing`, `notes`
 

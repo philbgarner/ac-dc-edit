@@ -90,17 +90,17 @@
 - **Engagement.** A monster is *engaged* when it is in a fight with the party; an engaged monster is what starts combat
   in the session (section 11). It engages, on its own action, when it is hostile, sees the party, the party is inside
   its leash territory, it isn't walking home, and the party is within `engageRange` cells (the larger of the x and z
-  distances; default 1, so a melee monster engages when it reaches the party; 0 = it never starts a fight). This is
-  judged where it stands before its move and again after it, so a monster that steps up to the party engages that same
-  turn. Once engaged it stays engaged while it hunts the party (it has a last-seen position and the party is in its
-  territory) or stands next to them, and **disengages** when it dies (from anything), starts walking home, loses track
-  of the party (its last-seen position is cleared, for example behind a closed door) or the party leaves its territory.
-  A guard stays engaged while it sees the party. The party attacking a monster (a bump, click or interact) makes it
-  hostile *and* engaged, so attacking starts a fight. Static monsters never engage. Every change emits an `engage` event
-  ("The goblin attacks!" / "The goblin breaks off"). A monster shielded by a warding glyph never counts as engaged:
-  joining is refused, an engaged one breaks off (an `engage` event with `engaged: false`, "... breaks off") on its next
-  action or after any step, and `sim.engaged()` leaves it out, so a party on a glyph can rest; a party attack on it
-  doesn't engage it either (see **Warding glyphs**).
+  distances; default 1, so a melee monster engages when it reaches the party; 0 = it never starts a fight; one that
+  shoots or casts at the party engages from that range if it is larger). This is judged where it stands before its move
+  and again after it, so a monster that steps up to the party engages that same turn. Once engaged it stays engaged
+  while it hunts the party (it has a last-seen position and the party is in its territory) or stands next to them, and
+  **disengages** when it dies (from anything), starts walking home, loses track of the party (its last-seen position is
+  cleared, for example behind a closed door) or the party leaves its territory. A guard stays engaged while it sees the
+  party. The party attacking a monster (a bump, click or interact) makes it hostile *and* engaged, so attacking starts a
+  fight. Static monsters never engage. Every change emits an `engage` event ("The goblin attacks!" / "The goblin breaks
+  off"). A monster shielded by a warding glyph never counts as engaged: joining is refused, an engaged one breaks off
+  (an `engage` event with `engaged: false`, "... breaks off") on its next action or after any step, and `sim.engaged()`
+  leaves it out, so a party on a glyph can rest; a party attack on it doesn't engage it either (see **Warding glyphs**).
 - **Initiative and turn order.** The simulator itself never rolls initiative: the session's encounter tracker
   (`src/runtime/encounter.ts`, pure, using the session's rng) does, and passes the result as `TurnInput.order`. When the
   first monster engages it rolls the initiative dice (default `1d20`) once for the party, as one entity (everyone stands

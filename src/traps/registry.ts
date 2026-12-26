@@ -17,6 +17,7 @@ import { emptyDialogueFlow } from "../model/dialogue";
 import { DAMAGE_TYPES, DEFAULT_MELEE_DAMAGE_TYPE, damageTypeOf, isDamageType, PICKABLE_DAMAGE_TYPES, type DamageType } from "../model/damage";
 import { formatDice, parseDice, type Dice } from "./dice";
 import { DEFAULT_ROLL_SPEED, MAX_ROLL_ENERGY, MAX_ROLL_SPEED, ROLL_DIRECTIONS } from "./rollConfig";
+import { DEFAULT_CAST_EVERY, DEFAULT_SHOT_RANGE, DEFAULT_SHOT_TYPE, MAX_CAST_EVERY, MAX_SHOT_RANGE, MIN_SHOT_RANGE, shotDiceOf } from "./monsterMind";
 import { DEFAULT_CLOUD_SIZE, DEFAULT_FADE_TURNS, MAX_CLOUD_SIZE, MAX_FADE_TURNS } from "./gas";
 
 /**
@@ -45,6 +46,8 @@ export interface ParamSchema {
   anyOption?: boolean;
   /** "dice" params only: an empty string is a valid value (e.g. a rest point's blank Heal = full). */
   allowBlank?: boolean;
+  /** "dice" (allowBlank) and "item" params only: what an empty value reads as (default "full" and "(coins)"). */
+  blankLabel?: string;
   /** The field is greyed out (its value ignored) unless this holds for the object. */
   enabledWhen?: (o: Pick<PlacedObject, "props" | "trapType">) => boolean;
 }
@@ -80,6 +83,8 @@ export interface TrapTypeDef {
    */
   events?: readonly TriggerEvent[];
 }
+
+const shoots = (o: Pick<PlacedObject, "props">) => shotDiceOf(o.props) !== "";
 
 // ── Shared parameter groups ────────────────────────────────────────────────────
 
@@ -967,6 +972,13 @@ export const OBJECT_PARAMS: Record<"playerStart" | "stairs" | "decoration" | "mo
     { key: "damageType", label: "Damage type", type: "enum", options: PICKABLE_DAMAGE_TYPES, default: DEFAULT_MELEE_DAMAGE_TYPE, help: "The type of its melee damage" },
     { key: "smashesFurniture", label: "Smashes furniture", type: "bool", default: false, help: "Breaks destructible furniture that blocks its way (a hit of its Attack damage per turn, no to-hit roll) instead of going round it" },
     { key: "ignoresWards", label: "Ignores wards", type: "bool", default: false, help: "Walks onto warding glyphs and attacks a party standing on one" },
+    { key: "rangedDamage", label: "Ranged damage", type: "dice", default: "", allowBlank: true, blankLabel: "none", help: "Dice of its shot at a party it sees and isn't beside, e.g. 1d4 (rolls to hit like a blow). Blank = it doesn't shoot" },
+    { key: "rangedDamageType", label: "Ranged damage type", type: "enum", options: PICKABLE_DAMAGE_TYPES, default: DEFAULT_SHOT_TYPE, enabledWhen: shoots },
+    { key: "rangedRange", label: "Ranged range", type: "int", min: MIN_SHOT_RANGE, max: MAX_SHOT_RANGE, default: DEFAULT_SHOT_RANGE, help: "Cells it can shoot (never beyond its Sight range). A fight starts from this far too", enabledWhen: shoots },
+    { key: "keepsDistance", label: "Keeps its distance", type: "bool", default: false, help: "Steps back when the party gets within 2 steps, but never twice running" },
+    { key: "castItemId", label: "Casts", type: "item", default: "", blankLabel: "(nothing)", help: "An item whose spell it knows: Damage at the party, or Heal on itself below half its HP. It warns one action before. It needs no charges and doesn't drop the item (see Drops)" },
+    { key: "castEvery", label: "Casts every (turns)", type: "int", min: 1, max: MAX_CAST_EVERY, default: DEFAULT_CAST_EVERY, help: "Turns from one spell to the start of the next", enabledWhen: (o) => !!o.props.castItemId },
+    { key: "fleesBelow", label: "Flees below (% HP)", type: "int", min: 0, max: 100, default: 0, help: "Runs from the party below this share of its HP (0 = never). Cornered, it fights. It loses every third step. Guards don't flee" },
     { key: "hostile", label: "Hostile", type: "bool", default: true },
     { key: "dormant", label: "Dormant", type: "enum", options: DORMANCIES, default: "no", help: "Waits until a link reaches it (e.g. from a destructible egg). absent: not there at all (not drawn, doesn't block). inert: drawn and blocks its cell, but can't act, be hurt or be fought. Once released it behaves as set below" },
     { key: "behaviour", label: "Behaviour", type: "enum", options: MONSTER_BEHAVIOURS, default: "chase", help: "static: never acts · guard: attacks when you're next to it · chase: hunts you once it sees you · wander: roams until it sees you" },

@@ -198,8 +198,8 @@ function buildLive(real: Real, fake: FakeLive, opts: LiveLevelOptions) {
     fake.calls.showFloatingText.push([id, text, colour]);
     return fake.floatingShown ? fake.floatingShown(id) : true;
   };
-  live.lungeAttack = (id: string, toward?: { x: number; z: number }) => {
-    fake.calls.lungeAttack.push(toward ? [id, toward] : [id]);
+  live.lungeAttack = (id: string, toward?: { x: number; z: number }, opts?: { still?: boolean }) => {
+    fake.calls.lungeAttack.push(opts ? [id, toward, opts] : toward ? [id, toward] : [id]);
     return fake.attackPlayed ? fake.attackPlayed(id) : null;
   };
   return live;

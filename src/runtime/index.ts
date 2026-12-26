@@ -78,7 +78,7 @@ export type { GameExport, RoguelikeLevelExt } from "../export/exportGame";
 export { QUEST_CHANNEL, SIGN_CHANNEL } from "../traps/registry";
 export { startingTokens } from "./tokens";
 export type { TokenChange, TokenOp, TokenValue } from "./tokens";
-export type { SimEvent, SimEventKind, LootFound, ItemFound, FloorItem, DoorOp, CombatRoll, MonsterState } from "../traps/simulate";
+export type { SimEvent, SimEventKind, LootFound, ItemFound, FloorItem, DoorOp, CombatRoll, MonsterCast, MonsterState } from "../traps/simulate";
 export type { FluidLevelAt } from "../traps/simulate";
 export type { FurnitureState, FurnitureStatePatch, LootState, LootStatePatch, TrapState, TrapStatePatch } from "../traps/simulate";
 export type { IllusionLook } from "../traps/illusion";

@@ -11,6 +11,7 @@
  * Link actions can activate, toggle, enable/disable, open/close or lock/unlock targets,
  * so chains like plate → timer → darts → alarm fall out naturally.
  */
+import { FLEE_STUMBLE, HEAL_BELOW, mindOf, reachOfMind, TOO_CLOSE, type MonsterMind } from "./monsterMind";
 import type { CellRef, Facing, ItemDef, ItemSpell, Level, Link, PlacedObject, TriggerEvent } from "../model/types";
 import { adHocItem, coinSlots, coinSprite, coinTier, deriveValue, gemTier, itemIdsOf, itemLookOf, placedItemGold, withCleanLook } from "../model/items";
 import type { SpriteEffect } from "../model/spriteEffects";
@@ -62,6 +63,8 @@ export type SimEventKind =
   | "alert"
   /** A monster joined (`engage.engaged` true) or left (false) the fight. Only on a change. */
   | "engage"
+  /** A monster began a spell, cast it or lost it (`cast`). The damage is its own "damage" event. */
+  | "cast"
   /** Destructible furniture took damage (`furniture`); on its last hit it is destroyed and drops its items. */
   | "furniture"
   /** A falling block's dropped furniture rolled one cell, or came to rest (`roll`). */
@@ -82,6 +85,20 @@ export interface CombatRoll {
   hit: boolean;
   /** Damage dealt (0 on a miss). */
   amount: number;
+  /** A monster's shot from afar; absent for a blow. */
+  ranged?: true;
+}
+
+/** A monster's spell. "begin": it lands on the monster's next action, unless the party is out of its sight or range then ("lost"). */
+export interface MonsterCast {
+  id: string;
+  phase: "begin" | "cast" | "lost";
+  /** The spell's name, else its item's. */
+  spell: string;
+  itemId: string;
+  effect: "damage" | "heal";
+  /** The HP a cast healing spell gave it. */
+  healed?: number;
 }
 
 /** What the simulator needs to know about the party to fight (the session fills it from its stats). */
@@ -220,6 +237,8 @@ export interface SimEvent {
    * party was shoved to as the piece rolled into its cell (the host moves it there).
    */
   roll?: { id: string; from: CellRef; to: CellRef; energy: number; stopped?: RollStop; push?: CellRef };
+  /** Set on a "cast" event. */
+  cast?: MonsterCast;
   /** Engage events: a monster started (true) or stopped (false) fighting the party. */
   engage?: { id: string; engaged: boolean };
   /**
@@ -428,6 +447,10 @@ export interface MonsterState {
    * party attack (TurnInput.attack: a bump, click or interact) breaks it. Cleared on death.
    */
   charmed: boolean;
+  /** It has begun a spell, which lands on its next action. Absent = no. */
+  casting?: true;
+  /** It is running from the party (its `fleesBelow`). Absent = no. */
+  fleeing?: true;
 }
 
 /** Turns a thrown poison lasts. */
@@ -1016,10 +1039,16 @@ function restoredState(fresh: SimState, raw: unknown, level: Level, isPiece: (id
     if (!(MONSTER_BEHAVIOURS as readonly string[]).includes(m.behaviour)) throw new Error(`Roguelike: checkpoint data has a bad behaviour for monster ${id}`);
     if (typeof m.dormant !== "boolean") throw new Error(`Roguelike: checkpoint data has a bad dormant flag for monster ${id}`);
     if (typeof m.charmed !== "boolean") throw new Error(`Roguelike: checkpoint data has a bad charmed flag for monster ${id}`);
+    // Only ever true: anything else reads as "no".
+    if (m.casting !== true) delete m.casting;
+    if (m.fleeing !== true) delete m.fleeing;
     if (!Number.isInteger(m.poisoned) || m.poisoned < 0) throw new Error(`Roguelike: checkpoint data has a bad poison count for monster ${id}`);
   }
   for (const [id, b] of S.brains) {
     if (!cellOk(b.home) || (b.lastSeen !== null && !cellOk(b.lastSeen))) throw new Error(`Roguelike: checkpoint data has a bad cell for monster ${id}`);
+    if (b.castReady !== undefined && !finite(b.castReady)) delete b.castReady;
+    if (b.fled !== undefined && !finite(b.fled)) delete b.fled;
+    if (typeof b.steppedBack !== "boolean") delete b.steppedBack;
   }
   const wholeHp = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0;
   for (const [id, st] of S.state) {
@@ -1070,6 +1099,12 @@ export interface MonsterBrain {
   lastSeen: CellRef | null;
   returning: boolean;
   nextAct: number;
+  /** The turn it may begin its next spell. Absent = now. */
+  castReady?: number;
+  /** Its last action was a step back: the next one isn't. */
+  steppedBack?: boolean;
+  /** Steps it has fled since it last stumbled. */
+  fled?: number;
 }
 
 /**
@@ -1801,11 +1836,19 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     }
   }
 
+  /** It drops the spell it began and stops running. */
+  function calm(m: PlacedObject, ms: MonsterState) {
+    delete ms.casting;
+    delete ms.fleeing;
+    delete S.brains.get(m.id)!.fled;
+  }
+
   function monsterDied(m: PlacedObject) {
     if (opts.holdsCellOnDeath?.(m.id)) held.add(m.id);
     const ms = S.monsters.get(m.id)!;
     ms.poisoned = 0;
     ms.charmed = false;
+    calm(m, ms);
     S.brains.get(m.id)!.lastSeen = null;
     dropItemsOf(m);
     monsterBroadcast(m, "deathChannel");
@@ -1868,6 +1911,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     const brain = S.brains.get(m.id)!;
     ms.charmed = true;
     ms.hostile = false;
+    calm(m, ms);
     brain.lastSeen = null;
     brain.returning = false;
     setEngaged(m, ms, false);
@@ -1912,28 +1956,75 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     afterPartyHit(target, ms);
   }
 
-  /** A monster attacks the party: d20 against its THAC0 − the party's AC. */
-  function monsterAttack(m: PlacedObject, party: Combatant) {
+  /** A monster attacks the party: d20 against its THAC0 − the party's AC. `shot`: from afar, with its ranged damage. */
+  function monsterAttack(m: PlacedObject, party: Combatant, shot?: { damage: string; type: DamageType; player: CellRef }) {
     if (party.down) return;
     const roll = rollDie(20, rng);
     const needed = thac0(m) - party.ac;
     const name = capital(theName(m));
-    const base = { by: "monster" as const, attacker: m.id, target: PARTY_ID, roll, bonus: 0, needed };
+    const base = { by: "monster" as const, attacker: m.id, target: PARTY_ID, roll, bonus: 0, needed, ...(shot ? { ranged: true as const } : {}) };
+    const verb = shot ? "shoots at" : "attacks";
     const hit = hits(roll, 0, needed);
     const at = posOf(m);
     check(overCheck({
       check: "attack", actor: "monster", dice: "d20", target: needed, roll, bonus: 0, success: hit, sourceId: m.id, targetId: PARTY_ID,
-      x: at.x, z: at.z, label: `${name} attacks you`, pass: "hit", fail: "miss",
+      x: at.x, z: at.z, label: `${name} ${verb} you`, pass: "hit", fail: "miss",
     }));
+    const type = shot?.type ?? damageTypeOf(m.props.damageType, DEFAULT_MELEE_DAMAGE_TYPE);
+    const fx = shot ? { fx: { preset: `shot:${type}`, cells: [shot.player], from: at, to: { ...shot.player } } } : {};
     if (!hit) {
-      emit({ kind: "combat", sourceId: m.id, combat: { ...base, hit: false, amount: 0 }, text: `${name} attacks you — misses (${roll} vs ${needed})` });
+      emit({ kind: "combat", sourceId: m.id, ...fx, combat: { ...base, hit: false, amount: 0 }, text: `${name} ${verb} you — misses (${roll} vs ${needed})` });
       return;
     }
-    const amount = Math.max(1, rollDice(str(m.props.damage, "1d4"), rng));
-    dealToParty({ amount, type: damageTypeOf(m.props.damageType, DEFAULT_MELEE_DAMAGE_TYPE) }, (dealt) => ({
-      sourceId: m.id, combat: { ...base, hit: true, amount: dealt },
-      text: `${name} hits you for ${dealt} (${roll} vs ${needed})`,
+    const amount = Math.max(1, rollDice(shot?.damage ?? str(m.props.damage, "1d4"), rng));
+    dealToParty({ amount, type }, (dealt) => ({
+      sourceId: m.id, ...fx, combat: { ...base, hit: true, amount: dealt },
+      text: `${name} ${shot ? "shoots" : "hits"} you for ${dealt} (${roll} vs ${needed})`,
     }));
+  }
+
+  /** Its spell lands on the party, or heals it. */
+  function monsterCasts(m: PlacedObject, cast: NonNullable<MonsterMind["cast"]>, player: CellRef) {
+    const ms = S.monsters.get(m.id)!;
+    const at = posOf(m);
+    const amount = Math.max(1, rollDice(spellDice(cast.spell), rng));
+    const name = capital(theName(m));
+    const info = { id: m.id, phase: "cast" as const, spell: cast.name, itemId: cast.itemId };
+    if (cast.spell.effect === "heal") {
+      const healed = Math.min(amount, ms.maxHp - ms.hp);
+      ms.hp += healed;
+      emit({ kind: "cast", sourceId: m.id, cast: { ...info, effect: "heal", healed }, fx: { preset: "charm", cells: [at] }, text: `${name} casts ${cast.name} and heals ${healed}${hpNote(ms)}` });
+      return;
+    }
+    const type = spellDamageType(cast.spell);
+    emit({ kind: "cast", sourceId: m.id, cast: { ...info, effect: "damage" }, fx: { preset: `spell:${type}`, cells: [{ ...player }], from: at, to: { ...player } }, text: `${name} casts ${cast.name}!` });
+    dealToParty({ amount, type }, (dealt) => ({ sourceId: m.id, text: `${capital(cast.name)} hits you for ${dealt}` }));
+  }
+
+  /** The neighbouring cell that takes it farthest from the party on foot, or null when none does (cornered). */
+  function stepAway(here: CellRef, player: CellRef, free: (c: CellRef) => boolean): CellRef | null {
+    const key = (c: CellRef) => c.z * level.width + c.x;
+    const dist = new Map<number, number>([[key(player), 0]]);
+    const queue: CellRef[] = [player];
+    for (let i = 0; i < queue.length && dist.size < 2048; i++) {
+      const c = queue[i]!;
+      for (const s of STEPS) {
+        const n = { x: c.x + s.x, z: c.z + s.z };
+        if (!inBounds(n.x, n.z) || dist.has(key(n)) || !(same(n, here) || free(n))) continue;
+        dist.set(key(n), dist.get(key(c))! + 1);
+        queue.push(n);
+      }
+    }
+    let best: CellRef | null = null;
+    // Nowhere the party can walk to it from: any step that puts more floor between them.
+    let far = dist.get(key(here)) ?? manhattan(here, player);
+    for (const s of STEPS) {
+      const n = { x: here.x + s.x, z: here.z + s.z };
+      if (!inBounds(n.x, n.z) || !free(n)) continue;
+      const d = dist.get(key(n)) ?? manhattan(n, player);
+      if (d > far) { far = d; best = n; }
+    }
+    return best;
   }
 
   /** Bresenham line of sight: nothing opaque strictly between the two cells. */
@@ -2077,7 +2168,10 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
         continue;
       }
       const range = Math.max(0, num(m.props.sightRange, 6));
-      const engageRange = Math.min(20, Math.max(0, num(m.props.engageRange, 1)));
+      const mind = mindOf(m, itemById);
+      const ownEngage = Math.min(20, Math.max(0, num(m.props.engageRange, 1)));
+      // One that hurts from afar starts the fight from there (0 = it still never starts one).
+      const engageRange = mind && ownEngage > 0 ? Math.max(ownEngage, reachOfMind(mind)) : ownEngage;
       const leash = Math.max(0, num(m.props.leash, 8));
       const withinLeash = (c: CellRef) => leash === 0 || chebyshev(c, brain.home) <= leash;
       // A leashed monster only hunts a party in (or right at the edge of) its territory, so it
@@ -2101,6 +2195,100 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       const adjacent = manhattan(here, player) === 1;
       const sees = canSee(here);
       if (sees) spotted(m, ms);
+      const free = (c: CellRef) =>
+        !blockedAt(c.x, c.z) && walkable(c.x, c.z) && !same(c, player) && !reserved.some((r) => same(r, c)) && !occupantAt(c) && monsterMayStep(m, c, here);
+      const moveTo = (to: CellRef, text: string) => {
+        ms.x = to.x;
+        ms.z = to.z;
+        movers.push({ id: m.id, at: to, prev: here });
+        emit({ kind: "move", sourceId: m.id, move: { id: m.id, from: here, to: { ...to } }, text: `${capital(theName(m))} ${text}` });
+        // Judged where it ends up, so a monster that steps up to the party engages this turn.
+        updateEngaged(to, canSee(to));
+      };
+      /**
+       * What it does besides walking up and hitting (see monsterMind). Returns "acted" when that was its action, "hold"
+       * when it runs and has nowhere to go (it fights beside the party, else stays put), else undefined.
+       */
+      const extraAction = (mind: MonsterMind): "acted" | "hold" | undefined => {
+        const { cast, shot } = mind;
+        const wasBack = brain.steppedBack === true;
+        delete brain.steppedBack;
+        // Walking home it ignores a party that isn't beside it, as it does when it can only hit.
+        const minds = sees && (adjacent || (!brain.returning && inTerritory && withinLeash(here)));
+        const atRange = minds && !shielded(m) && !party.down;
+        const near = (range: number) => chebyshev(here, player) <= range;
+        /** Mind the party and join the fight. False: joining took its action, so nothing flies before the fight is on. */
+        const ready = () => {
+          const was = ms.engaged;
+          brain.lastSeen = { ...player };
+          brain.returning = false;
+          updateEngaged(here, sees);
+          return was || !ms.engaged;
+        };
+        if (ms.casting) {
+          delete ms.casting;
+          if (cast) {
+            brain.castReady = S.turn + cast.every;
+            const lands = cast.spell.effect === "heal" || (atRange && near(cast.range));
+            if (lands) monsterCasts(m, cast, player);
+            else emit({ kind: "cast", sourceId: m.id, cast: { id: m.id, phase: "lost", spell: cast.name, itemId: cast.itemId, effect: "damage" }, text: `${capital(theName(m))} loses you: ${cast.name} comes to nothing` });
+            if (minds) brain.lastSeen = { ...player };
+            updateEngaged(here, sees);
+            return "acted";
+          }
+        }
+        let hold = false;
+        if (mind.fleesBelow > 0 && ms.behaviour !== "guard" && ms.hp * 100 < ms.maxHp * mind.fleesBelow && ms.alerted) {
+          if (!ms.fleeing) emit({ kind: "effect", sourceId: m.id, text: `${capital(theName(m))} turns to run!` });
+          ms.fleeing = true;
+          hold = true;
+          brain.returning = false;
+          brain.lastSeen = sees ? { ...player } : null;
+          if (sees) {
+            const fled = (brain.fled ?? 0) + 1;
+            const to = fled < FLEE_STUMBLE ? stepAway(here, player, (c) => free(c) && (withinLeash(c) || !withinLeash(here))) : null;
+            brain.fled = fled < FLEE_STUMBLE ? fled : 0;
+            if (to) {
+              moveTo(to, "flees");
+              return "acted";
+            }
+          }
+        } else if (ms.fleeing) {
+          delete ms.fleeing;
+          delete brain.fled;
+        }
+        if (cast && S.turn >= (brain.castReady ?? 0)) {
+          const wants = cast.spell.effect === "heal" ? (sees || ms.engaged) && ms.hp < ms.maxHp * HEAL_BELOW : atRange && near(cast.range);
+          if (wants) {
+            if (atRange && !ready()) return "acted";
+            ms.casting = true;
+            emit({ kind: "cast", sourceId: m.id, cast: { id: m.id, phase: "begin", spell: cast.name, itemId: cast.itemId, effect: cast.spell.effect === "heal" ? "heal" : "damage" }, text: `${capital(theName(m))} begins to cast ${cast.name}!` });
+            return "acted";
+          }
+        }
+        if (atRange && !adjacent) {
+          if (mind.keepsDistance && !wasBack && !hold && ms.behaviour !== "guard" && manhattan(here, player) <= TOO_CLOSE) {
+            const to = stepAway(here, player, (c) => free(c) && withinLeash(c));
+            if (to) {
+              brain.lastSeen = { ...player };
+              brain.steppedBack = true;
+              moveTo(to, "steps back");
+              return "acted";
+            }
+          }
+          if (shot && near(shot.range)) {
+            if (ready()) monsterAttack(m, party, { ...shot, player });
+            return "acted";
+          }
+        }
+        return hold ? "hold" : undefined;
+      };
+      const extra = mind && ms.hostile ? extraAction(mind) : undefined;
+      if (extra === "acted") continue;
+      if (extra === "hold" && !adjacent) {
+        updateEngaged(here, sees);
+        continue;
+      }
       if (ms.hostile && adjacent) {
         brain.lastSeen = { ...player };
         brain.returning = false;
@@ -2122,8 +2310,6 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       if (brain.returning && manhattan(here, brain.home) <= 1 && !monsterMayStep(m, brain.home)) brain.returning = false;
       if (brain.lastSeen && same(here, brain.lastSeen) && !sees) brain.lastSeen = null;
 
-      const free = (c: CellRef) =>
-        !blockedAt(c.x, c.z) && walkable(c.x, c.z) && !same(c, player) && !reserved.some((r) => same(r, c)) && !occupantAt(c) && monsterMayStep(m, c, here);
       // Smashes furniture: on the way to a goal (not wandering), destructible blocking furniture counts as a way through.
       const smashes = bool(m.props.smashesFurniture, false);
       const toGoal = smashes
@@ -2152,12 +2338,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
         updateEngaged(here, sees);
         continue;
       }
-      ms.x = to.x;
-      ms.z = to.z;
-      movers.push({ id: m.id, at: to, prev: here });
-      emit({ kind: "move", sourceId: m.id, move: { id: m.id, from: here, to: { ...to } }, text: `${capital(theName(m))} moves` });
-      // Judged where it ends up, so a monster that steps up to the party engages this turn.
-      updateEngaged(to, canSee(to));
+      moveTo(to, "moves");
     }
     return movers;
   }
@@ -3902,6 +4083,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       const brain = S.brains.get(id)!;
       if (nowDead && !wasDead) brain.lastSeen = null;
       if (!hostile) brain.lastSeen = null;
+      if (nowDead || !hostile) calm(m, ms);
       if (charmed) brain.returning = false;
       return { ...ms };
     },

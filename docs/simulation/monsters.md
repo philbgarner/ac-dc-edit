@@ -3,11 +3,11 @@
 ## 7.5a Monsters and combat
 
 Monsters act after the player's turn, one at a time in placement order (or initiative order in a fight, see **Engagement
-and initiative** in 7.5b), using the simulator's rng, so a seed replays exactly. `sim.monsterState(id)` reads
-`{ hp, maxHp, dead, x, z, behaviour, hostile, alerted, engaged, dormant, poisoned, charmed }`, `sim.monsterAt(cell)`
-finds the living, released (not dormant) monster on a cell (what can be targeted); `sim.occupantAt(cell)` finds the
-living monster holding a cell (what blocks movement: an inert dormant monster counts, an absent one doesn't); and
-`sim.engaged()` lists the engaged monsters.
+and initiative** in 7.5b), using the simulator's rng, so a seed replays exactly. `sim.monsterState(id)` reads `{ hp,
+maxHp, dead, x, z, behaviour, hostile, alerted, engaged, dormant, poisoned, charmed }` (and `casting: true` or `fleeing:
+true` while it is so), `sim.monsterAt(cell)` finds the living, released (not dormant) monster on a cell (what can be
+targeted); `sim.occupantAt(cell)` finds the living monster holding a cell (what blocks movement: an inert dormant
+monster counts, an absent one doesn't); and `sim.engaged()` lists the engaged monsters.
 
 - **Cadence.** A monster acts once every `speed` turns (1 = every turn). Turns are the player's actions, and in realtime
   also the idle ticks, so a `speed: 1` chaser keeps pace with a walking player; use 2 or more for slow monsters.
@@ -31,6 +31,31 @@ living monster holding a cell (what blocks movement: an inert dormant monster co
   doors, blocking furniture and loot, other monsters, pushable furniture), another monster or the party's cell. If its
   goal can't be reached it moves to the reachable cell nearest to it (for example, it waits at a closed door). Monsters
   don't open doors. A step emits a `move` event (not logged).
+- **Shooting, casting and fleeing.** Settings that are all off by default; a monster without them acts, rolls dice and
+  saves exactly as before there were any (`src/traps/monsterMind.ts`). On its turn such a monster does the first of
+  these that fits: finish a spell it began; flee; begin a spell; hit a party beside it; step back; shoot; else what its
+  behaviour says. A `guard` shoots and casts but never moves, so it neither steps back nor flees; a `static` monster
+  still never acts. Peaceful and charmed ones do none of it. Shots and spells need the same clear line as sight (other
+  monsters are no cover), never go past `sightRange`, and leave alone a party that a warding glyph shields, one at 0 HP,
+  and one outside its territory. It joins the fight first: that takes the action, so nothing flies before the fight is
+  on (except with `engageRange` 0, which shoots without ever starting one).
+  - **Shots** (`rangedDamage`). At a party it isn't beside, within `rangedRange` cells (the larger of the x and z
+    distances): the d20 of a blow (section 7.5b), its own dice and damage type, and `ranged: true` on the `combat`
+    event. It stands still, with its attack sprite if it has one, and a `shot:<type>` effect flies.
+  - **Keeps its distance** (`keepsDistance`). With the party within 2 steps, but not beside it, it steps to the
+    neighbouring cell farthest from the party on foot, inside its leash. Never twice running, so the party can catch it.
+  - **Spells** (`castItemId`, `castEvery`). The Damage or Heal spell of any catalogue item, with its dice, damage type
+    and range; other effects do nothing (the Dungeon window warns). It uses no charges, a `radius` changes nothing, and
+    the monster doesn't drop the item. A damage spell begins with the party in range, a healing one below half its HP
+    with the party in sight or a fight on. That is the warning (a `cast` event with `phase: "begin"`); on its next
+    action the spell lands without a roll, unless the party is out of its sight or range (`"lost"`) then. Hurting the
+    monster doesn't stop it; its death or a charm does. The next may begin `castEvery` turns after it landed or was
+    lost.
+  - **Fleeing** (`fleesBelow`). Once it has spotted the party and is below that share of its HP, it steps away from a
+    party it sees, inside its leash, and loses every third step. Cornered beside the party it fights, or begins a spell
+    that is ready. Out of sight it breaks off and stays where it is until its HP is up again.
+  - **Saves.** A spell under way, the wait, and a step back are in `snapshot()`; an older one reads as nothing under
+    way.
 - **Smashing furniture.** A monster with `smashesFurniture` on, while heading for a goal (where it last saw the party,
   or home: chasing, hunting or walking back), paths through standing destructible furniture that blocks movement (Blocks
   movement on; pushable and indestructible pieces don't count) as if it were open floor. When its next step is onto such

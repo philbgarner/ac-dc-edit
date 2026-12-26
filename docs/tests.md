@@ -32,6 +32,9 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   `poison`/`charm` particle presets (`src/runtime/trapFx.test.ts`);
 - damage, healing and charges from the host: `dealDamage`, `heal` and `setCharges` in a session, on the party, monsters
   and furniture, in handlers and while paused (`src/runtime/hostDamage.session.test.ts`);
+- monsters that shoot, keep their distance, cast and flee: in the simulator, with proof that monsters without the
+  settings play the same (`src/traps/monsterMind.test.ts`), and what the host hears
+  (`src/runtime/monsterMind.session.test.ts`);
 - gear: normalising and the totals, slots and resistance maths (`src/model/gear.test.ts`), keeping it through save and
   level files, the pack's `equipped` state (`src/runtime/inventory.test.ts`), the simulator's resisted hits, the party's
   and a monster's (`damageResists`: trap hits, saves, party blows, thrown poison) and, in a session, equipping, combat,

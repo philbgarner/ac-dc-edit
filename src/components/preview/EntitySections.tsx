@@ -39,6 +39,8 @@ const monsterChips = (m: MonsterSnapshot): Chip[] => [
   ...(m.state.dead ? [{ text: "dead", tone: "dead" as const }] : []),
   ...(m.state.engaged ? [{ text: "engaged", tone: "warn" as const }] : []),
   ...(m.state.poisoned > 0 && !m.state.dead ? [{ text: `poisoned ${m.state.poisoned}`, tone: "warn" as const }] : []),
+  ...(m.state.casting ? [{ text: "casting", tone: "warn" as const }] : []),
+  ...(m.state.fleeing ? [{ text: "fleeing", tone: "warn" as const }] : []),
   ...(m.state.charmed && !m.state.dead ? [{ text: "charmed", tone: "on" as const }] : []),
   ...(!m.state.hostile && !m.state.charmed && !m.state.dead ? [{ text: "peaceful" }] : []),
 ];
@@ -436,7 +438,7 @@ function PropInput({ p, value, onChange, store, atlas }: { p: ParamSchema; value
       return <span className={base.grow}>{ids.length ? ids.map((i) => store.itemById(i)?.name ?? `${i}?`).join(", ") : <span className={base.muted}>none</span>}</span>;
     }
     case "item":
-      return <span className={base.grow}>{typeof value === "string" && value ? store.itemById(value)?.name ?? `${value}?` : <span className={base.muted}>(coins)</span>}</span>;
+      return <span className={base.grow}>{typeof value === "string" && value ? store.itemById(value)?.name ?? `${value}?` : <span className={base.muted}>{p.blankLabel ?? "(coins)"}</span>}</span>;
     case "tokenMap": {
       const n = value && typeof value === "object" ? Object.keys(value).length : 0;
       return <span className={base.grow}>{n ? `${n} token${n === 1 ? "" : "s"}` : <span className={base.muted}>none</span>}</span>;

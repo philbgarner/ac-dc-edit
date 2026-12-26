@@ -157,6 +157,15 @@ export function fxSpecs(fx: TrapFx, ramps: FxRamps = FX_RAMPS): ParticleEmitterS
         rate: 90, spread: 0.06, lifetime: [0.12, 0.3], jitter: 0.2, size: [0.04, 0.07], colors: [...ramps[SPELL_RAMP[variant] ?? "teleport"]], emissive: true,
       }];
     }
+    case "shot": {
+      // A monster's shot, flat and fast from the middle of its cell to the party's.
+      if (!fx.from || !fx.to) return [];
+      return [{
+        path: { from: { ...fx.from, y: 0.5 }, to: { ...fx.to, y: 0.5 }, speed: 12 },
+        rate: 90, spread: 0.02, lifetime: [0.05, 0.12], size: [0.03, 0.05],
+        colors: [...ramps[variant === "piercing" ? "arrow" : SPELL_RAMP[variant] ?? "teleport"]], emissive: !PLAIN_SHOTS.has(variant),
+      }];
+    }
     case "darts": {
       const c = fx.cells[0];
       if (!c) return [];
@@ -184,6 +193,9 @@ export function fxSpecs(fx: TrapFx, ramps: FxRamps = FX_RAMPS): ParticleEmitterS
       return [];
   }
 }
+
+/** Shots that don't glow: arrows, thrown knives and stones. */
+const PLAIN_SHOTS: ReadonlySet<string> = new Set(["piercing", "slashing", "bludgeoning"]);
 
 /** Spell colours by damage type; "charm" for a charm, anything else (magic) the teleport blue. */
 const SPELL_RAMP: Record<string, RampName> = {

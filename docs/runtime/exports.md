@@ -45,9 +45,9 @@ a `HoverObject`, the union of `HoverSign`, `HoverDoor`, `HoverLever`, `HoverButt
 `SpellHit`, `SpellTarget`, `CellMark` (what `markCells` takes), `LightInfo` (one entry of `getLights()`), `GearTotals`
 (what `getGear` returns), `QualityId`, `QualityDef`, `ItemNameParts`, the pack's `InventoryEntry`, `InventoryOptions`,
 `Side`, `UseResult`, `ThrowResult` (what `throwItem` resolves) and `DropResult`, `DamageType` (one of `DAMAGE_TYPES`),
-`DoorOp`, `CombatRoll`, `MonsterState`, `PlayMode`, `InitiativeOptions`, `InitiativeEntity`, `InitiativeEntry`,
-`EncounterEvent` (the `encounter` event payload), `RestEvent` (the `rest` event payload) with `RestPhase`,
-`RestStopReason`, `RestRefusal` and `RestAmbusher`, `TalkEvent` (the `talk` event payload) with `TalkView`,
+`DoorOp`, `CombatRoll`, `MonsterCast`, `MonsterState`, `PlayMode`, `InitiativeOptions`, `InitiativeEntity`,
+`InitiativeEntry`, `EncounterEvent` (the `encounter` event payload), `RestEvent` (the `rest` event payload) with
+`RestPhase`, `RestStopReason`, `RestRefusal` and `RestAmbusher`, `TalkEvent` (the `talk` event payload) with `TalkView`,
 `TalkChoiceView`, `TalkVia` and `TalkEndReason`, `DialogueFlow`, `DialogueLine`, `DialogueChoice`,
 `DialogueChoiceToken`, `DialogueConditionNode` and `DialogueCompareOp` (an NPC's `props.dialogue`, section 3),
 `PartyRemovedEvent` (the `partyremoved` event payload), `FurnitureMoveEvent` (the `furnituremove` event payload) with
@@ -58,19 +58,19 @@ payload), `FluidSave` (`CheckpointLevelState.fluid`), `GasSave` and `GasSaveClou
 fluid types `FluidAt` (`{ type, depth, level }`, what `getFluidAt` returns and `fluidchange.party`), `FluidChangeReason`
 (`"sea" | "flood" | "drain" | "flow" | "host"`), `AddFluidOptions` (`{ radius?, drowns? }`), `SeaInfo` (what `getSea`
 returns), `SeaInput` (what `setSea` takes), `TideInfo` (what `getTide` returns) and `TidePhase` (`"low" | "rising" |
-"high" | "falling"`), `SkillCheck` and `SkillCheckKind` (the `skillcheck` payload and its
-`check` values), `DisarmResult`, `DisarmOptions`, `DisarmableTrap`, `ApplyDamageResult`,
-`DealDamageOptions`, `DealDamageResult`, `HealOptions`, `HealResult`, `DetectMagicOptions` (`{ radius? }`),
-`DetectMagicResult`, `MagicFound`, `PartySnapshot` (`CheckpointState.party`: `{ hp, maxHp, stats }`) and `PackSnapshot`,
-and for debugging tools `SessionSnapshot` (`inspect()`), `MonsterSnapshot`, `TrapSnapshot`,
-`GateSnapshot` (`TrapSnapshot.gate`), `LootSnapshot`, `FurnitureSnapshot`, `InspectReason`, `MonsterPatch`,
-`ObjectPatch`, `TrapState`, `TrapStatePatch`, `LootState`, `LootStatePatch`, `FurnitureState` and `FurnitureStatePatch`,
-and `IllusionLook` (`"wall" | "barrier" | "open"`, the `look` on `SimEvent.illusion`), `LinkEvent` (`"any" | "enter" |
-"leave" | "interact" | "tamper" | "on" | "off"`, `Link.event`), `TriggerEvent` (a `LinkEvent` other than `"any"`,
-`SimEvent.event`), and the sprite effect types `SpriteEffect` (`{ id, type, enabled, params }`), `SpriteEffectType`
-(`"outline" | "flicker" | "wobble" | "glow" | "dissolve"`) and `SpriteEffectInput` (`{ type, id?, enabled?, params? }`,
-what `setEffects` / `addEffect` take), and the death effect types `DeathEffect` (`{ type, durationMs, params }`, what
-`getDeathEffect` returns), `DeathEffectType` (`"dissolve" | "slice" | "sink" | "flash" | "burn" | "shatter" | "squash"`)
-and `DeathEffectInput` (`{ type: DeathEffectType | "none", durationMs?, params? }`, what `setDeathEffect` takes). It
-also gets the room graph types `RoomGraph` (`{ rooms: RoomGraphRoom[], startRoomId, endRoomId }`, what `getRoomGraph`
-returns) and `RoomGraphRoom` (`{ id, kind: "room" | "corridor", name, rect: { x, z, w, h }, connections: number[] }`).
+"high" | "falling"`), `SkillCheck` and `SkillCheckKind` (the `skillcheck` payload and its `check` values),
+`DisarmResult`, `DisarmOptions`, `DisarmableTrap`, `ApplyDamageResult`, `DealDamageOptions`, `DealDamageResult`,
+`HealOptions`, `HealResult`, `DetectMagicOptions` (`{ radius? }`), `DetectMagicResult`, `MagicFound`, `PartySnapshot`
+(`CheckpointState.party`: `{ hp, maxHp, stats }`) and `PackSnapshot`, and for debugging tools `SessionSnapshot`
+(`inspect()`), `MonsterSnapshot`, `TrapSnapshot`, `GateSnapshot` (`TrapSnapshot.gate`), `LootSnapshot`,
+`FurnitureSnapshot`, `InspectReason`, `MonsterPatch`, `ObjectPatch`, `TrapState`, `TrapStatePatch`, `LootState`,
+`LootStatePatch`, `FurnitureState` and `FurnitureStatePatch`, and `IllusionLook` (`"wall" | "barrier" | "open"`, the
+`look` on `SimEvent.illusion`), `LinkEvent` (`"any" | "enter" | "leave" | "interact" | "tamper" | "on" | "off"`,
+`Link.event`), `TriggerEvent` (a `LinkEvent` other than `"any"`, `SimEvent.event`), and the sprite effect types
+`SpriteEffect` (`{ id, type, enabled, params }`), `SpriteEffectType` (`"outline" | "flicker" | "wobble" | "glow" |
+"dissolve"`) and `SpriteEffectInput` (`{ type, id?, enabled?, params? }`, what `setEffects` / `addEffect` take), and the
+death effect types `DeathEffect` (`{ type, durationMs, params }`, what `getDeathEffect` returns), `DeathEffectType`
+(`"dissolve" | "slice" | "sink" | "flash" | "burn" | "shatter" | "squash"`) and `DeathEffectInput` (`{ type:
+DeathEffectType | "none", durationMs?, params? }`, what `setDeathEffect` takes). It also gets the room graph types
+`RoomGraph` (`{ rooms: RoomGraphRoom[], startRoomId, endRoomId }`, what `getRoomGraph` returns) and `RoomGraphRoom` (`{
+id, kind: "room" | "corridor", name, rect: { x, z, w, h }, connections: number[] }`).

@@ -12,6 +12,7 @@ import { destinationOf, EXIT_LABELS, exitsOf, playerStartOf, travelKind, type Ex
 import { levelBelow, openCell } from "./pitFall";
 import { isCheckpoint, isDestructible } from "../traps/registry";
 import { isGate } from "../traps/gates";
+import { monsterCanCast } from "../traps/monsterMind";
 import { footprintCells } from "../traps/target";
 import { doorKeyIds, doorTokenRequirements } from "../runtime/keys";
 import { tideTokenOf } from "../runtime/tide";
@@ -241,6 +242,13 @@ export function checkProject(project: Pick<Project, "levels" | "items">): Proble
 
     for (const o of level.objects) {
       if (o.kind === "playerStart" && start && o !== start.object) add("warning", `This player start isn't used: the game begins on "${start.level.name}".`, o.id);
+
+      if (o.kind === "monster" && typeof o.props.castItemId === "string" && o.props.castItemId) {
+        const item = project.items.find((i) => i.id === o.props.castItemId);
+        if (!item) add("warning", "Casts from an item that isn't in the catalogue. Fine if your game adds it.", o.id);
+        else if (!item.spell) add("warning", `Casts nothing: "${item.name}" has no spell.`, o.id);
+        else if (!monsterCanCast(item.spell)) add("warning", `Casts nothing: monsters can't use the spell of "${item.name}" (only Damage and Heal).`, o.id);
+      }
 
       const kind = travelKind(o);
       if (kind) {

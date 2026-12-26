@@ -119,9 +119,9 @@ A level failed to build.
 ### Notes
 
 **`SimEvent`** fields: `kind` (`trigger`, `effect`, `damage`, `monster`, `loot`, `message`, `teleport`, `state`,
-`broadcast`, `token`, `combat`, `move`, `alert`, `engage`, `furniture` or `roll`), `turn`, `text`, and optionally
-`sourceId`, `roll` (`{ id, from, to, energy, stopped?, push? }`, on a `roll` event: a falling block's piece rolled one
-cell, `push` the cell the party was shoved to, or came to rest; the runtime turns it into `furnituremove`),
+`broadcast`, `token`, `combat`, `move`, `alert`, `engage`, `cast`, `furniture` or `roll`), `turn`, `text`, and
+optionally `sourceId`, `roll` (`{ id, from, to, energy, stopped?, push? }`, on a `roll` event: a falling block's piece
+rolled one cell, `push` the cell the party was shoved to, or came to rest; the runtime turns it into `furnituremove`),
 `event` (`TriggerEvent`: `enter`, `leave`, `interact`, `tamper`, `on` or `off`, on the `trigger` event of a pressure
 plate, tripwire, wall button, lever, area trigger or treasure tamper: which of its events went off; a logic gate's
 `trigger` event carries `on` or `off` when its result changes; a plate's release reads "\<name> (released)"; not set for
@@ -138,10 +138,10 @@ falling block that drops a furniture piece in its cell: `id` is the block, `piec
 shows the piece. `cleared`: the pieces this fall made the simulator forget (debris on the block's cell, and the block's
 own pieces that were destroyed with no debris), present only when there are some; the runtime takes them off the level.
 A piece is only removed by destruction (a `furniture` event), by `cleared` or by a debugger patch, so `active: false`
-isn't emitted), `broken` (`{ id }`, on the `state` event of a blade trap broken by a trap destroyer), `detected`
-(`{ id, trapType, x, z, how }`, `how` `"passive"`, `"trigger"` or `"magic"`: the party saw a hidden trap. A `state`
-event from `Simulator.look` or `Simulator.detectMagic`, or the first event a hidden trap's effect emits when it goes
-off), `bladeSwing` (`{ id, spinTurns? }`, on the event of the turn a blade trap goes off; the runtime starts its swing
+isn't emitted), `broken` (`{ id }`, on the `state` event of a blade trap broken by a trap destroyer), `detected` (`{ id,
+trapType, x, z, how }`, `how` `"passive"`, `"trigger"` or `"magic"`: the party saw a hidden trap. A `state` event from
+`Simulator.look` or `Simulator.detectMagic`, or the first event a hidden trap's effect emits when it goes off),
+`bladeSwing` (`{ id, spinTurns? }`, on the event of the turn a blade trap goes off; the runtime starts its swing
 animation from it; `spinTurns` is only set for the serrated disc, the turns it spins for. The axe's hit or miss arrives
 on a later event without it), `fx` (the particle effect the runtime draws), `fxStop`, `monster` and `loot` (the same as
 the matching events), `combat` (the roll), `move` (`{ id, from, to }`), `engage` (`{ id, engaged }`), `fall` (`{}`, on a
@@ -152,12 +152,11 @@ turns a destruction into `furnituredestroyed`) and `released` (`{ id, x, z, from
 when it releases a dormant monster, `sourceId` = the link's source: the cell it stands on now and `from` `"absent"` or
 `"inert"`; the runtime draws it and turns this into `monsterreleased`), `charm` (`{ id }`, on the `effect` event of a
 thrown philter of love that charmed monster `id`) and `poison` (`{ id, turns }`: on the `effect` event when a thrown
-poison takes hold, `turns` 3, and on each poison tick's `monster` event, `turns` the turns left) and `gas`
-(`{ x, z, size, fadeTurns, variant }`, on a gas trap's release `effect` event: its cell, Cloud size, Fades over and gas
-type; the runtime puffs it into the level's gas world). The `fx` presets include `gasPuff:<variant>` and
-`gasCloud:<variant>` (section 7, `TrapFx`), `hit`, `poison` (green drops: a poison impact or tick) and `charm` (small
-pink rising sparks). The runtime already acts on all of these. `sim` is for logging and for host reactions to specific
-traps.
+poison takes hold, `turns` 3, and on each poison tick's `monster` event, `turns` the turns left) and `gas` (`{ x, z,
+size, fadeTurns, variant }`, on a gas trap's release `effect` event: its cell, Cloud size, Fades over and gas type; the
+runtime puffs it into the level's gas world). The `fx` presets include `gasPuff:<variant>` and `gasCloud:<variant>`
+(section 7, `TrapFx`), `hit`, `poison` (green drops: a poison impact or tick) and `charm` (small pink rising sparks).
+The runtime already acts on all of these. `sim` is for logging and for host reactions to specific traps.
 
 Simulator state and pushed-furniture positions are kept per level for the whole session, as in the preview. Slain
 monsters stay gone, living monsters stay where they were when the player left (monsters on other levels don't act), and

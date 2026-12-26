@@ -63,7 +63,7 @@ import { levelPalette, MAX_PALETTE_COLORS, normaliseHex } from "../palette";
 import {
   coinFields, itemFromDef,
   channelOf, createSimulator, FACING_STEP, objectLabel, PARTY_ID, type Combatant, type CombatRoll, type DoorOp, type FloorItem, type FurnitureState, type FurnitureStatePatch, type ItemFound, type LootFound, type LootState,
-  type LootStatePatch, type MonsterPatch, type MonsterState, type SimEvent, type SimEventKind, type Simulator, type TrapState,
+  type LootStatePatch, type MonsterCast, type MonsterPatch, type MonsterState, type SimEvent, type SimEventKind, type Simulator, type TrapState,
   type TrapStatePatch,
 } from "../traps/simulate";
 import { BLANK_SPRITE, FLIP_SUFFIX, rotatedSprite, spriteForObject } from "../engine/placeholderAtlas";
@@ -537,6 +537,11 @@ export interface SessionEvents {
   monsteralert: At & { id: string; x: number; z: number; text: string };
   /** A monster's attack animation started (visual only; the result is "combat"). attackSprite is null when it played the small lunge instead. */
   monsterattack: At & { id: string; x: number; z: number; attackSprite: string | null; text: string };
+  /**
+   * A monster's spell. "begin": the warning, one action before it lands. "cast": it landed; a damage spell's "damage"
+   * event follows, a healing one has `healed`. "lost": the party was out of its sight or range, and nothing happens.
+   */
+  monstercast: At & MonsterCast & { x: number; z: number; text: string };
   /** A monster joined (`engaged`) or left the fight. Not written to the log. */
   monsterengage: At & { id: string; engaged: boolean; text: string };
   /**
@@ -4230,9 +4235,16 @@ export function createSession(opts: SessionOptions): Session {
       if (ev.combat?.by === "monster") {
         monsterSwings++;
         const attacker = ev.combat.attacker;
-        const played = cur.live.lungeAttack(attacker);
+        const played = ev.combat.ranged ? cur.live.lungeAttack(attacker, undefined, { still: true }) : cur.live.lungeAttack(attacker);
         const ms = cur.sim.monsterState(attacker);
         events.emit("monsterattack", { ...at, id: attacker, x: ms?.x ?? 0, z: ms?.z ?? 0, attackSprite: played ?? null, text: ev.text });
+      }
+      if (ev.cast) {
+        const { id, healed } = ev.cast;
+        const ms = cur.sim.monsterState(id);
+        if (ev.cast.phase === "cast") cur.live.lungeAttack(id, undefined, { still: true });
+        if (healed) floatNumber(cur, id, "heal", healed);
+        events.emit("monstercast", { ...at, ...ev.cast, x: ms?.x ?? 0, z: ms?.z ?? 0, text: ev.text });
       }
       if (ev.door) applyDoor(cur, ev.door.id, ev.door.op);
       if (ev.fxStop) cur.fx.stop(ev.fxStop);

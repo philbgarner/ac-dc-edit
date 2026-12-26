@@ -8,8 +8,8 @@
 
 A trap, a monster's blow or anything else hurt the party: `amount` came off its one HP pool (all of it if `lethal`, a
 failed save-or-die). `lost` is the HP actually lost (less than `amount` when the party had less left), `hp` / `maxHp`
-the pool after the hit. A monster's blow sets `sourceId` to the monster. `damageType` is always set, one of
-`DAMAGE_TYPES` (a trap's Damage type, a monster's melee type). Fluid damage (section 7.1 step 6) has `damageType`
+the pool after the hit. A monster's blow, shot or spell sets `sourceId` to the monster. `damageType` is always set, one
+of `DAMAGE_TYPES` (a trap's Damage type, a monster's melee type). Fluid damage (section 7.1 step 6) has `damageType`
 `"drowning"` (after a `drowning` event) or the fluid type's damage type for contact damage (`"acid"` for acid), and
 `sourceId` the Water source's id or `"fluid"`. Fires after that hit's `stat`/`hp` events and before `death`. (The old
 `hits`, `character` and `flinch` fields are gone.) `amount` is after the party's gear resistance (section 7.3);
@@ -153,10 +153,10 @@ monster hits are only in the log (and `sim`); `applyDamage` hits also fire `furn
 
 *Payload:* `by, attacker, target, roll, bonus, needed, hit, amount, text`
 
-A melee attack roll. `by: "party"`: the party (`attacker` `"party"`) swung at monster `target` (`bonus` is the party's
-`attackBonus`). `by: "monster"`: monster `attacker` attacked the party (`target` `"party"`). `roll` is the natural d20;
-it hits if `roll + bonus ≥ needed` (natural 20 always, natural 1 never). On a hit it fires before the matching `monster`
-or `damage` event.
+An attack roll. `by: "party"`: the party (`attacker` `"party"`) swung at monster `target` (`bonus` is the party's
+`attackBonus`). `by: "monster"`: monster `attacker` attacked the party (`target` `"party"`), with `ranged: true` for a
+shot from afar. `roll` is the natural d20; it hits if `roll + bonus ≥ needed` (natural 20 always, natural 1 never). On a
+hit it fires before the matching `monster` or `damage` event.
 
 ### `monstermove`
 
@@ -178,8 +178,17 @@ A monster spotted the party for the first time. Its `alertChannel`, if set, also
 *Payload:* `id, x, z, attackSprite, text`
 
 A monster's attack animation started: fires for every monster attack, when the attack frame shows (`attackSprite` is
-null for a monster without one, which plays the small lunge instead). Visual only; the combat result is the `combat`
-event.
+null for a monster without one, which plays the small lunge instead). A shot shows the frame where the monster stands,
+with no lunge. Visual only; the combat result is the `combat` event.
+
+### `monstercast`
+
+*Payload:* `id, phase, spell, itemId, effect, healed?, x, z, text`
+
+A monster's spell (section 7.5 "Shooting, casting and fleeing"). `phase` is `"begin"` for the warning, one action before
+it lands; `"cast"` when it lands (for `effect` `"damage"` the `damage` event follows, for `"heal"` `healed` is the HP it
+got back); or `"lost"` when the party was out of its sight or range, and nothing happens. `spell` is the spell's name,
+else its item's (`itemId`).
 
 ### `monsterengage`
 
