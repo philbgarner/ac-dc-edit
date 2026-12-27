@@ -36,7 +36,8 @@ Perform `moveForward`, `moveBackward`, `strafeLeft`, `strafeRight`, `turnLeft`, 
 blocked ("The goblin is in the way", resolves `false`, no turn); moving into a charmed one swaps places with it; a dying
 corpse or an inert dormant monster just blocks (`false`). A move stopped by something standing in the cell (furniture, a
 chest, a fallen block's piece, a stuck pushable, a monster or NPC in the way) raises `blocked`; turn costs are
-unchanged.
+unchanged. So does a step up or down larger than the level's `maxStep` (section 4.6d): it resolves `false` and spends no
+turn.
 
 `interact` on a faced monster attacks it, a peaceful one too (it turns hostile). See section 7.5. Throws an `Error` for
 an unknown action (the old `combat1`–`combat6`, `combatMenu` and `combatCancel` included). Returns a promise of `true`

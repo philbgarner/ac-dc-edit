@@ -1005,3 +1005,15 @@ describe("hidden outer walls and rain", () => {
     expect(applyLevelImport(src, plain, planLevelImport(src, plain)).level).not.toHaveProperty("rain");
   });
 });
+
+describe("max step", () => {
+  it("travels in the level file; a file without it clears the target's", () => {
+    const src = proj();
+    src.levels[0].maxStep = 0;
+    const file = through(src, "a");
+    const dst = proj();
+    expect(applyLevelImport(dst, file, planLevelImport(dst, file)).level.maxStep).toBe(0);
+    const plain = through(proj(), "a");
+    expect(applyLevelImport(src, plain, planLevelImport(src, plain)).level).not.toHaveProperty("maxStep");
+  });
+});

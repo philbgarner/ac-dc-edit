@@ -29,6 +29,7 @@ import { nextUnusedEvent, objectEvents, oppositeAction } from "../traps/linkEven
 import { isGate } from "../traps/gates";
 import type { QuarterTurns } from "./cellRotation";
 import { TOP_NONE } from "./cellTops";
+import { normaliseMaxStep } from "./maxStep";
 import { normaliseRain, type RainSettings } from "./rain";
 import { MAX_SKIES, normaliseSkyWalls, SKY_CEIL, type SkyDef } from "./sky";
 import { clampAmbient } from "./lights";
@@ -250,7 +251,7 @@ export class EditorStore {
       return;
     }
     this.bump(p.levelId, {
-      cells: !!p.cells || !!p.rooms || !!p.defaultTextures || !!p.background || !!p.ambientLight || !!p.palette || !!p.sky,
+      cells: !!p.cells || !!p.rooms || !!p.defaultTextures || !!p.background || !!p.ambientLight || !!p.maxStep || !!p.palette || !!p.sky,
       objects: !!(p.objects || p.links),
     });
   }
@@ -1264,6 +1265,17 @@ export class EditorStore {
     if (after !== undefined) l.ambientLight = after;
     else delete l.ambientLight;
     this.commit({ label: "level ambient light", levelId: id, ambientLight: { before, after } });
+  }
+
+  /** Set the largest floor height difference the party can walk across on a level (undefined = no limit). Undoable; rebuilds the preview. */
+  setLevelMaxStep(id: string, value: number | undefined): void {
+    const l = this.levelById(id);
+    if (!l) return;
+    const before = l.maxStep, after = normaliseMaxStep(value);
+    if (before === after) return;
+    if (after !== undefined) l.maxStep = after;
+    else delete l.maxStep;
+    this.commit({ label: "level max step", levelId: id, maxStep: { before, after } });
   }
 
   // ── Sky ────────────────────────────────────────────────────────────────────────

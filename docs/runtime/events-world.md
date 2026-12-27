@@ -274,3 +274,7 @@ piece), `name` what it is called, `kind` `"furniture"`, `"chest"`, `"monster"` o
 repeats too. Only the party's own move actions count. Not for walls, doors, attacks, talks, swaps, or a cell showing an
 illusory wall as solid. `turn` is the turn count before any turn the bump spends. The types are `BlockedEvent` and
 `BlockedBy`.
+
+It also fires, with `kind` `"ledge"`, when the floor of the cell is further up or down than the level's **Limit floor
+steps** (`Level.maxStep`, section 4.6d). Nothing stands there: `id` is `""`, `name` `"ledge"`, `x`/`z` the cell the
+party tried to enter, and `text` "It's too high to climb" or "It's too far down". The move spends no turn.

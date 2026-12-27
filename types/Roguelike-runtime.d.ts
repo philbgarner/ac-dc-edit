@@ -249,21 +249,23 @@ export type Action =
   | 'turnLeft' | 'turnRight' | 'interact' | 'wait'
 
 /** What kind of thing is in the party's way. */
-export type BlockedBy = 'furniture' | 'chest' | 'monster' | 'npc'
+/** 'ledge': nothing stands there, the floor is further up or down than the level lets the party walk. */
+export type BlockedBy = 'furniture' | 'chest' | 'monster' | 'npc' | 'ledge'
 
 /**
- * The party tried to move into a cell something is standing in, and stayed put. Fires on every
+ * The party tried to move into a cell something is standing in, or whose floor is
+ * too far up or down (kind 'ledge'), and stayed put. Fires on every
  * attempt; not for walls, doors, attacks or talks.
  */
 export interface BlockedEvent {
   levelId: string
   /** The turn count before any turn the bump spends. */
   turn: number
-  /** The object in the way (or a falling block's piece). */
+  /** The object in the way (or a falling block's piece); '' for a ledge. */
   id: string
   name: string
   kind: BlockedBy
-  /** The cell it holds. */
+  /** The cell it holds (for a ledge, the cell the party tried to enter). */
   x: number
   z: number
   /** True for a pushable that couldn't be shoved. */

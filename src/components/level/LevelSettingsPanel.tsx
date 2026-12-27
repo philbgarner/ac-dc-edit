@@ -1,6 +1,7 @@
 import type { EditorStore } from "../../model/store";
 import type { AtlasBundle } from "../../engine/placeholderAtlas";
 import { levelFluidLook, mergeFluidLook } from "../../model/fluids";
+import { DEFAULT_MAX_STEP, MAX_MAX_STEP } from "../../model/maxStep";
 import { SURFACE_ROWS } from "../../model/levelSettings";
 import { isSectionOpen } from "../../model/layoutPrefs";
 import { DEFAULT_BACKGROUND, levelDepth, MAX_LEVEL_DEPTH } from "../../model/ops";
@@ -46,6 +47,13 @@ export default function LevelSettingsPanel({ store, atlas }: { store: EditorStor
       </Row>
       <div className={base.help}>
         How bright the level is without lights. 100% = fully lit, as before. Lower it so furniture with Gives light shows.
+      </div>
+      <Row label="Limit floor steps" title={`The largest floor height difference the party and monsters can walk across on "${level.name}", up or down`}>
+        <Checkbox checked={level.maxStep !== undefined} onChange={(on) => store.setLevelMaxStep(level.id, on ? DEFAULT_MAX_STEP : undefined)} label="limit" />
+        {level.maxStep !== undefined && <IntInput value={level.maxStep} min={0} max={MAX_MAX_STEP} onChange={(v) => store.setLevelMaxStep(level.id, v)} />}
+      </Row>
+      <div className={base.help}>
+        The party, monsters and NPCs can't walk between cells whose floor heights differ by more than this, up or down. Same steps as the brush's Floor height; 0 = level ground only. Off = any difference. Furniture can be pushed down a bigger drop, but not up one.
       </div>
       <SkyPanel store={store} />
       {SURFACE_ROWS.map(({ key, label }) => (

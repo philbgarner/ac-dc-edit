@@ -621,3 +621,16 @@ describe("hidden outer walls and rain in a game export", () => {
     expect(levelsFromExport(parseGameExport(raw)).get(id)).not.toHaveProperty("hideOuterWalls");
   });
 });
+
+describe("max step in a game export", () => {
+  it("round-trips, and is absent without a limit", async () => {
+    const p = project();
+    const id = p.levels[0].id;
+    expect(viaJson(await exportGame(p)).levels[0].Roguelike).not.toHaveProperty("maxStep");
+    p.levels[0].maxStep = 0;
+    const raw = viaJson(await exportGame(p));
+    expect(levelsFromExport(parseGameExport(raw)).get(id)!.maxStep).toBe(0);
+    (raw.levels[0].Roguelike as { maxStep?: unknown }).maxStep = "2";
+    expect(levelsFromExport(parseGameExport(raw)).get(id)).not.toHaveProperty("maxStep");
+  });
+});

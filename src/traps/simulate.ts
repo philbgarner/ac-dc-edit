@@ -24,6 +24,7 @@ import { detectChanceOf, detectRollOf, facedBy, isSpottable, isVisibleToParty, s
 import { overCheck, underCheck, type SkillCheck } from "./skillcheck";
 import { disarmBlock, disarmChanceOf, disarmSetsOffOf, disarmText, type DisarmBlock } from "./disarm";
 import { MAX_ROLL_ENERGY, rollCost, rollSettings, rollSides, stopsRoll, type Roll, type RollStop } from "./roll";
+import { tooSteep } from "../model/maxStep";
 import { sunkenPitCells } from "../model/pitFall";
 import { pickPushCell } from "./sealPush";
 import { droppedFurnitureOf, leavesDebris, sealBlockIdOf, sealPieceId, sealPieceIndex, sealPieceOf } from "./sealPiece";
@@ -2010,7 +2011,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       const c = queue[i]!;
       for (const s of STEPS) {
         const n = { x: c.x + s.x, z: c.z + s.z };
-        if (!inBounds(n.x, n.z) || dist.has(key(n)) || !(same(n, here) || free(n))) continue;
+        if (!inBounds(n.x, n.z) || dist.has(key(n)) || !(same(n, here) || free(n)) || tooSteep(level, c, n)) continue;
         dist.set(key(n), dist.get(key(c))! + 1);
         queue.push(n);
       }
@@ -2020,7 +2021,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     let far = dist.get(key(here)) ?? manhattan(here, player);
     for (const s of STEPS) {
       const n = { x: here.x + s.x, z: here.z + s.z };
-      if (!inBounds(n.x, n.z) || !free(n)) continue;
+      if (!inBounds(n.x, n.z) || !free(n) || tooSteep(level, here, n)) continue;
       const d = dist.get(key(n)) ?? manhattan(n, player);
       if (d > far) { far = d; best = n; }
     }
@@ -2045,7 +2046,8 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
   /**
    * The first step from `from` toward `goal` (breadth-first, fixed neighbour order). The goal itself
    * may be blocked (it's usually the player's cell). If it can't be reached, heads for the reachable
-   * cell nearest to it (e.g. waits at a closed door). Null = already as close as it can get.
+   * cell nearest to it (e.g. waits at a closed door). It never crosses a floor step over the level's
+   * limit (Level.maxStep), not even onto the goal. Null = already as close as it can get.
    */
   function stepToward(from: CellRef, goal: CellRef, free: (c: CellRef) => boolean): CellRef | null {
     if (same(from, goal)) return null;
@@ -2065,7 +2067,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       if (manhattan(c, goal) < manhattan(best, goal)) best = c;
       for (const s of STEPS) {
         const n = { x: c.x + s.x, z: c.z + s.z };
-        if (parent.has(key(n)) || !inBounds(n.x, n.z)) continue;
+        if (parent.has(key(n)) || !inBounds(n.x, n.z) || tooSteep(level, c, n)) continue;
         if (same(n, goal)) {
           if (same(c, from)) return free(goal) ? goal : null;
           parent.set(key(n), c);
@@ -2123,7 +2125,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       const free = (c: CellRef) =>
         !blockedAt(c.x, c.z) && walkable(c.x, c.z) && !same(c, input.player) && !reserved.some((r) => same(r, c)) && !occupantAt(c);
       const here = { x: st.x, z: st.z };
-      const to = pickNpcStep(npcStepOptions(here, free, (c) => npcAllowed(bounds, c, roomAt, roomExists)), (n) => rollDie(n, rng));
+      const to = pickNpcStep(npcStepOptions(here, (c) => free(c) && !tooSteep(level, here, c), (c) => npcAllowed(bounds, c, roomAt, roomExists)), (n) => rollDie(n, rng));
       if (!to) continue;
       st.x = to.x;
       st.z = to.z;
@@ -2306,8 +2308,8 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       // Too far from home: give up the hunt and walk back (ignoring the party until it gets there).
       if (brain.lastSeen && !withinLeash(here)) { brain.lastSeen = null; brain.returning = true; }
       if (brain.returning && same(here, brain.home)) brain.returning = false;
-      // A warded home it can't step onto: next to it counts as home.
-      if (brain.returning && manhattan(here, brain.home) <= 1 && !monsterMayStep(m, brain.home)) brain.returning = false;
+      // A home it can't step onto (warded, or up or down a ledge): next to it counts as home.
+      if (brain.returning && manhattan(here, brain.home) <= 1 && (!monsterMayStep(m, brain.home) || tooSteep(level, here, brain.home))) brain.returning = false;
       if (brain.lastSeen && same(here, brain.lastSeen) && !sees) brain.lastSeen = null;
 
       // Smashes furniture: on the way to a goal (not wandering), destructible blocking furniture counts as a way through.
@@ -2319,7 +2321,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       if (brain.lastSeen) to = stepToward(here, brain.lastSeen, toGoal);
       else if (brain.returning || (ms.behaviour === "chase" && !same(here, brain.home))) to = stepToward(here, brain.home, toGoal);
       else if (ms.behaviour === "wander") {
-        const options = STEPS.map((s) => ({ x: here.x + s.x, z: here.z + s.z })).filter((c) => free(c) && withinLeash(c));
+        const options = STEPS.map((s) => ({ x: here.x + s.x, z: here.z + s.z })).filter((c) => free(c) && !tooSteep(level, here, c) && withinLeash(c));
         // Standing still is one of the choices, so wanderers amble rather than pace.
         const pick = rollDie(options.length + 1, rng) - 1;
         to = options[pick] ?? null;
@@ -3437,7 +3439,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
         const at = furniturePos(piece);
         const c = ahead(at);
         const onCell = (o: PlacedObject) => o.x === c.x && o.z === c.z;
-        if (solidAt(c.x, c.z)) { end("wall"); break; }
+        if (solidAt(c.x, c.z) || tooSteep(level, at, c) === "up") { end("wall"); break; } // it rolls down any ledge, but up none
         if (level.objects.some((o) => o.kind === "stairs" && onCell(o))) { end("stairs"); break; }
         if (traps.some((o) => o.trapType === "illusoryWall" && onCell(o) && illusionBlocks(o) && illusionLook(o, S.state.get(o.id)) !== "open")) { end("wall"); break; }
         // The host applies this step's door changes after it: at a door that is about to open or shut,

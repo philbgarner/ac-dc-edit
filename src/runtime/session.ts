@@ -68,6 +68,7 @@ import {
 } from "../traps/simulate";
 import { BLANK_SPRITE, FLIP_SUFFIX, rotatedSprite, spriteForObject } from "../engine/placeholderAtlas";
 import { asLeft, droppedPieces, spriteProp, withPieces } from "./asLeft";
+import { tooSteep } from "../model/maxStep";
 import { blockedBy, blockedText, blockerName, standingAt, type BlockedBy } from "./blocker";
 import { displayOf, dormantOf, isBladeTrap, isDestructible, isRestPoint, isSign, npcName, restPointName, QUEST_CHANNEL, SIGN_CHANNEL, spriteRotationOf, tintable, type LevelCellValue } from "../traps/registry";
 import { createBladeAnimator, type BladeAnimator } from "./bladeAnimator";
@@ -5006,6 +5007,15 @@ export function createSession(opts: SessionOptions): Session {
     let talkedTo: string | null = null;
     /** Set by move(): what stands in the target cell, reported if the party doesn't get in. */
     let inWay = null as { o: PlacedObject; cell: CellRef } | null;
+    /** Is the floor of `target` too far up or down to walk to (Level.maxStep)? Reports it; no turn is spent. */
+    const ledgeStops = (target: CellRef): boolean => {
+      const steep = tooSteep(level, prev, target);
+      if (!steep) return false;
+      const text = steep === "up" ? "It's too high to climb" : "It's too far down";
+      log("blocked", text);
+      events.emit("blocked", { levelId: level.id, turn, id: "", name: "ledge", kind: "ledge", x: target.x, z: target.z, pushable: false, text });
+      return true;
+    };
     /**
      * Walking into a living monster: a hostile one is attacked (bump), a charmed one swaps places,
      * any other is in the way (no turn). A dormant one or a dying corpse blocks and is reported. Moving into
@@ -5042,6 +5052,7 @@ export function createSession(opts: SessionOptions): Session {
           if (obj) reportBlocked(cur, obj, target, { text: blockedText(obj), line: false });
           return undefined;
         }
+        if (ledgeStops(target)) return undefined;
         const evs = cur.sim.swapWithParty(occupant, prev, turn);
         // Monster moves aren't logged ("monstermove" instead), but a swap is the party's own move.
         const line = evs.find((ev) => ev.move?.id === occupant)?.text;
@@ -5072,6 +5083,7 @@ export function createSession(opts: SessionOptions): Session {
         const o = standingAt(standing, pos, target.x, target.z, (id) => destroyedAndGone(id) && !cur.dying?.has(id));
         if (o) inWay = { o, cell: target };
       }
+      if (isWalkable(target.x, target.z) && ledgeStops(target)) return undefined;
       const r = planPush(playLevel(cur), pos, prev, { x: dx, z: dz }, isWalkable, furnitureGone(cur));
       if (r.kind === "blocked") {
         const name = String(r.object.props.name || r.object.props.type || "furniture").trim();

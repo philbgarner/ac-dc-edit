@@ -26,6 +26,16 @@ describe("pushable furniture", () => {
     expect(isPushable({ id: "m", kind: "monster", x: 0, z: 0, props: { blocksMove: false } })).toBe(false);
   });
 
+  it("goes down any ledge, but not up one over the level's step limit", () => {
+    const kind = (h: number, maxStep?: number) => {
+      const l = open([urn("u", 3, 3)]);
+      l.cells.floorH[3 * 8 + 4] = h;
+      if (maxStep !== undefined) l.maxStep = maxStep;
+      return planPush(l, new Map(), { x: 2, z: 3 }, east, all).kind;
+    };
+    expect([kind(3, 2), kind(2, 2), kind(-30, 2), kind(3)]).toEqual(["blocked", "push", "push", "push"]);
+  });
+
   it("pushes one cell ahead of the player", () => {
     const l = open([urn("u", 3, 3)]);
     expect(planPush(l, new Map(), { x: 2, z: 3 }, east, all)).toEqual({ kind: "push", plan: { id: "u", from: { x: 3, z: 3 }, to: { x: 4, z: 3 } } });

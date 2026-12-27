@@ -67,6 +67,7 @@ interface RoguelikeLevelExt {
   skyWalls?: number;         // v11: extra wall rows (1–4) above the ceiling line around open sky cells; absent = none
   hideOuterWalls?: true;     // the walls at the edge of the map aren't drawn (they still block); absent = drawn, no version bump. `paintMap` and the cells don't change: a host with its own renderer leaves them out itself
   rain?: { amount: number; speed: number; colour: string }; // rain over open sky cells (section 4.6d); absent = none, no version bump
+  maxStep?: number;          // largest floor height difference (floor steps, 0–128, up or down) the party, monsters and NPCs can walk across (section 4.6d); absent = no limit, no version bump
 }
 ```
 

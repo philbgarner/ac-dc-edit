@@ -38,7 +38,7 @@ import { DEFAULT_CEIL, DEFAULT_FLOOR, DEFAULT_WALL, itemBrushesFor, type AtlasBu
  * So is `graphics.cornerShading` (0..1, absent = 0).
  * `graphics.mipmaps` (boolean, absent = off), `graphics.underwater` (0..1, absent = 1) and `graphics.underwaterSway`
  * (boolean, absent = on) are optional with no version bump; older runtimes ignore them.
- * `Roguelike.graph`, `Roguelike.hideOuterWalls` and `Roguelike.rain` are optional with no version bump.
+ * `Roguelike.graph`, `Roguelike.hideOuterWalls`, `Roguelike.rain` and `Roguelike.maxStep` are optional with no version bump.
  */
 export const GAME_EXPORT_VERSION = 11;
 
@@ -74,6 +74,8 @@ export interface RoguelikeLevelExt {
   hideOuterWalls?: true;
   /** Rain over the open sky cells (Level.rain). Absent = none. */
   rain?: Level["rain"];
+  /** The largest floor height difference (floor steps, up or down) the party and monsters can walk across. Absent = no limit (and in older exports). */
+  maxStep?: number;
 }
 
 export interface GameExport {
@@ -215,6 +217,7 @@ async function exportLevel(project: Project, level: Level, atlas?: AtlasBundle):
         ...(level.skyWalls ? { skyWalls: level.skyWalls } : {}),
         ...(level.hideOuterWalls ? { hideOuterWalls: true as const } : {}),
         ...(level.rain ? { rain: { ...level.rain } } : {}),
+        ...(level.maxStep !== undefined ? { maxStep: level.maxStep } : {}),
       },
     };
   } finally {

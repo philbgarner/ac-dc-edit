@@ -1259,3 +1259,15 @@ describe("rain", () => {
     expect(projectFromJson(JSON.stringify(raw)).levels[0]).not.toHaveProperty("rain");
   });
 });
+
+describe("max step", () => {
+  it("round-trips, 0 included; absent and bad values mean no limit", () => {
+    const p = createProject();
+    expect(projectFromJson(projectToJson(p)).levels[0]).not.toHaveProperty("maxStep");
+    p.levels[0].maxStep = 0;
+    const raw = JSON.parse(projectToJson(p));
+    expect(projectFromJson(JSON.stringify(raw)).levels[0].maxStep).toBe(0);
+    raw.levels[0].maxStep = "2";
+    expect(projectFromJson(JSON.stringify(raw)).levels[0]).not.toHaveProperty("maxStep");
+  });
+});

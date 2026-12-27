@@ -109,11 +109,13 @@ is left is affordable); the energy never goes above 99:
 | A full cell of fluid (drawn level 7 or more) | +3 |
 
 Rock, closed doors, standing blocking illusory walls and stairs stop it in the cell before; it opens, breaks and reveals
-nothing. (A door that something opened or closed during the same turn, such as a plate the piece has just rolled over,
-is looked at again next turn.) It rolls into a pit the party can see and rests there, plugging it, and crosses a hidden
-pit without revealing it; it never falls a level. Loot that blocks movement, an NPC and a dormant monster waiting in
-place stop it unhurt, and so does furniture that isn't destructible and blocks or can be pushed. It rolls over rugs and
-wall hangings (walked over, not pushable), over anything it kills or breaks, and over floor items.
+nothing. So does a floor further up than the level's **Limit floor steps** (section 4.6d), whatever its energy, as a
+`"wall"` stop; it rolls down any drop. (A door that something opened or closed during the same turn, such as a plate the
+piece has just rolled over, is looked at again next turn.) It rolls into a pit the party can see and rests there,
+plugging it, and crosses a hidden pit without revealing it; it never falls a level. Loot that blocks movement, an NPC
+and a dormant monster waiting in place stop it unhurt, and so does furniture that isn't destructible and blocks or can
+be pushed. It rolls over rugs and wall hangings (walked over, not pushable), over anything it kills or breaks, and over
+floor items.
 
 Entering a cell hits everyone there once: one Roll damage roll of the block's Damage type against the party, active
 monsters and destructible furniture, with the block's save for each creature. Furniture that survives stops it. Then

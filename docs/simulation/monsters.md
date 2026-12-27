@@ -31,6 +31,11 @@ monster counts, an absent one doesn't); and `sim.engaged()` lists the engaged mo
   doors, blocking furniture and loot, other monsters, pushable furniture), another monster or the party's cell. If its
   goal can't be reached it moves to the reachable cell nearest to it (for example, it waits at a closed door). Monsters
   don't open doors. A step emits a `move` event (not logged).
+- **Ledges.** On a level with **Limit floor steps** (`Level.maxStep`, section 4.6d) no monster steps or paths between
+  cells whose floors differ by more than it, up or down: hunting, walking home, wandering, fleeing, stepping back or as
+  a charmed follower. It takes a way round if there is one, else waits at the reachable cell nearest its goal. One
+  beside the party still attacks across the ledge, and shots, spells and sight ignore it. One shoved off a ledge beside
+  its home counts as home there. NPCs amble under the same limit.
 - **Shooting, casting and fleeing.** Settings that are all off by default; a monster without them acts, rolls dice and
   saves exactly as before there were any (`src/traps/monsterMind.ts`). On its turn such a monster does the first of
   these that fits: finish a spell it began; flee; begin a spell; hit a party beside it; step back; shoot; else what its

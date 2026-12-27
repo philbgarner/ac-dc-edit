@@ -1667,3 +1667,22 @@ describe("itemUsage of monster drops", () => {
     expect(referencedItemIds(level)).toEqual(["item_a"]);
   });
 });
+
+describe("level max step", () => {
+  it("sets, clears, undoes and redoes, and rebuilds the preview", () => {
+    const { store, level } = fresh();
+    const rev = store.revsOf(level.id).cells;
+    store.setLevelMaxStep(level.id, 0);
+    expect(level.maxStep).toBe(0);
+    expect(store.revsOf(level.id).cells).toBeGreaterThan(rev);
+    store.setLevelMaxStep(level.id, 0); // no change: no undo step
+    store.undo();
+    expect(level).not.toHaveProperty("maxStep");
+    store.redo();
+    expect(level.maxStep).toBe(0);
+    store.setLevelMaxStep(level.id, undefined);
+    expect(level).not.toHaveProperty("maxStep");
+    store.undo();
+    expect(level.maxStep).toBe(0);
+  });
+});

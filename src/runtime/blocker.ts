@@ -6,8 +6,8 @@ import type { CellRef, Level, PlacedObject } from "../model/types";
 import { npcName } from "../traps/registry";
 import type { Gone, Positions } from "./push";
 
-/** What kind of thing is in the way. */
-export type BlockedBy = "furniture" | "chest" | "monster" | "npc";
+/** What kind of thing is in the way. "ledge" = nothing stands there: the floor is too far up or down (Level.maxStep). */
+export type BlockedBy = "furniture" | "chest" | "monster" | "npc" | "ledge";
 
 /** The blocking decoration or loot standing on a cell (live positions), or null. `gone` skips destroyed furniture. */
 export function standingAt(level: Level, positions: Positions, x: number, z: number, gone?: Gone): PlacedObject | null {

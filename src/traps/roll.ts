@@ -8,6 +8,7 @@
  */
 import type { CellRef, Level, PlacedObject } from "../model/types";
 import { DROWN_LEVEL } from "../model/fluids";
+import { tooSteep } from "../model/maxStep";
 import { sunkenPitCells } from "../model/pitFall";
 import { isValidDice } from "./dice";
 import { DEFAULT_ROLL_SPEED, MAX_ROLL_ENERGY, MAX_ROLL_SPEED, ROLL_DIRECTIONS } from "./rollConfig";
@@ -90,7 +91,7 @@ export function rollPath(level: Level, block: PlacedObject): CellRef[] {
   let at: CellRef = { x: block.x, z: block.z };
   for (;;) {
     const c = { x: at.x + step.x, z: at.z + step.z };
-    if (c.x < 0 || c.z < 0 || c.x >= width || c.z >= height || cells.solid[c.z * width + c.x]) break;
+    if (c.x < 0 || c.z < 0 || c.x >= width || c.z >= height || cells.solid[c.z * width + c.x] || tooSteep(level, at, c) === "up") break;
     if (level.objects.some((o) => o.kind === "stairs" && o.x === c.x && o.z === c.z)) break;
     const cost = rollCost(cells.floorH[at.z * width + at.x]!, cells.floorH[c.z * width + c.x]!, 0);
     if (cost > energy) break;

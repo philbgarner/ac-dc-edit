@@ -2,6 +2,7 @@
  * Reading a "Roguelike-game" export back into editor Levels. Pure (no DOM),
  * so it's unit-tested alongside the export it mirrors (src/export/exportGame.ts).
  */
+import { normaliseMaxStep } from "../model/maxStep";
 import { normaliseRain } from "../model/rain";
 import type { GameExport } from "../export/exportGame";
 import { GAME_EXPORT_VERSION } from "../export/exportGame";
@@ -136,6 +137,7 @@ export function levelsFromExport(bundle: GameExport): Map<string, Level> {
       ...(normaliseSkyWalls(s.skyWalls) ? { skyWalls: normaliseSkyWalls(s.skyWalls) } : {}),
       ...(s.hideOuterWalls === true ? { hideOuterWalls: true as const } : {}),
       ...(normaliseRain(s.rain) ? { rain: normaliseRain(s.rain) } : {}),
+      ...(normaliseMaxStep(s.maxStep) !== undefined ? { maxStep: normaliseMaxStep(s.maxStep) } : {}),
     });
   });
   return out;

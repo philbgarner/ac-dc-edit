@@ -8,6 +8,7 @@
  * pushable: the simulator reads them at their placed cell. With `pushable` false (a rug, a wall
  * hanging) the piece stays put and is walked over; a missing value means pushable.
  */
+import { tooSteep } from "../model/maxStep";
 import type { CellRef, Level, PlacedObject } from "../model/types";
 
 /** Live positions of objects that have moved since the level loaded (id → cell). */
@@ -52,7 +53,8 @@ export type PushResult = { kind: "none" } | { kind: "push"; plan: PushPlan } | {
 /**
  * What happens when the player at `from` moves by `dir`. `isWalkable` is the
  * host's view of the destination (walls, blocking furniture/monsters, closed
- * doors); pushables can't stack, so another pushable there also blocks. `gone` skips destroyed
+ * doors); pushables can't stack, so another pushable there also blocks. Over the level's step limit (Level.maxStep) a piece
+ * can be pushed down but not up. `gone` skips destroyed
  * furniture, which can neither be pushed nor stop a push.
  */
 export function planPush(
@@ -68,7 +70,8 @@ export function planPush(
   if (!object) return { kind: "none" };
   const to = { x: at.x + dir.x, z: at.z + dir.z };
   const inside = to.x >= 0 && to.z >= 0 && to.x < level.width && to.z < level.height;
-  if (!inside || level.cells.solid[to.z * level.width + to.x] || !isWalkable(to.x, to.z) || pushableAt(level, positions, to.x, to.z, gone))
+  if (!inside || level.cells.solid[to.z * level.width + to.x] || !isWalkable(to.x, to.z) || pushableAt(level, positions, to.x, to.z, gone)
+    || tooSteep(level, at, to) === "up")
     return { kind: "blocked", object };
   return { kind: "push", plan: { id: object.id, from: at, to } };
 }

@@ -79,11 +79,12 @@ Every raw simulator event: triggers, effects and state changes.
 The human-readable lines the editor preview shows. `kind` is a `SimEvent` kind, `"info"` (runtime notes such as level
 names, "It's locked", missing sounds, "Picked up …", "Your pack is full", an item's use text and "You drop …"),
 `"blocked"` (the line for a blocked move that has no other: furniture, a chest, a dropped piece, a dormant monster, a
-dying corpse; no `data`; see `blocked`), `"combat_initiative"` or `"combat_over"`. The two combat kinds carry the facts
-behind their text in `data`, so a host can write its own line (or none): `"combat_initiative"` has
-`data: { turn, order, ahead }` (`order` is the `InitiativeEntry[]` the text lists, highest score first, with the party
-as one entry `id: "party"`; `ahead` is the monster ids that beat the party and get the opening strike); `"combat_over"`
-has `data: { turn, reason, monster, monsters }`. A `roll` (rolling furniture) is logged only when it comes to rest.
+dying corpse, a floor too far up or down; no `data`; see `blocked`), `"combat_initiative"` or `"combat_over"`. The two
+combat kinds carry the facts behind their text in `data`, so a host can write its own line (or none):
+`"combat_initiative"` has `data: { turn, order, ahead }` (`order` is the `InitiativeEntry[]` the text lists, highest
+score first, with the party as one entry `id: "party"`; `ahead` is the monster ids that beat the party and get the
+opening strike); `"combat_over"` has `data: { turn, reason, monster, monsters }`. A `roll` (rolling furniture) is logged
+only when it comes to rest.
 
 `reason` is `"monsterdeath"` (the last engaged monster just died), `"resolved"` (the last engaged monster stopped
 pursuing: gave up, lost the party, went home or turned peaceful), `"death"` (the party died), `"levelchange"` (stairs,

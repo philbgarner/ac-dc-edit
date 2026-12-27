@@ -198,6 +198,11 @@ export interface Level {
   hideOuterWalls?: true;
   /** Rain over the open sky cells (see src/model/rain.ts). Absent = none. Cleaned on load. */
   rain?: RainSettings;
+  /**
+   * The largest floor height difference (in floor steps, up or down) the party, monsters and NPCs can walk
+   * across, 0..128; furniture can't be pushed up more than it (see src/model/maxStep.ts). Absent = no limit. Cleaned on load.
+   */
+  maxStep?: number;
 }
 
 export interface LevelDefaultTextures {

@@ -30,6 +30,13 @@ recoloured.
 0 to 1). 100%, the default, is fully lit. Lower it so furniture with **Gives light** shows (section 5, `decoration`).
 Open sky cells are as dark as the rest; the sky itself isn't dimmed. **Reset** puts it back to 100%.
 
+**Limit floor steps.** The largest floor height difference the party, monsters and NPCs can walk across, up or
+down, in the floor steps the brush paints (`Level.maxStep`, 0 to 128; ticking it starts at 2). Off, the default, is
+no limit; 0 is level ground only. A larger step stops the party's move, spends no turn and raises `blocked` (section
+11.6a); monsters path round it (section 7.5a). Attacks, talking and interacting still work across the ledge, both ways.
+Furniture can be pushed, or roll, down any drop, but not up more than the limit. Painted heights count, not a revealed
+pit's sunken floor or the fluid on a cell. Teleports and shoves from rolling or falling blocks ignore the limit.
+
 **Sky.** The Level tab's **Sky** section picks the sky the level shows over cells painted with the brush's **Open sky**
 (section 4.4), in the preview and the game. The project holds up to 16 skies, and levels can share one.
 - **New** adds an empty sky and shows it on this level; **Rename** and **Delete** act on the one shown. Delete says how
