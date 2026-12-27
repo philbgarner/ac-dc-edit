@@ -62,6 +62,7 @@ export type { InitiativeEntity, InitiativeEntry, InitiativeOptions } from "./enc
 export type EncounterEvent = SessionEvents["encounter"];
 /** The payload of the "rest" event (resting at a rest point: start, each turn, end or refused). */
 export type RestEvent = SessionEvents["rest"];
+export type RestInterruptEvent = SessionEvents["restinterrupt"];
 /** The payload of the "blocked" event (the party walked into something standing in a cell). */
 export type BlockedEvent = SessionEvents["blocked"];
 export type { RestAmbusher, RestPhase, RestRefusal, RestStopReason } from "./rest";

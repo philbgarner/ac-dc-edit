@@ -341,6 +341,8 @@ export interface Game {
   /** Go on from a line with no choices, after its last page: to the line that follows (`continues`), else the talk ends. False when it has choices. */
   continueTalk(): boolean
   endTalk(): boolean
+  /** Get the party up from a rest, without a `restinterrupt` event. False when it isn't resting. */
+  endRest(): boolean
   getTalk(): TalkView | null
 
   /** The traps the party could try to disarm now. */
@@ -975,6 +977,23 @@ export interface GameEvents {
     text: string
   }
 
+  /**
+   * The player's input is about to end a rest. Call `cancel()` in the handler, not later, to keep the party resting: the
+   * input is dropped (a method answers false, "busy" or an empty list). To ask the player first, cancel, and call
+   * endRest() on a yes. `by`: "talk" for a click on an NPC.
+   */
+  restinterrupt: At & {
+    id: string
+    name: string
+    x: number
+    z: number
+    done: number
+    turns: number
+    total: number
+    usesLeft: number | null
+    by: 'input' | 'talk'
+    cancel(): void
+  }
   /** Resting at a rest point. */
   rest: At & {
     id: string

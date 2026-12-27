@@ -152,6 +152,57 @@ describe("resting", () => {
     s.destroy();
   });
 
+  it("restinterrupt: cancel() keeps the rest and drops the input, whatever it was", async () => {
+    vi.useFakeTimers();
+    const { s, rests } = await setup([room({ turns: 20, turnMs: 1000 })], { mode: "turnBased" });
+    const asked: SessionEvents["restinterrupt"][] = [];
+    s.on("restinterrupt", (e) => { asked.push(e); e.cancel(); });
+    await s.act("interact");
+    await vi.advanceTimersByTimeAsync(1100);
+    const { x, z, facing } = s.getState();
+    for (const action of ["moveBackward", "turnLeft", "interact", "wait"] as const) expect(await s.act(action)).toBe(false);
+    expect(await s.detectMagic()).toEqual({ ok: false, reason: "busy" });
+    expect(s.pickUp([])).toEqual([]);
+    expect(asked).toHaveLength(6);
+    expect(asked[0]).toMatchObject({ id: "rp", x: 2, z: 1, done: 1, turns: 20, by: "input" });
+    expect(s.getState()).toMatchObject({ x, z, facing });
+    expect(rests.filter((e) => e.phase === "end")).toEqual([]);
+    // It goes on, and a cancel() that comes too late does nothing.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(rests[rests.length - 1]).toMatchObject({ phase: "turn", done: 2 });
+    s.destroy();
+  });
+
+  it("restinterrupt without cancel() ends the rest; endRest() ends it without asking, also while paused", async () => {
+    const { s, rests } = await setup([room({ turns: 20, turnMs: 1000 })], { mode: "turnBased" });
+    let asked = 0;
+    s.on("restinterrupt", () => { asked++; });
+    expect(s.endRest()).toBe(false);
+    await s.act("interact");
+    expect(asked).toBe(0);
+    expect(await s.act("turnLeft")).toBe(true);
+    expect(asked).toBe(1);
+    expect(rests[rests.length - 1]).toMatchObject({ phase: "end", reason: "input" });
+    await s.act("turnRight");
+    await s.act("interact");
+    s.pause();
+    expect(s.endRest()).toBe(true);
+    expect(rests[rests.length - 1]).toMatchObject({ phase: "end", reason: "input" });
+    expect(asked).toBe(1);
+    s.destroy();
+  });
+
+  it("restinterrupt isn't fired by what the player doesn't choose", async () => {
+    vi.useFakeTimers();
+    const { s, rests } = await setup([room({ turns: 20, turnMs: 1000 })], { mode: "turnBased" });
+    s.on("restinterrupt", (e) => e.cancel());
+    await s.act("interact");
+    s.setHp(hp(s) - 1);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(rests[rests.length - 1]).toMatchObject({ phase: "end", reason: "damaged" });
+    s.destroy();
+  });
+
   it("host damage between turns interrupts (damaged), keeping the HP gained", async () => {
     const { s, rests } = await setup([room()]);
     await s.act("interact");

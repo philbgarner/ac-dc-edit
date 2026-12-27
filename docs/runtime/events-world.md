@@ -234,6 +234,18 @@ whatever the name stands for) here; the runtime only reports it. It is the last 
 The talk closed. `reason`: `"host"` (`endTalk()`, or `continueTalk()` on the last line), `"choice"` (a choice ended it),
 `"level"` (a level change, rebuild or `destroy()`), `"restart"`, `"death"` or `"checkpoint"` (a restore).
 
+### `restinterrupt`
+
+*Payload:* `id, name, x, z, done, turns, total, usesLeft, by, cancel()`
+
+The player's input is about to end a rest (the other fields are those of `rest`). `by`: `"input"` (an action, a click,
+or a method that passes a turn or takes from or drops to the floor) or `"talk"` (a click on an NPC). Call `cancel()`
+inside the handler to keep the party resting: the input is dropped, and a method that caused it answers as if the party
+were busy (`false`, `"busy"` or an empty list). Calling it later does nothing. Without it the rest ends, with `rest`,
+phase `"end"`. Not fired for what the player doesn't choose (an attack, damage, an ambush, a level change, a restart),
+nor by `endRest()`. To ask first: cancel, pause and show the question, then on a yes `endRest()`, and `resume()` either
+way. The payload type is `RestInterruptEvent`.
+
 ### `rest`
 
 *Payload:* `id, name, x, z, phase, done, turns, healed, total, usesLeft, reason?, monsters?`

@@ -71,6 +71,11 @@ Go on from an open NPC line that has no choices, after its last page: shows the 
 The talk's `continues` says which. No `talkchoice` is emitted and no turn passes. Returns `false` when no talk is open
 or the line has choices (use `answerTalk`).
 
+### `endRest()`
+
+Get the party up from a rest (`rest`, phase `"end"`, reason `"input"`), without a `restinterrupt` first. Passes no turn
+and works while paused. Returns `false` when the party isn't resting.
+
 ### `endTalk()`
 
 Close the open NPC talk (`talkend`, reason `"host"`). Returns `false` when none is open. A talk also closes on a level

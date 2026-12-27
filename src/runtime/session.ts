@@ -575,6 +575,11 @@ export interface SessionEvents {
   talkaction: At & { action: string; npcId: string; name: string; lineId: string; index: number; label: string };
   /** The talk closed (`reason`: host, choice, level, restart, death, checkpoint). */
   talkend: At & { npcId: string; lineId: string; reason: TalkEndReason };
+  /**
+   * The player's input is about to end a rest. cancel(), called by a handler right away, keeps the party resting and
+   * drops the input. Without it the rest ends as usual (the "rest" event, phase "end").
+   */
+  restinterrupt: At & { id: string; name: string; x: number; z: number; done: number; turns: number; total: number; usesLeft: number | null; by: "input" | "talk"; cancel(): void };
   /** An NPC stepped to a neighbouring cell ("monstermove" never fires for NPCs). */
   npcmove: At & { id: string; x: number; z: number; fromX: number; fromZ: number };
   rest: At & {
@@ -1183,6 +1188,8 @@ export interface Session {
   continueTalk(): boolean;
   /** Close the open NPC talk ("talkend", reason "host"). False when none is open. */
   endTalk(): boolean;
+  /** Get the party up from a rest ("rest", phase "end", reason "input"), without a restinterrupt event. False when it isn't resting. */
+  endRest(): boolean;
   /** The open NPC line, as the last "talk" event carried it (a copy), or null. */
   getTalk(): TalkView | null;
   /**
@@ -1964,6 +1971,8 @@ export function createSession(opts: SessionOptions): Session {
             return;
           }
           e.preventDefault();
+          // Still held from before the rest, as from the press that began it: no wish to get up.
+          if (rest && e.repeat) return;
           void act(action as Action);
         },
       });
@@ -2101,6 +2110,23 @@ export function createSession(opts: SessionOptions): Session {
     });
   }
 
+  /**
+   * The player does something that ends a rest: ask the host (`restinterrupt`), then end it. False when a handler
+   * cancelled: the rest goes on, and the caller must drop the input. True without a rest.
+   */
+  function leaveRest(by: "input" | "talk" = "input"): boolean {
+    if (!rest) return true;
+    const r = rest;
+    let kept = false;
+    events.emit("restinterrupt", {
+      levelId: r.levelId, turn, id: r.id, name: r.name, x: r.x, z: r.z, done: r.done, turns: r.turns, total: r.total,
+      usesLeft: restUsesLeft(r.levelId, r.id, r.uses), by, cancel() { kept = true; },
+    });
+    if (kept && rest) return false;
+    interruptRest(by);
+    return true;
+  }
+
   /** End the rest in progress (no-op when there is none): log it and emit phase "end". The HP gained is kept. */
   function interruptRest(reason: RestStopReason, monsters?: RestAmbusher[]): void {
     if (!rest) return;
@@ -2130,7 +2156,7 @@ export function createSession(opts: SessionOptions): Session {
     const flow = normaliseDialogue(o.props.dialogue);
     const line = pickLine(flow, new Set(ns.seen), (k) => tokens.get(k));
     if (!line) { log("info", `${npcName(o)} has nothing to say.`); return true; }
-    interruptRest("talk");
+    if (!leaveRest("talk")) return false;
     showLine(cur, o, flow.lines, line, via);
     return true;
   }
@@ -3430,8 +3456,7 @@ export function createSession(opts: SessionOptions): Session {
     if (busy && (kind === "attack" || kind === "too-far" || kind === "out-of-reach" || kind === "disarm")) return;
     // A click gets the party up from a rest (an interact click only gets up).
     if (rest && kind !== "inspect" && kind !== "ignore") {
-      interruptRest("input");
-      if (kind === "interact") return;
+      if (!leaveRest() || kind === "interact") return;
     }
     switch (kind) {
       case "inspect":
@@ -3607,7 +3632,7 @@ export function createSession(opts: SessionOptions): Session {
       if (!disarmReach(target, here, facing)) return { ok: false, reason: "outOfReach", id: target.id };
     }
     const o = target;
-    interruptRest("input");
+    if (!leaveRest()) return { ok: false, reason: "busy", id: o.id };
     return runTask(cur, async (): Promise<DisarmResult> => {
       const r = cur.sim.disarm(o.id, turn, here, { ...(result !== undefined ? { result } : {}), swinging: cur.blades.swinging(o.id) });
       if (r.outcome === "refused") return { ok: false, reason: r.block ?? "notDisarmable", id: o.id };
@@ -3748,7 +3773,7 @@ export function createSession(opts: SessionOptions): Session {
     if (!isDestructible(o)) throw new Error(`Roguelike: applyDamage(id) furniture "${idIn}" isn't destructible (tick Destructible)`);
     if (paused || !canTask()) return { ok: false, reason: "busy" };
     if (cur.sim.furnitureState(o.id)?.destroyed) return { ok: false, reason: "destroyed", id: o.id };
-    interruptRest("input");
+    if (!leaveRest()) return { ok: false, reason: "busy" };
     return runTask(cur, async (): Promise<ApplyDamageResult> => {
       const { hp, maxHp, dead: wasDestroyed, text } = hitFurniture(cur, o, n, type);
       if (!dead && current === cur && !destroyed) await passTurn(cur);
@@ -3766,7 +3791,7 @@ export function createSession(opts: SessionOptions): Session {
     if (slot) return toggleGear(cur, e, slot);
     const effect = itemUseEffect(e, itemUseOf(e, itemById), party.state());
     if (!effect.ok) return effect;
-    interruptRest("input");
+    if (!leaveRest()) return { ok: false, reason: "busy" };
     return runTask(cur, async (): Promise<UseResult> => {
       const gained = effect.heal ? party.heal(effect.heal) : 0;
       if (gained > 0) floatNumber(cur, PARTY_SPRITE_ID, "heal", gained);
@@ -3794,7 +3819,7 @@ export function createSession(opts: SessionOptions): Session {
 
   /** Put a weapon or worn item in use (taking off the one in its slot), or take it off. Passes a turn. */
   function toggleGear(cur: Current, e: InventoryEntry, slot: "weapon" | "worn"): Promise<UseResult> {
-    interruptRest("input");
+    if (!leaveRest()) return Promise.resolve({ ok: false, reason: "busy" });
     return runTask(cur, async (): Promise<UseResult> => {
       const before = pack.entries();
       const on = !e.equipped;
@@ -3850,7 +3875,7 @@ export function createSession(opts: SessionOptions): Session {
     const radius = r ?? DETECT_MAGIC_RADIUS;
     const cur = current;
     if (!cur || paused || !canTask()) return { ok: false, reason: "busy" };
-    interruptRest("input");
+    if (!leaveRest()) return { ok: false, reason: "busy" };
     return runTask(cur, async (): Promise<DetectMagicResult> => {
       const { found, text } = runDetectMagic(cur, radius);
       if (!dead && current === cur && !destroyed) await passTurn(cur);
@@ -3872,7 +3897,7 @@ export function createSession(opts: SessionOptions): Session {
     const target = cur.sim.monsterAt(cell);
     if (!target) return { ok: false, reason: "noTarget" };
     if (effect.effect === "charm" && cur.sim.monsterState(target)?.charmed) return { ok: false, reason: "alreadyCharmed" };
-    interruptRest("input");
+    if (!leaveRest()) return { ok: false, reason: "busy" };
     return runTask(cur, async (): Promise<ThrowResult> => {
       const before = pack.entries();
       pack.remove(uid);
@@ -4000,7 +4025,7 @@ export function createSession(opts: SessionOptions): Session {
       const { hp, maxHp } = party.state();
       if (hp >= maxHp) return { ok: false, reason: "unhurt" };
     }
-    interruptRest("input");
+    if (!leaveRest()) return { ok: false, reason: "busy" };
     return runTask(cur, async (): Promise<CastResult> => {
       const before = pack.entries();
       const item = bareItem(e);
@@ -4106,7 +4131,7 @@ export function createSession(opts: SessionOptions): Session {
     if (e.kind === "key") return "key";
     const cur = current;
     if (!cur || !canTask()) return "busy";
-    interruptRest("input");
+    if (!leaveRest()) return "busy";
     return runTask(cur, async (): Promise<DropResult> => {
       const before = pack.entries();
       let pile: ItemFound;
@@ -4601,7 +4626,7 @@ export function createSession(opts: SessionOptions): Session {
     if (paused || !canAct()) return Promise.resolve(false);
     // Any press gets the party up from a rest; an interact only gets up.
     if (rest) {
-      interruptRest("input");
+      if (!leaveRest()) return Promise.resolve(false);
       if (action === "interact") return Promise.resolve(true);
     }
     if (busy) {
@@ -4656,7 +4681,7 @@ export function createSession(opts: SessionOptions): Session {
     if (!cur || busy || dead || destroyed) return Promise.resolve(false);
     // A paused step of a wait advances a rest; anything else gets up (an interact only gets up).
     if (rest && action !== "wait") {
-      interruptRest("input");
+      if (!leaveRest()) return Promise.resolve(false);
       if (action === "interact") return Promise.resolve(true);
     }
     stepping = true;
@@ -4948,8 +4973,7 @@ export function createSession(opts: SessionOptions): Session {
     // Any press but a wait gets the party up (queued presses come straight here, not through act());
     // an interact only gets up.
     if (rest && action !== "wait") {
-      interruptRest("input");
-      if (action === "interact") return false;
+      if (!leaveRest() || action === "interact") return false;
     }
     /** A rest turn (an idle tick or a wait while resting): restStep runs after it. */
     const resting = action === "wait" ? rest : null;
@@ -5361,6 +5385,11 @@ export function createSession(opts: SessionOptions): Session {
     answerTalk,
     continueTalk,
     endTalk,
+    endRest() {
+      if (!rest) return false;
+      interruptRest("input");
+      return true;
+    },
     getTalk,
     inspect,
     patchMonster,
@@ -5402,7 +5431,7 @@ export function createSession(opts: SessionOptions): Session {
     pickUp(uids) {
       const cur = current;
       if (!cur || destroyed || !Array.isArray(uids)) return [];
-      interruptRest("input");
+      if (!leaveRest()) return [];
       return takeFromFloor(cur, uids.filter((u): u is string => typeof u === "string"));
     },
     dropItems(items) {
@@ -5411,7 +5440,7 @@ export function createSession(opts: SessionOptions): Session {
         throw new Error("Roguelike: dropItems needs ItemFound objects (with a uid and a name)");
       const cur = current;
       if (!cur || destroyed) throw new Error("Roguelike: no level loaded");
-      interruptRest("input");
+      if (!leaveRest()) return [];
       const p = playerCell(cur);
       const before = pack.entries();
       // Anything dropped from the pack leaves it (by uid); drop the item itself, not its slot fields.
