@@ -2,14 +2,12 @@
  * The party's pack: a fixed number of slots the runtime owns (the host only draws it). Pure and
  * framework-free, so the session and tests share it.
  *
- * Slots are numbered 0..size-1. Even slots are on the left, odd slots on the right, and a slot's
- * row is Math.floor(slot / 2), so new items (which take the lowest free slot) alternate left,
- * right, left... Items keep their slot until they're used or dropped.
+ * Slots are numbered 0..size-1. A new item takes the lowest free slot and keeps it until it's used or
+ * dropped.
  *
- * Coins stack: a coin slot is an ordinary slot holding one coin entry whose `amount` is the gp.
- * Each side has at most one coin slot (so at most two), holding up to `coinSlotMax` gp. Picking up
- * coins tops up the existing coin slots first, then opens one on a side that has none, at that
- * side's lowest free slot (left first). Whatever doesn't fit is the `leftover`.
+ * Coins stack: a coin slot is an ordinary slot holding one coin entry whose `amount` is the gp, up to
+ * `coinSlotMax`. Picking up coins tops up the existing coin slots first (lowest first), then opens new
+ * ones at the lowest free slots. Whatever doesn't fit is the `leftover`.
  */
 import type { ItemDef, ItemSpell, ItemThrown, ItemUse } from "../model/types";
 import type { CoinLook } from "../model/coins";
@@ -17,29 +15,25 @@ import { coinFields, type FloorItem, type ItemFound } from "../traps/simulate";
 import type { MagicFound } from "../traps/detectMagic";
 import { withCleanLook } from "../model/items";
 
-export type Side = "left" | "right";
-
 /** One item in the pack: an ItemFound plus where it sits. */
 export interface InventoryEntry extends ItemFound {
-  /** 0..size-1. Even = left, odd = right. */
+  /** 0..size-1. */
   slot: number;
-  side: Side;
-  /** Math.floor(slot / 2): the row within its side, top first. */
-  row: number;
   /** True while it is wielded or worn; absent otherwise. */
   equipped?: true;
 }
 
 /** A pack entry as a plain item: without the fields that say where it sits in the pack. */
 export function bareItem(entry: ItemFound & Partial<InventoryEntry>): ItemFound {
-  const { slot: _slot, side: _side, row: _row, equipped: _equipped, ...item } = entry;
+  // `side` and `row`: entries saved when the pack had a left and a right side.
+  const { slot: _slot, equipped: _equipped, side: _side, row: _row, ...item } = entry as typeof entry & { side?: unknown; row?: unknown };
   return item;
 }
 
 /** The `inventory` load option. */
 export interface InventoryOptions {
-  /** Slots on each side, a whole number 1..32. Default 8 (16 slots). */
-  slotsPerSide?: number;
+  /** How many slots, a whole number 1..64. Default 16. */
+  slots?: number;
   /** Most gp one coin slot holds, a whole number of at least 1. Default 1000. */
   coinSlotMax?: number;
 }
@@ -97,12 +91,9 @@ export type CastResult =
 /** dropItem()'s result. "key": keys can't be dropped. "busy": paused, busy, dead or loading. */
 export type DropResult = "ok" | "missing" | "key" | "busy";
 
-export const DEFAULT_SLOTS_PER_SIDE = 8;
-export const MAX_SLOTS_PER_SIDE = 32;
+export const DEFAULT_SLOTS = 16;
+export const MAX_SLOTS = 64;
 export const DEFAULT_COIN_SLOT_MAX = 1000;
-
-export const sideOf = (slot: number): Side => (slot % 2 === 0 ? "left" : "right");
-export const rowOf = (slot: number): number => Math.floor(slot / 2);
 
 /** What add() did: new entries, entries whose contents changed (coin slots), and gp that didn't fit. */
 export interface AddResult {
@@ -113,7 +104,7 @@ export interface AddResult {
 }
 
 export interface Inventory {
-  /** Total slots (2 × slotsPerSide). */
+  /** Total slots. */
   readonly size: number;
   readonly coinSlotMax: number;
   /** Every entry (copies), sorted by slot. */
@@ -121,7 +112,7 @@ export interface Inventory {
   /** One entry by uid (a copy), or undefined. */
   get(uid: string): InventoryEntry | undefined;
   freeSlots(): number;
-  /** Would add() take any of it? Coins: room in a coin slot, or a free slot on a side with no coin slot. */
+  /** Would add() take any of it? Coins: room in a coin slot, or a free slot. */
   canFit(item: ItemFound): boolean;
   /** Put an item in the pack (see AddResult). A non-coin that doesn't fit gives `added: []`. */
   add(item: ItemFound): AddResult;
@@ -210,44 +201,39 @@ function wholeNumber(v: unknown, what: string, min: number, max: number): number
 /** Validate the `inventory` option (throws a readable Error) and fill in the defaults. */
 export function inventoryOptions(opts: InventoryOptions | undefined): Required<InventoryOptions> {
   if (opts !== undefined && (opts === null || typeof opts !== "object" || Array.isArray(opts)))
-    throw new Error("inventory must be an object like { slotsPerSide: 8, coinSlotMax: 1000 }");
+    throw new Error("inventory must be an object like { slots: 16, coinSlotMax: 1000 }");
   const o = opts ?? {};
   for (const k of Object.keys(o))
-    if (k !== "slotsPerSide" && k !== "coinSlotMax") throw new Error(`inventory has no option "${k}" (slotsPerSide, coinSlotMax)`);
+    if (k !== "slots" && k !== "coinSlotMax")
+      throw new Error(`inventory has no option "${k}" (slots, coinSlotMax)${k === "slotsPerSide" ? ": the pack has no sides any more, give the total as slots" : ""}`);
   return {
-    slotsPerSide: o.slotsPerSide === undefined ? DEFAULT_SLOTS_PER_SIDE : wholeNumber(o.slotsPerSide, "slotsPerSide", 1, MAX_SLOTS_PER_SIDE),
+    slots: o.slots === undefined ? DEFAULT_SLOTS : wholeNumber(o.slots, "slots", 1, MAX_SLOTS),
     coinSlotMax: o.coinSlotMax === undefined ? DEFAULT_COIN_SLOT_MAX : wholeNumber(o.coinSlotMax, "coinSlotMax", 1, Infinity),
   };
 }
 
 /**
  * Slots one item needs. Every item takes 1 slot for now; bulky items (ItemDef.slots > 1) could
- * later return item.slots here behind an option (off by default) and claim consecutive rows on one side.
+ * later return item.slots here behind an option (off by default).
  */
 const slotsNeeded = (_item: ItemFound): number => 1;
 
 export function createInventory(opts?: InventoryOptions, coins?: CoinLook): Inventory {
-  const { slotsPerSide, coinSlotMax } = inventoryOptions(opts);
-  const size = slotsPerSide * 2;
+  const { slots: size, coinSlotMax } = inventoryOptions(opts);
   const slots = new Map<number, ItemFound>();
   const equipped = new Set<string>();
   let coinSeq = 0;
 
   const entryOf = (slot: number, item: ItemFound): InventoryEntry => ({
-    ...item, slot, side: sideOf(slot), row: rowOf(slot), ...(equipped.has(item.uid) ? { equipped: true as const } : {}),
+    ...item, slot, ...(equipped.has(item.uid) ? { equipped: true as const } : {}),
   });
   const free = (): number[] => {
     const out: number[] = [];
     for (let s = 0; s < size; s++) if (!slots.has(s)) out.push(s);
     return out;
   };
-  const lowestFree = (side?: Side) => free().find((s) => side === undefined || sideOf(s) === side);
+  const lowestFree = (): number | undefined => free()[0];
   const coinSlots = () => [...slots].filter(([, it]) => isCoins(it)).map(([s]) => s).sort((a, b) => a - b);
-  /** Sides with no coin slot that still have a free slot, left first. */
-  const openCoinSides = (): Side[] => {
-    const used = new Set(coinSlots().map(sideOf));
-    return (["left", "right"] as const).filter((side) => !used.has(side) && lowestFree(side) !== undefined);
-  };
   const coinItem = (uid: string, gp: number): ItemFound => ({ uid, defId: null, ...coinFields(gp, coins), slots: 1 });
   const findSlot = (uid: string) => [...slots].find(([, it]) => it.uid === uid)?.[0];
 
@@ -265,9 +251,8 @@ export function createInventory(opts?: InventoryOptions, coins?: CoinLook): Inve
       changed.push(entryOf(s, next));
       left -= take;
     }
-    for (const side of openCoinSides()) {
+    for (const s of free()) {
       if (left <= 0) break;
-      const s = lowestFree(side)!;
       const take = Math.min(coinSlotMax, left);
       const it = coinItem(`coins_${++coinSeq}`, take);
       slots.set(s, it);
@@ -287,7 +272,7 @@ export function createInventory(opts?: InventoryOptions, coins?: CoinLook): Inve
     },
     freeSlots: () => size - slots.size,
     canFit(item) {
-      if (isCoins(item)) return coinSlots().some((s) => gpOf(slots.get(s)!) < coinSlotMax) || openCoinSides().length > 0;
+      if (isCoins(item)) return coinSlots().some((s) => gpOf(slots.get(s)!) < coinSlotMax) || slots.size < size;
       return free().length >= slotsNeeded(item);
     },
     add(item) {

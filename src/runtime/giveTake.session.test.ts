@@ -28,8 +28,8 @@ describe("giveCoins", () => {
     expect(s.giveCoins(12)).toBe(12);
     expect(gold()).toEqual([42]);
     expect(inv.map((e) => [e.reason, e.added.length, e.changed.length])).toEqual([["give", 1, 0], ["give", 0, 1]]);
-    expect(s.giveCoins(5000)).toBe(1958);
-    expect(gold()).toEqual([1000, 1000]);
+    expect(s.giveCoins(20000)).toBe(15958);
+    expect(gold()).toEqual(Array.from({ length: 16 }, () => 1000));
     expect(s.giveCoins(1)).toBe(0);
     expect(inv).toHaveLength(3);
     expect(log).toEqual([]);

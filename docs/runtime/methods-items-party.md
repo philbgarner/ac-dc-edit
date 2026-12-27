@@ -15,16 +15,16 @@ the party up from a rest first.
 
 Put `ItemFound`s down on the floor in front of the player (the half of their cell they face), tossed down with a short
 arc. Returns the `FloorItem[]` where they landed. Any pack entry with the same uid leaves the pack (an
-`InventoryEntry`'s `slot`/`side`/`row`/`equipped` are dropped from the floor copy). For a coin slot only the item's
-`amount` gp leave it, as a new pile; the slot keeps the rest. Throws for an empty list, a non-item, or while no level is
-loaded. Fires `floor` and, if the pack changed, `inventory`. No turn passes; works while paused. For the player dropping
-something, prefer `dropItem`. Gets the party up from a rest first.
+`InventoryEntry`'s `slot`/`equipped` are dropped from the floor copy). For a coin slot only the item's `amount` gp leave
+it, as a new pile; the slot keeps the rest. Throws for an empty list, a non-item, or while no level is loaded. Fires
+`floor` and, if the pack changed, `inventory`. No turn passes; works while paused. For the player dropping something,
+prefer `dropItem`. Gets the party up from a rest first.
 
 ### `inventory()`
 
-The pack: `InventoryEntry[]` (copies), sorted by slot. An `InventoryEntry` is an `ItemFound` plus `slot` (0..size−1),
-`side` (`"left"` for even slots, `"right"` for odd) and `row` (`Math.floor(slot / 2)`). Coin slots have `kind: "coins"`
-and `amount` = gp. A weapon or worn item in use has `equipped: true` (section 7.4).
+The pack: `InventoryEntry[]` (copies), sorted by slot. An `InventoryEntry` is an `ItemFound` plus its `slot`
+(0..size−1). Coin slots have `kind: "coins"` and `amount` = gp. A weapon or worn item in use has `equipped: true`
+(section 7.4).
 
 ### `freeSlots()`
 
@@ -33,8 +33,8 @@ How many pack slots are empty.
 ### `canFit(uidOrItem)`
 
 Would the pack take this item: a floor item's uid on the current level (unknown uid: `false`) or an `ItemFound`?
-Non-coins need a free slot; coins need room in a coin slot, or a free slot on a side with no coin slot. Throws for
-anything that isn't a string or an item.
+Non-coins need a free slot; coins need room in a coin slot, or a free slot. Throws for anything that isn't a string or
+an item.
 
 ### `useItem(uid)`
 

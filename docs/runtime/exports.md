@@ -27,7 +27,6 @@ per-character party: `COMBAT_ACTIONS`, `COMBAT_SIDES`, `COMBOS`, `PASSIVES`, `CO
 | `qualityWeights(depth)` | The six quality chances (percent, `QUALITIES` order) at a level depth. |
 | `itemDisplayName({ baseName, article?, quality? })` | Builds an item's full name the runtime's way, e.g. `itemDisplayName({ baseName: "ceramic vase", quality: "masterful" })` is `"a masterful ☼ceramic vase☼"`. |
 | `coinSprite(gp)` | The item-sheet sprite name for a pile of `gp` coins (section 7.4), e.g. `coinSprite(50)` is `"items/0030 few gold coins"`. For the project's own coin sprites pass the export's `coins` too: `coinSprite(50, bundle.coins)`. Coins in the pack and on the floor already carry theirs as `sprite`. |
-| `sideOf(slot)` / `rowOf(slot)` | A pack slot's side (`"left"` for even, `"right"` for odd) and row (`Math.floor(slot / 2)`). |
 | `CHECKPOINT_VERSION` | `6`, the `CheckpointState.version` this runtime writes (and the newest it reads; 5 still loads, without a saved sea; 4 also without gas clouds; 3 also without ambush copies or rest point uses, and 2 also without fluid). |
 | `startingTokens(levels)` | The starting quest tokens (a validated copy) from the first player start in a list of levels, else `{}`. `load` uses it for the `tokens` default; `levels` are `Level`s such as `bundle.levels[i].Roguelike`-decoded ones, so most hosts never need it. |
 | `WIDTH` / `HEIGHT` | `320` / `200`, the native resolution. |
@@ -44,7 +43,7 @@ a `HoverObject`, the union of `HoverSign`, `HoverDoor`, `HoverLever`, `HoverButt
 "charm"; text? }`), `ItemGear` (`ItemDef.gear`, section 3b), `ItemSpell` (`ItemDef.spell`), `CastResult`, `SpellResult`,
 `SpellHit`, `SpellTarget`, `CellMark` (what `markCells` takes), `LightInfo` (one entry of `getLights()`), `GearTotals`
 (what `getGear` returns), `QualityId`, `QualityDef`, `ItemNameParts`, the pack's `InventoryEntry`, `InventoryOptions`,
-`Side`, `UseResult`, `ThrowResult` (what `throwItem` resolves) and `DropResult`, `DamageType` (one of `DAMAGE_TYPES`),
+`UseResult`, `ThrowResult` (what `throwItem` resolves) and `DropResult`, `DamageType` (one of `DAMAGE_TYPES`),
 `DoorOp`, `CombatRoll`, `MonsterCast`, `MonsterState`, `PlayMode`, `InitiativeOptions`, `InitiativeEntity`,
 `InitiativeEntry`, `EncounterEvent` (the `encounter` event payload), `RestEvent` (the `rest` event payload) with
 `RestPhase`, `RestStopReason`, `RestRefusal` and `RestAmbusher`, `TalkEvent` (the `talk` event payload) with `TalkView`,

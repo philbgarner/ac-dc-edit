@@ -321,24 +321,19 @@
   z-index: 1;
 }
 
-/* The preview's pack overlay: two columns of slots (even = left, odd = right), one line per row. */
+/* The preview's pack overlay: what the party carries in slot order, down one column, then the next. */
 
 .hudPack {
   position: absolute;
   left: 3px;
   right: 3px;
   top: 12px;
-  display: flex;
-  justify-content: space-between;
-}
-
-.hudPackLeft,
-.hudPackRight {
-  max-width: 45%;
-}
-
-.hudPackRight {
-  text-align: right;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(8, auto);
+  grid-auto-columns: minmax(0, 45%);
+  justify-content: start;
+  column-gap: 6px;
 }
 
 .hudPackItem {
@@ -352,8 +347,4 @@
 
 .hudPackItem:hover {
   color: #fbf236;
-}
-
-.hudPackEmpty {
-  color: #847e87;
 }

@@ -116,7 +116,7 @@
     with **Use** (**Equip** / **Take off** for weapons and worn items, whose names get `(E)` while in use), **Throw**
     (enabled when the catalogue item has Thrown set: `throwItem` at the faced monster) and **Drop** (each passes a turn,
     so they're off while paused; refusals show as an error line), and free / total slots in the title. The HUD also
-    shows the pack in two columns (click a line to use it, or to throw it at the faced monster when the item has Thrown
+    lists the pack (click a line to use it, or to throw it at the faced monster when the item has Thrown
     and nothing to drink (no Heal or Detect magic), refusals such as "no target" or "already charmed" going to the info
     line; right-click to drop it), and clicking a reachable floor item picks it up without passing a turn. **Channels:**
     the level's broadcast/receiver and monster channels, each with Send, plus a free-text channel.

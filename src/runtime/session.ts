@@ -969,7 +969,7 @@ export interface Session {
   freeSlots(): number;
   /**
    * Would the pack take this item (a floor item's uid on the current level, or an ItemFound)? Coins
-   * fit while a coin slot has room or a side without one has a free slot. Unknown uid: false.
+   * fit while a coin slot has room or there is a free slot. Unknown uid: false.
    */
   canFit(item: string | ItemFound): boolean;
   /**

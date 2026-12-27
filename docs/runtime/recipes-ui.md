@@ -10,12 +10,11 @@ its contents onto the floor; the player picks items up by clicking them (no turn
 runtime puts them in the pack and says so with `inventory`:
 
 ```js
-// Even slots on the left, odd on the right, `row` down each side.
 const atlas = new SpriteAtlas("assets/items.png", "assets/items.json"); // the same frame names as the runtime's
 function drawSlots(items) {
   clearSlots();
   for (const e of items) {
-    const cell = slotCell(e.side, e.row);                 // your slot positions
+    const cell = slotCell(e.slot);                        // your slot positions
     atlas.drawSprite(ctx, e.sprite, cell.x, cell.y);      // coin slots' sprite follows their amount
     cell.classList.toggle("equipped", !!e.equipped);       // wielded or worn gear; a click takes it off
     cell.onclick = () => game.useItem(e.uid).then((r) => { if (!r.ok) say(r.reason); });

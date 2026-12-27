@@ -86,8 +86,7 @@ export type { IllusionLook } from "../traps/illusion";
 export type { ItemDef, ItemGear, ItemKind, ItemSpell, ItemThrown, ItemUse, LinkEvent, TriggerEvent } from "../model/types";
 export type { SpriteEffect, SpriteEffectInput, SpriteEffectType } from "../model/spriteEffects";
 export type { DeathEffect, DeathEffectInput, DeathEffectType } from "../model/deathEffects";
-export type { CastResult, DropResult, InventoryEntry, InventoryOptions, Side, SpellHit, SpellResult, SpellTarget, ThrowResult, UseResult } from "./inventory";
-export { rowOf, sideOf } from "./inventory";
+export type { CastResult, DropResult, InventoryEntry, InventoryOptions, SpellHit, SpellResult, SpellTarget, ThrowResult, UseResult } from "./inventory";
 export { coinSprite } from "../model/coins";
 export { itemDisplayName, QUALITIES, qualityWeights } from "../model/quality";
 export type { ItemNameParts, QualityDef, QualityId } from "../model/quality";
@@ -191,7 +190,7 @@ export interface LoadOptions {
    */
   hasItem?: (defId: string) => boolean;
   /**
-   * The pack: `slotsPerSide` (whole number 1..32, default 8, so 16 slots) and `coinSlotMax` (gp one
+   * The pack: `slots` (whole number 1..64, default 16) and `coinSlotMax` (gp one
    * coin slot holds, whole number >= 1, default 1000). Anything else rejects load().
    */
   inventory?: InventoryOptions;

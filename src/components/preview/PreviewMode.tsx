@@ -368,7 +368,6 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
   const rightClickPack = (e: InventoryEntry) => {
     void sessionRef.current?.dropItem(e.uid).then((r) => { if (r !== "ok") infoLine(`${e.name}: ${DROP_REFUSALS[r]}`); });
   };
-  const packRows = Math.max(0, ...pack.map((e) => e.row + 1));
 
   const restart = () => {
     setLog([]);
@@ -480,21 +479,14 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
               <span>{levelName}</span>
               <span>T{turn}</span>
             </div>
-            {packRows > 0 && (
+            {pack.length > 0 && (
               <div className={styles.hudPack}>
-                {(["left", "right"] as const).map((side) => (
-                  <div key={side} className={side === "left" ? styles.hudPackLeft : styles.hudPackRight}>
-                    {Array.from({ length: packRows }, (_, row) => {
-                      const e = pack.find((k) => k.side === side && k.row === row);
-                      return e ? (
-                        <div
-                          key={row} className={styles.hudPackItem} title={`${e.name} (slot ${e.slot}): click to use, cast or equip, Shift+click to cast from gear, right-click to drop`}
-                          onClick={(ev) => clickPack(e, ev.shiftKey)}
-                          onContextMenu={(ev) => { ev.preventDefault(); rightClickPack(e); }}
-                        >{e.equipped ? "(E) " : ""}{e.kind === "coins" ? `${e.amount ?? e.value} gp` : e.name}{e.charges === undefined ? "" : ` [${e.charges}]`}</div>
-                      ) : <div key={row} className={styles.hudPackEmpty}>·</div>;
-                    })}
-                  </div>
+                {pack.map((e) => (
+                  <div
+                    key={e.uid} className={styles.hudPackItem} title={`${e.name} (slot ${e.slot}): click to use, cast or equip, Shift+click to cast from gear, right-click to drop`}
+                    onClick={(ev) => clickPack(e, ev.shiftKey)}
+                    onContextMenu={(ev) => { ev.preventDefault(); rightClickPack(e); }}
+                  >{e.equipped ? "(E) " : ""}{e.kind === "coins" ? `${e.amount ?? e.value} gp` : e.name}{e.charges === undefined ? "" : ` [${e.charges}]`}</div>
                 ))}
               </div>
             )}

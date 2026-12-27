@@ -167,23 +167,18 @@ export interface FloorItem {
   sourceId?: string
 }
 
-export type Side = 'left' | 'right'
-
-/** One entry in the party's pack. Even slots are left, odd slots are right. */
+/** One entry in the party's pack. */
 export interface InventoryEntry extends ItemFound {
   /** 0..size-1. */
   slot: number
-  side: Side
-  /** Math.floor(slot / 2): the row within its side, top first. */
-  row: number
   /** True while it is wielded or worn; absent otherwise. */
   equipped?: true
 }
 
 /** The runtime's `inventory` load option. */
 export interface InventoryOptions {
-  /** Slots on each side, a whole number 1..32. Default 8 (16 slots). */
-  slotsPerSide?: number
+  /** How many slots, a whole number 1..64. Default 16. */
+  slots?: number
   /** Most gp one coin slot holds, a whole number of at least 1. Default 1000. */
   coinSlotMax?: number
 }

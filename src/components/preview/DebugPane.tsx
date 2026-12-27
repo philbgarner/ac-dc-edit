@@ -240,7 +240,7 @@ export default function DebugPane(props: DebugPaneProps) {
             {snap.inventory.length === 0 && <div className={base.muted}>The pack is empty.</div>}
             {snap.inventory.map((e) => (
               <div key={e.uid} className={base.row} title={e.uid}>
-                <span className={base.muted}>{e.slot} {e.side === "left" ? "L" : "R"}</span>
+                <span className={base.muted}>{e.slot}</span>
                 <span className={base.grow}>{e.equipped ? "(E) " : ""}{e.kind === "coins" ? `${e.amount ?? e.value} gp` : e.name}{e.charges === undefined ? "" : ` [${e.charges}]`}</span>
                 <span className={base.muted}>{e.kind}</span>
                 <button

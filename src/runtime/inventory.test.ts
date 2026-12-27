@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ItemFound } from "../traps/simulate";
 import { coinSprite } from "../model/coins";
-import { createInventory, diffInventory, inventoryOptions, itemThrowEffect, itemUseEffect, rowOf, sideOf, itemUseOf } from "./inventory";
+import { createInventory, diffInventory, inventoryOptions, itemThrowEffect, itemUseEffect, itemUseOf } from "./inventory";
 
 const thing = (uid: string, over: Partial<ItemFound> = {}): ItemFound =>
   ({ uid, defId: null, name: uid, sprite: "", kind: "treasure", valueTier: 1, value: 5, slots: 1, ...over });
@@ -10,15 +10,10 @@ const coins = (uid: string, gp: number): ItemFound =>
 const pool = (hp: number, maxHp: number) => ({ hp, maxHp });
 
 describe("slot layout", () => {
-  it("even slots are left, odd right; row = slot / 2", () => {
-    expect([0, 1, 2, 3, 14, 15].map(sideOf)).toEqual(["left", "right", "left", "right", "left", "right"]);
-    expect([0, 1, 2, 3, 14, 15].map(rowOf)).toEqual([0, 0, 1, 1, 7, 7]);
-  });
-
-  it("new items take the lowest free slot, alternating left and right", () => {
+  it("new items take the lowest free slot, in order", () => {
     const inv = createInventory();
     const placed = ["a", "b", "c", "d"].map((u) => inv.add(thing(u)).added[0]!);
-    expect(placed.map((e) => [e.slot, e.side, e.row])).toEqual([[0, "left", 0], [1, "right", 0], [2, "left", 1], [3, "right", 1]]);
+    expect(placed.map((e) => e.slot)).toEqual([0, 1, 2, 3]);
     expect(inv.entries().map((e) => e.uid)).toEqual(["a", "b", "c", "d"]);
   });
 
@@ -44,15 +39,16 @@ describe("slot layout", () => {
     expect(inv.entries()).toHaveLength(16);
   });
 
-  it("slotsPerSide sets the size; bad options throw readable errors", () => {
-    expect(createInventory({ slotsPerSide: 4 }).size).toBe(8);
-    expect(() => createInventory({ slotsPerSide: 0 })).toThrow(/slotsPerSide/);
-    expect(() => createInventory({ slotsPerSide: 2.5 })).toThrow(/whole number/);
-    expect(() => createInventory({ slotsPerSide: 33 })).toThrow(/slotsPerSide/);
+  it("slots sets the size; bad options throw readable errors", () => {
+    expect(createInventory({ slots: 7 }).size).toBe(7);
+    expect(() => createInventory({ slots: 0 })).toThrow(/slots/);
+    expect(() => createInventory({ slots: 2.5 })).toThrow(/whole number/);
+    expect(() => createInventory({ slots: 65 })).toThrow(/slots/);
+    expect(() => createInventory({ slotsPerSide: 8 } as never)).toThrow(/no option "slotsPerSide".*no sides any more/);
     expect(() => createInventory({ coinSlotMax: 0 })).toThrow(/coinSlotMax/);
     expect(() => createInventory({ bogus: 1 } as never)).toThrow(/no option "bogus"/);
     expect(() => inventoryOptions([] as never)).toThrow(/must be an object/);
-    expect(inventoryOptions(undefined)).toEqual({ slotsPerSide: 8, coinSlotMax: 1000 });
+    expect(inventoryOptions(undefined)).toEqual({ slots: 16, coinSlotMax: 1000 });
   });
 
   it("entries and get are copies", () => {
@@ -82,29 +78,23 @@ describe("coins", () => {
     expect(inv.get(slot.uid)!.sprite).toBe("items/0600 pile of gold coins");
   });
 
-  it("over the cap, a coin slot opens on the other side at its lowest free slot; beyond both, a leftover", () => {
-    const inv = createInventory({ coinSlotMax: 100 });
-    inv.add(thing("a")); // slot 0 (left)
-    inv.add(thing("b")); // slot 1 (right)
-    const r1 = inv.add(coins("p", 80)); // left: slot 2
-    expect(r1.added.map((e) => [e.slot, e.amount])).toEqual([[2, 80]]);
-    const r2 = inv.add(coins("q", 150)); // tops left up to 100, opens right (slot 3) with 100, 30 left over
-    expect(r2.changed.map((e) => [e.slot, e.amount])).toEqual([[2, 100]]);
-    expect(r2.added.map((e) => [e.slot, e.amount])).toEqual([[3, 100]]);
-    expect(r2.leftover).toBe(30);
-    expect(inv.canFit(coins("r", 1))).toBe(false);
-    expect(inv.add(coins("r", 5))).toEqual({ added: [], changed: [], leftover: 5 });
-  });
-
-  it("the first coin slot goes on the left even when the right has the lower free slot", () => {
-    const inv = createInventory();
-    inv.add(thing("a")); // 0
-    const r = inv.add(coins("p", 5));
-    expect(r.added[0]!.slot).toBe(2);
+  it("over the cap, more coin slots open at the lowest free slots; a full pack leaves a leftover", () => {
+    const inv = createInventory({ slots: 5, coinSlotMax: 100 });
+    inv.add(thing("a"));
+    inv.add(coins("p", 80));
+    inv.add(thing("b"));
+    const r = inv.add(coins("q", 150)); // tops slot 1 up to 100, then 100 and 30 in slots 3 and 4
+    expect(r.changed.map((e) => [e.slot, e.amount])).toEqual([[1, 100]]);
+    expect(r.added.map((e) => [e.slot, e.amount])).toEqual([[3, 100], [4, 30]]);
+    expect(new Set(inv.entries().map((e) => e.uid)).size).toBe(5);
+    expect(inv.canFit(coins("r", 1))).toBe(true);
+    expect(inv.add(coins("r", 75)).leftover).toBe(5);
+    expect(inv.canFit(coins("s", 1))).toBe(false);
+    expect(inv.add(coins("s", 5))).toEqual({ added: [], changed: [], leftover: 5 });
   });
 
   it("with no free slot, coins still merge into a coin slot with room", () => {
-    const inv = createInventory({ slotsPerSide: 1 });
+    const inv = createInventory({ slots: 2 });
     inv.add(coins("p", 5)); // slot 0
     inv.add(thing("a")); // slot 1
     expect(inv.freeSlots()).toBe(0);
@@ -288,10 +278,10 @@ describe("equipped entries", () => {
 describe("pack look in snapshot / restore", () => {
   const rope = { uid: "u1", defId: "rope", name: "a rope", sprite: "", kind: "junk", valueTier: 0, value: 1, slots: 1 } as ItemFound;
   it("round trips an item's look, cleans a hand-edited one, and old entries restore with none", () => {
-    const inv = createInventory({ slotsPerSide: 2 });
+    const inv = createInventory({ slots: 4 });
     inv.add({ ...rope, tint: "#ff0000", tintStrength: 0.5, effects: [{ id: "fx1", type: "glow", enabled: true, params: {} }] });
     const snap = JSON.parse(JSON.stringify(inv.snapshot()));
-    const other = createInventory({ slotsPerSide: 2 });
+    const other = createInventory({ slots: 4 });
     other.restore(snap);
     expect(other.entries()[0]).toMatchObject({ tint: "#ff0000", tintStrength: 0.5 });
     expect(other.entries()[0]!.effects).toHaveLength(1);
@@ -300,7 +290,7 @@ describe("pack look in snapshot / restore", () => {
     other.restore(snap);
     expect(other.entries()[0]).not.toHaveProperty("tint");
     expect(other.entries()[0]).not.toHaveProperty("effects");
-    const old = createInventory({ slotsPerSide: 2 });
+    const old = createInventory({ slots: 4 });
     old.add(rope);
     other.restore(JSON.parse(JSON.stringify(old.snapshot())));
     expect(other.entries()[0]).not.toHaveProperty("tint");
@@ -308,6 +298,17 @@ describe("pack look in snapshot / restore", () => {
 });
 
 describe("pack snapshot / restore", () => {
+  it("restores a save from when the pack had two sides, without its side and row", () => {
+    const inv = createInventory();
+    inv.add(thing("a"));
+    inv.add(coins("c", 30));
+    const snap = JSON.parse(JSON.stringify(inv.snapshot()));
+    const old = { ...snap, entries: snap.entries.map((e: { slot: number }) => ({ ...e, side: e.slot % 2 ? "right" : "left", row: e.slot >> 1 })) };
+    const other = createInventory();
+    other.restore(old);
+    expect(other.snapshot()).toEqual(snap);
+  });
+
   it("round-trips entries, slots and the coin counter", () => {
     const inv = createInventory();
     inv.add(thing("a"));
@@ -325,9 +326,9 @@ describe("pack snapshot / restore", () => {
   });
 
   it("rejects a save from a bigger pack, clashing slots or uids and bad fields (changing nothing)", () => {
-    const big = createInventory({ slotsPerSide: 8 });
+    const big = createInventory();
     for (let i = 0; i < 6; i++) big.add(thing(`i${i}`));
-    const small = createInventory({ slotsPerSide: 2 });
+    const small = createInventory({ slots: 4 });
     small.add(thing("keep"));
     expect(() => small.restore(big.snapshot())).toThrow(/slot 4, but this pack has only 4 slots/);
     const snap = small.snapshot();

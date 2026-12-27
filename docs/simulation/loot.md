@@ -56,16 +56,13 @@ coins` is an ordinary treasure sprite.
 
 **The pack.** The runtime owns the party's inventory (`src/runtime/inventory.ts`; API in section 11.5):
 
-- **Slots.** 16 by default (`inventory: { slotsPerSide }`, default 8 per side), numbered 0–15. Even slots are on the
-  left, odd on the right, and `row = Math.floor(slot / 2)`. A new item takes the lowest free slot, so pickups alternate
-  left, right, left. Items keep their slot until used or dropped. Every item takes one slot for now (`ItemDef.slots` is
-  kept for later bulky items).
+- **Slots.** 16 by default (`inventory: { slots }`), numbered from 0. A new item takes the lowest free slot and keeps it
+  until used or dropped. Every item takes one slot for now (`ItemDef.slots` is kept for later bulky items).
 - **Coins stack.** A coin slot is an ordinary slot holding one coin entry (`kind: "coins"`, `defId: null`, uid
-  `coins_<n>`), whose `amount`/`value` is the gp, `name` is `"<gp> gp"` and `sprite` the coin sprite for it. Each side
-  has at most one coin slot, holding up to `coinSlotMax` gp (default 1000). Picked-up coins top up the existing coin
-  slots first (lowest slot first), then open a coin slot on a side that has none, at that side's lowest free slot (left
-  first). Gp that fits nowhere stays on the floor as a smaller pile (same uid and spot). A coin slot keeps its uid as
-  its amount changes; the floor pile's uid is gone once merged.
+  `coins_<n>`), whose `amount`/`value` is the gp, `name` is `"<gp> gp"` and `sprite` the coin sprite for it. It holds up
+  to `coinSlotMax` gp (default 1000). Picked-up coins top up the existing coin slots first (lowest slot first), then
+  open more at the lowest free slots. Gp that fits nowhere stays on the floor as a smaller pile (same uid and spot). A
+  coin slot keeps its uid as its amount changes; the floor pile's uid is gone once merged.
 - **Picking up.** `interact` with items in reach (the player's cell or the faced cell, no closed door in between) picks
   up everything in reach that fits, oldest first, and that is the turn's action: no door, loot or sign is used that turn
   (interact again for that). When nothing in reach fits (a full pack), interact skips the pickup and uses the door, loot
@@ -124,6 +121,5 @@ coins` is an ordinary treasure sprite.
   door doesn't consume it.
 - **Lifetime.** The pack persists across levels and empties on `restart()`.
 
-The editor preview shows the pack as two columns of text (left = even slots, right = odd) over the view: click a line to
-use it, right-click to drop it. The debugger has an **Inventory** section with Use and Drop buttons. Equipped entries
-are marked `(E)` in both.
+The editor preview shows the pack as a list over the view, in slot order: click a line to use it, right-click to drop
+it. The debugger has an **Inventory** section with Use and Drop buttons. Equipped entries are marked `(E)` in both.

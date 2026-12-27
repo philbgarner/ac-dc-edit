@@ -186,11 +186,11 @@ Pass this only if keys can come from somewhere the pack doesn't know about.
 
 ### `inventory`
 
-*Default:* `{ slotsPerSide: 8, coinSlotMax: 1000 }`
+*Default:* `{ slots: 16, coinSlotMax: 1000 }`
 
-The pack's size and coin stacking (`InventoryOptions`): `slotsPerSide` (whole number 1–32; the pack has twice as many
-slots) and `coinSlotMax` (whole number ≥ 1: the most gp one coin slot holds). An unknown key or a bad value rejects
-`load`.
+The pack's size and coin stacking (`InventoryOptions`): `slots` (whole number 1–64) and `coinSlotMax` (whole number ≥ 1:
+the most gp one coin slot holds). An unknown key or a bad value rejects `load`; so does the old `slotsPerSide` (the pack
+has no sides any more: give the total as `slots`).
 
 ### `pausedKeys`
 

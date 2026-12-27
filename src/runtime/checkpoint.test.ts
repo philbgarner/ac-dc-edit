@@ -62,7 +62,7 @@ describe("parseCheckpointState", () => {
     { id: "barrel", kind: "decoration", x: 1, z: 9, props: { type: "barrel" } },
   ]);
   const party = createParty({ maxHp: 14, hp: 9, stats: { ac: 4 } });
-  const pack = createInventory({ slotsPerSide: 2 });
+  const pack = createInventory({ slots: 4 });
   pack.add({ uid: "u1", defId: null, name: "a rope", sprite: "", kind: "junk", valueTier: 0, value: 1, slots: 1 });
   const ctx = { levels: (id: string) => (id === "L1" ? l : undefined), packSize: pack.size };
   const valid = (): CheckpointState => JSON.parse(JSON.stringify({
