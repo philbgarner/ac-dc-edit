@@ -2,14 +2,14 @@
  * The dialogue flow chart as React Flow nodes and edges, and the inverse: handle and edge ids back to
  * flow edits. Pure; only React Flow's types are imported (erased), so no React Flow code loads here.
  *
- * Item ids: "start", "line:<id>", "choices:<id>" (that line's choices block), "cond:<id>". Handles: Start sources
+ * Item ids: "start", "line:<id>", "choices:<id>" (that line's choices block; other lines may share it), "cond:<id>". Handles: Start sources
  * "p:<lineId>" and "new"; line targets "enter" and "when", line source "next"; choices target "in", choices sources
  * "c:<index>"; condition source "out"; gate target "in".
  */
 import type { Edge, MarkerType, Node } from "@xyflow/react";
 import { openingLines, splitPages, type DialogueFlow, type DialogueLine } from "../../model/dialogue";
 import { nodeLabel } from "../../model/dialogueCondition";
-import { disconnectChoice, disconnectInput, disconnectNext, disconnectWhen, setOpening, type FlowEnd, type FlowSource } from "../../model/dialogueEdit";
+import { choicesLines, choicesOwner, disconnectChoice, disconnectChoices, disconnectInput, disconnectNext, disconnectWhen, setOpening, type FlowEnd, type FlowSource } from "../../model/dialogueEdit";
 
 export interface FlowViewData { flow: DialogueFlow; selected: string | null; problemsById: ReadonlySet<string> }
 
@@ -53,12 +53,18 @@ const wireLook = () => ({ type: "routed", markerEnd: { type: "arrowclosed" as Ma
 export function toEdges(flow: DialogueFlow): Edge[] {
   const out: Edge[] = [];
   const lineIds = new Set(flow.lines.map((l) => l.id));
+  const placed = new Set(flow.lines.filter((l) => l.choicesAt).map((l) => l.id));
   for (const l of openingLines(flow)) {
     out.push({ ...wireLook(), id: `s:${l.id}`, source: "start", sourceHandle: `p:${l.id}`, target: `line:${l.id}`, targetHandle: "enter", reconnectable: false });
   }
   for (const l of flow.lines) {
+    const owner = choicesOwner(l);
+    if (l.choices.length > 0 && placed.has(owner)) {
+      // The only wire into a choices block goes with the block; one of several can go by itself.
+      const shared = choicesLines(flow, owner).length > 1;
+      out.push({ ...wireLook(), id: `n:${l.id}`, source: `line:${l.id}`, sourceHandle: "next", target: `choices:${owner}`, targetHandle: "in", deletable: shared, selectable: shared, reconnectable: false });
+    }
     if (l.choices.length > 0 && l.choicesAt) {
-      out.push({ ...wireLook(), id: `n:${l.id}`, source: `line:${l.id}`, sourceHandle: "next", target: `choices:${l.id}`, targetHandle: "in", deletable: false, selectable: false, reconnectable: false });
       l.choices.forEach((c, j) => {
         if (c.goto !== null && lineIds.has(c.goto)) out.push({ ...wireLook(), id: `c:${l.id}:${j}`, source: `choices:${l.id}`, sourceHandle: `c:${j}`, target: `line:${c.goto}`, targetHandle: "enter" });
       });
@@ -100,7 +106,7 @@ export function parseTarget(nodeId: string, handleId: string | null): FlowEnd | 
   return null;
 }
 
-/** The flow without the wire `edgeId`: a choice or a line then ends the talk, a line always matches, a gate loses the input, a line leaves Start. The wire to a choices block can't go (null). */
+/** The flow without the wire `edgeId`: a choice or a line then ends the talk, a line always matches, a gate loses the input, a line leaves Start or a choices block it shares. The only wire to a choices block can't go (null). */
 export function edgeToDisconnect(flow: DialogueFlow, edgeId: string): DialogueFlow | null {
   const c = after(edgeId, "c:");
   if (c !== null) {
@@ -112,6 +118,8 @@ export function edgeToDisconnect(flow: DialogueFlow, edgeId: string): DialogueFl
   }
   const s = after(edgeId, "s:");
   if (s !== null) return setOpening(flow, s, false);
+  const n = after(edgeId, "n:");
+  if (n !== null) return disconnectChoices(flow, n);
   const f = after(edgeId, "f:");
   if (f !== null) return disconnectNext(flow, f);
   const w = after(edgeId, "w:");

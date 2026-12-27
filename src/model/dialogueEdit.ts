@@ -13,15 +13,62 @@ import type { TokenValue } from "../runtime/tokens";
 
 /** Where a wire ends: a line's enter or condition ("when") pin, a choices block's input, or a gate's input. */
 export type FlowEnd = { kind: "line"; lineId: string; pin: "enter" | "when" } | { kind: "choices"; lineId: string } | { kind: "gate"; nodeId: string };
-/** Where a wire starts: a line's choice, a line's output (to its choices block, or straight to the line that follows), Start's "new opening" pin, or a condition node's output. */
+/** Where a wire starts: a line's choice, a line's output (to a choices block, or straight to the line that follows), Start's "new opening" pin, or a condition node's output. */
 export type FlowSource = { kind: "choice"; lineId: string; index: number } | { kind: "next"; lineId: string } | { kind: "start" } | { kind: "cond"; nodeId: string };
 
 const mapLine = (flow: DialogueFlow, lineId: string, f: (l: DialogueLine) => DialogueLine): DialogueFlow =>
   ({ ...flow, lines: flow.lines.map((l) => (l.id === lineId ? f(l) : l)) });
 const mapNode = (flow: DialogueFlow, nodeId: string, f: (n: DialogueConditionNode) => DialogueConditionNode): DialogueFlow =>
   ({ ...flow, nodes: flow.nodes.map((n) => (n.id === nodeId ? f(n) : n)) });
+
+/** The line whose choices block `line` is wired into: its own, or the one it shares. */
+export const choicesOwner = (line: DialogueLine): string => line.choicesOf ?? line.id;
+/** Every line wired into the choices block of `ownerId`, in order. */
+export const choicesLines = (flow: DialogueFlow, ownerId: string): DialogueLine[] =>
+  flow.lines.filter((l) => l.choices.length > 0 && choicesOwner(l) === ownerId);
+
+const withoutChoices = (l: DialogueLine): DialogueLine => {
+  const out = { ...l, choices: [], choicesAt: null };
+  delete out.choicesOf;
+  return out;
+};
+
+/** Edit the choices block that `lineId` is wired into: `f` changes the line it belongs to, and the lines sharing it follow. */
+function mapChoices(flow: DialogueFlow, lineId: string, f: (l: DialogueLine) => DialogueLine): DialogueFlow {
+  const line = flow.lines.find((l) => l.id === lineId);
+  if (!line) return flow;
+  const ownerId = choicesOwner(line);
+  const next = mapLine(flow, ownerId, f);
+  const choices = next.lines.find((l) => l.id === ownerId)?.choices ?? [];
+  return { ...next, lines: next.lines.map((l) => (l.choicesOf !== ownerId ? l : choices.length > 0 ? { ...l, choices } : withoutChoices(l))) };
+}
+
+/** Before `lineId` leaves a choices block of its own that others share, the first of them takes the block over. */
+function handOver(flow: DialogueFlow, lineId: string): DialogueFlow {
+  const line = flow.lines.find((l) => l.id === lineId);
+  const heir = flow.lines.find((l) => l.choicesOf === lineId);
+  if (!line || !heir) return flow;
+  return {
+    ...flow,
+    lines: flow.lines.map((l) => {
+      if (l.choicesOf !== lineId) return l;
+      if (l.id !== heir.id) return { ...l, choicesOf: heir.id };
+      const out = { ...l, choicesAt: line.choicesAt };
+      delete out.choicesOf;
+      return out;
+    }),
+  };
+}
+
+/** Unwire a line from a choices block it shares (the block stays with the others); null when the line is the only one wired into it, or has none. */
+export function disconnectChoices(flow: DialogueFlow, lineId: string): DialogueFlow | null {
+  const line = flow.lines.find((l) => l.id === lineId);
+  if (!line || choicesLines(flow, choicesOwner(line)).length < 2) return null;
+  return mapLine(handOver(flow, lineId), lineId, withoutChoices);
+}
+
 const setGoto = (flow: DialogueFlow, lineId: string, index: number, goto: string | null): DialogueFlow =>
-  mapLine(flow, lineId, (l) => ({ ...l, choices: l.choices.map((c, j) => (j === index ? { ...c, goto } : c)) }));
+  mapChoices(flow, lineId, (l) => ({ ...l, choices: l.choices.map((c, j) => (j === index ? { ...c, goto } : c)) }));
 
 /** Wire `from` to `to`, or null when that wire isn't allowed (missing items, wrong pin kinds, a condition into a line not on Start, a loop, a full gate). */
 export function connect(flow: DialogueFlow, from: FlowSource, to: FlowEnd): DialogueFlow | null {
@@ -36,11 +83,16 @@ export function connect(flow: DialogueFlow, from: FlowSource, to: FlowEnd): Dial
   }
   if (from.kind === "start") return to.kind === "line" && to.pin === "enter" ? setOpening(flow, to.lineId, true) : null;
   if (from.kind === "next") {
-    // The wire to its choices block is made by addChoice only; with choices, they decide what follows.
+    // One output, one wire. A choices block that only this line uses isn't thrown away by re-pointing it (null).
     const line = flow.lines.find((l) => l.id === from.lineId);
-    if (!line || line.choices.length > 0 || to.kind !== "line" || to.pin !== "enter" || to.lineId === from.lineId) return null;
-    if (!flow.lines.some((l) => l.id === to.lineId)) return null;
-    return mapLine(flow, from.lineId, (l) => ({ ...l, next: to.lineId }));
+    const target = to.kind === "gate" ? undefined : flow.lines.find((l) => l.id === to.lineId);
+    if (!line || !target) return null;
+    const free = line.choices.length > 0 ? disconnectChoices(flow, line.id) : flow;
+    if (!free) return null;
+    if (to.kind === "line") return to.pin === "enter" && to.lineId !== line.id ? mapLine(free, line.id, (l) => ({ ...l, next: to.lineId })) : null;
+    if (target.choices.length === 0 || (line.choices.length > 0 && choicesOwner(target) === choicesOwner(line))) return null;
+    // The block may have changed hands as this line left another one, never this one.
+    return mapLine(free, line.id, (l) => ({ ...withoutNext(l), choices: target.choices, choicesOf: choicesOwner(target), choicesAt: null }));
   }
   if (!flow.nodes.some((n) => n.id === from.nodeId)) return null;
   if (to.kind === "line" && to.pin === "when") {
@@ -110,28 +162,30 @@ export function addNextLine(flow: DialogueFlow, lineId: string, at: { x: number;
 export function addChoice(flow: DialogueFlow, lineId: string, at?: { x: number; y: number }): DialogueFlow | null {
   const line = flow.lines.find((l) => l.id === lineId);
   if (!line || line.choices.length >= MAX_LINE_CHOICES) return null;
-  const choicesAt = line.choicesAt ?? (at ? { x: Math.round(at.x), y: Math.round(at.y) } : null);
-  return mapLine(flow, lineId, (l) => ({ ...withoutNext(l), choices: [...l.choices, { label: "…", token: null, goto: l.next ?? null }], choicesAt }));
+  const placed = flow.lines.find((l) => l.id === choicesOwner(line))?.choicesAt;
+  const choicesAt = placed ?? (at ? { x: Math.round(at.x), y: Math.round(at.y) } : null);
+  return mapChoices(flow, lineId, (l) => ({ ...withoutNext(l), choices: [...l.choices, { label: "…", token: null, goto: l.next ?? null }], choicesAt }));
 }
 
 /** Drop one choice; the choices block goes with the last one. A bad index changes nothing. */
 export function removeChoice(flow: DialogueFlow, lineId: string, index: number): DialogueFlow {
-  return mapLine(flow, lineId, (l) => {
+  return mapChoices(flow, lineId, (l) => {
     const choices = l.choices.filter((_, j) => j !== index);
     return { ...l, choices, choicesAt: choices.length > 0 ? l.choicesAt : null };
   });
 }
 
-/** Drop the choices block: all the line's choices. */
+/** Drop the choices block: all its choices, for every line wired into it. */
 export function clearChoices(flow: DialogueFlow, lineId: string): DialogueFlow {
-  return mapLine(flow, lineId, (l) => ({ ...l, choices: [], choicesAt: null }));
+  return mapChoices(flow, lineId, withoutChoices);
 }
 
-/** Drop a line (its choices block goes with it; lines after it stay); choices and lines that led to it end the talk instead. */
+/** Drop a line (its choices block goes with it, unless other lines share that; lines after it stay); choices and lines that led to it end the talk instead. */
 export function removeLine(flow: DialogueFlow, lineId: string): DialogueFlow {
+  const kept = handOver(flow, lineId);
   return {
-    ...flow,
-    lines: flow.lines
+    ...kept,
+    lines: kept.lines
       .filter((l) => l.id !== lineId)
       .map((l) => (l.next === lineId ? withoutNext(l) : l))
       .map((l) => (l.choices.some((c) => c.goto === lineId) ? { ...l, choices: l.choices.map((c) => (c.goto === lineId ? { ...c, goto: null } : c)) } : l)),
@@ -195,7 +249,9 @@ export function addCondition(flow: DialogueFlow, kind: DialogueConditionNode["ki
 }
 
 export function updateLine(flow: DialogueFlow, lineId: string, patch: Partial<Pick<DialogueLine, "pages" | "once" | "choices">>): DialogueFlow {
-  return mapLine(flow, lineId, (l) => ({ ...l, ...patch }));
+  const { choices, ...own } = patch;
+  const next = mapLine(flow, lineId, (l) => ({ ...l, ...own }));
+  return choices ? mapChoices(next, lineId, (l) => ({ ...l, choices })) : next;
 }
 
 export type ConditionPatch = { key?: string; op?: DialogueCompareOp; value?: TokenValue | null } | { kind: "and" | "or" | "not" };

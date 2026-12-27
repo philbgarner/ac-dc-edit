@@ -52,8 +52,13 @@ export interface DialogueLine {
   y: number;
   /** On Start: a talk can open with this line. false = only another line or a choice leads to it. */
   opening: boolean;
-  /** Where its choices block sits on the chart; null = not placed yet, or no choices. */
+  /** Where its choices block sits on the chart; null = not placed yet, no choices, or it shares another line's (choicesOf). */
   choicesAt: { x: number; y: number } | null;
+  /**
+   * This line is wired into that line's choices block. `choices` is then a copy of that line's (kept in step by the
+   * edits and on load), so a reader can ignore this. Never names a line that itself has one.
+   */
+  choicesOf?: string;
 }
 
 /** An NPC's whole conversation (props.dialogue), as the flow chart edits it. */
@@ -145,7 +150,23 @@ function cleanLines(rawLines: readonly unknown[]): { lines: DialogueLine[]; raws
     if (id === null) { id = freeId(used); used.add(id); }
     return { id, ...k.line };
   });
-  return { lines, raws: kept.map((k) => k.raw) };
+  const raws = kept.map((k) => k.raw);
+  shareChoices(lines, raws);
+  return { lines, raws };
+}
+
+/** Restore `choicesOf` and its copied choices. One that names no line with a choices block of its own is dropped: the line keeps the choices it has. */
+function shareChoices(lines: DialogueLine[], raws: readonly Record<string, unknown>[]): void {
+  const wanted = raws.map((r) => (typeof r.choicesOf === "string" ? r.choicesOf.trim() : ""));
+  const owners = new Map(lines.flatMap((l, i) => (wanted[i] === "" && l.choices.length > 0 ? [[l.id, l] as const] : [])));
+  lines.forEach((l, i) => {
+    const owner = owners.get(wanted[i]);
+    if (!owner) return;
+    l.choices = structuredClone(owner.choices);
+    l.choicesOf = owner.id;
+    l.choicesAt = null;
+    delete l.next;
+  });
 }
 
 const cleanPos = (v: unknown, fallback: { x: number; y: number }) =>
@@ -276,7 +297,8 @@ export function dialogueProblemItems(flow: DialogueFlow): { itemId: string; mess
     const itemId = `line:${l.id}`;
     if (splitPages(l.pages).length === 0) out.push({ itemId, message: `Line ${l.id} has no text` });
     for (const p of dialogueTextProblems(l.pages)) out.push({ itemId, message: `Line ${l.id}: ${p}` });
-    l.choices.forEach((c, j) => {
+    // A shared choices block is listed once, with the line it belongs to.
+    if (l.choicesOf === undefined) l.choices.forEach((c, j) => {
       for (const p of dialogueTextProblems(c.label)) out.push({ itemId: `choices:${l.id}`, message: `Line ${l.id}, choice ${j + 1}: ${p}` });
       if (c.goto !== null && !lineById(flow.lines, c.goto)) out.push({ itemId: `choices:${l.id}`, message: `Line ${l.id}, choice ${j + 1} leads to a missing line` });
     });

@@ -77,14 +77,15 @@ block's `rooms`; an older runtime ignores it. A host reads it through `getRoomGr
 rather than parsing the block.
 
 NPCs are exported like any other object (`kind: "npc"`, with their `props`, `props.dialogue` included); the runtime
-reads their props with the defaults above and cleans the dialogue when a talk opens. A line's `opening`, `choicesAt` and
-`next` are optional (no version bump). An older runtime ignores `next`: the talk ends after that line. It also ignores
-`opening`, so replies count as openings: it plays the same whenever a real opening holds, and otherwise may open with a
-reply instead of "has nothing to say"; it also drops lines past 32. Objects in the export keep their `props` unchanged,
-so each billboard's `props.effects` stack, `props.tint` / `props.tintStrength` and a monster's `props.deathEffect`
-travel with it (the runtime cleans a death effect when it reads it, like a stack); the runtime cleans a stack when it
-draws it, so a hand-edited export can't break the shader (unknown types are dropped, settings clamped). The player
-start's stack is also copied to `playerStart.effects` for the party sprite.
+reads their props with the defaults above and cleans the dialogue when a talk opens. A line's `opening`, `choicesAt`,
+`choicesOf` and `next` are optional (no version bump). Lines that share a choices block each carry its choices, so older
+runtimes play them the same. An older runtime ignores `next`: the talk ends after that line. It also ignores `opening`,
+so replies count as openings: it plays the same whenever a real opening holds, and otherwise may open with a reply
+instead of "has nothing to say"; it also drops lines past 32. Objects in the export keep their `props` unchanged, so
+each billboard's `props.effects` stack, `props.tint` / `props.tintStrength` and a monster's `props.deathEffect` travel
+with it (the runtime cleans a death effect when it reads it, like a stack); the runtime cleans a stack when it draws it,
+so a hand-edited export can't break the shader (unknown types are dropped, settings clamped). The player start's stack
+is also copied to `playerStart.effects` for the party sprite.
 
 `depth` is additive (the version is unchanged): the runtime uses it when it's an integer 1–99, else the level's 1-based
 position in `levels`.

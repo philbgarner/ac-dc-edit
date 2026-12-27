@@ -129,9 +129,10 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
   const onDelete = ({ nodes: gone, edges: cut }: { nodes: Node[]; edges: Edge[] }) => {
     let next = flow;
     let changed = false;
+    // Choices blocks first: deleting a line hands one it shares over to another line.
+    for (const n of gone) if (n.id.startsWith("choices:")) { next = clearChoices(next, n.id.slice(8)); changed = true; }
     for (const n of gone) {
       if (n.id.startsWith("line:")) { next = removeLine(next, n.id.slice(5)); changed = true; }
-      else if (n.id.startsWith("choices:")) { next = clearChoices(next, n.id.slice(8)); changed = true; }
       else if (n.id.startsWith("cond:")) { next = removeNode(next, n.id.slice(5)); changed = true; }
     }
     for (const e of cut) {

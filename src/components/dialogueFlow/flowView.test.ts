@@ -1,3 +1,4 @@
+import { arrange, placeChoices } from "../../model/dialogueLayout";
 import { describe, expect, it } from "vitest";
 import { emptyDialogueFlow, type DialogueFlow, type DialogueLine } from "../../model/dialogue";
 import { edgeToDisconnect, lineTitle, parseSource, parseTarget, toEdges, toNodes } from "./flowView";
@@ -110,5 +111,27 @@ describe("a line that leads straight to another", () => {
     expect(wires[0]).toMatchObject({ id: "f:a", source: "line:a", sourceHandle: "next", target: "line:b", targetHandle: "enter" });
     expect(wires[0].deletable).toBeUndefined();
     expect(edgeToDisconnect(chained, "f:a")!.lines[0]).not.toHaveProperty("next");
+  });
+});
+
+describe("a shared choices block", () => {
+  const c = [{ label: "Go", token: null, goto: "b" }];
+  const f: DialogueFlow = { ...emptyDialogueFlow(), lines: [line("a", { choices: c, choicesAt: { x: 5, y: 6 } }), line("b", { choices: c, choicesOf: "a" })] };
+
+  it("is one node with a wire from each line, each of which can be deleted", () => {
+    expect(toNodes({ flow: f, selected: null, problemsById: new Set() }).filter((n) => n.type === "choices").map((n) => n.id)).toEqual(["choices:a"]);
+    const edges = toEdges(f);
+    expect(edges.filter((e) => e.id.startsWith("n:"))).toMatchObject([
+      { id: "n:a", target: "choices:a", deletable: true, selectable: true }, { id: "n:b", source: "line:b", target: "choices:a", deletable: true, selectable: true },
+    ]);
+    expect(edges.filter((e) => e.id.startsWith("c:")).map((e) => e.id)).toEqual(["c:a:0"]);
+    const cut = edgeToDisconnect(f, "n:b")!;
+    expect(cut.lines[1].choices).toEqual([]);
+    expect(edgeToDisconnect(cut, "n:a")).toBeNull();
+  });
+
+  it("is placed and arranged once, beside the line it belongs to", () => {
+    expect(placeChoices(f)).toBe(f);
+    expect(arrange(f).lines.map((l) => l.choicesAt === null)).toEqual([false, true]);
   });
 });

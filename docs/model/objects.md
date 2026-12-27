@@ -53,7 +53,8 @@ interface DialogueLine {
   next?: string;          // the line that follows, with no choice to make; absent = the talk ends. Never beside choices
   x: number; y: number;   // flow chart position (whole numbers)
   opening: boolean;       // on Start: a talk can open with this line; false = a line or choice leads to it. Missing in saved data = true
-  choicesAt: { x: number; y: number } | null; // where its choices block sits (whole numbers); null = not placed yet, or no choices
+  choicesAt: { x: number; y: number } | null; // where its choices block sits (whole numbers); null = not placed yet, no choices, or choicesOf is set
+  choicesOf?: string;     // this line shares the choices block of the line with this id; `choices` is then a copy of that line's, so a player of the dialogue can ignore it
 }
 type DialogueConditionNode = DialogueCompareNode | DialogueGateNode;
 type DialogueCompareOp = "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "set" | "unset"; // = ≠ < ≤ > ≥ "is set" "is not set"

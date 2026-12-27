@@ -35,9 +35,10 @@ a side panel on the right. Talking to the NPC plays the **first line on Start wh
 - **Dialogue blocks** (lines): a header with the id, after the priority number for an opening, a **Once** badge when
   set, and the first page as a title (40 characters, or "(no text)"). On the left an **if** pin (the condition; a reply
   shows it only when a condition is already wired) and an enter pin (where lines, choices and Start arrive); on the
-  right one output, to the line's choices block or straight to the line that follows.
-- **Choices blocks**: one per line that has choices, with one output pin per choice. A choice that ends the talk shows
-  "ends talk" and has no wire; one whose target line is gone shows "missing line" in orange. An action shows as "[buy]".
+  right one output, to a choices block or straight to the line that follows.
+- **Choices blocks**: one input pin, which several lines can share, and one output pin per choice. A choice that ends
+  the talk shows "ends talk" and has no wire; one whose target line is gone shows "missing line" in orange. An action
+  shows as "[buy]".
 - **Comparators** test one quest token, read "gold ≥ 10" or "met is set", and have one output pin. **AND / OR / NOT
   gates** take any number of inputs (up to 16) and have one output pin.
 
@@ -47,8 +48,10 @@ there is a way; they are worked out from where the blocks are and are not saved.
 Dragging a wire builds the conversation:
 - **A dialogue block's output** to empty space creates its choices block, with one choice. Dropped anywhere on another
   dialogue block it leads **straight to that block**: the player goes on to it after the last page, with no choice to
-  make. A line has a choices block or one such wire, not both: giving a wired line choices puts the wire on the first
-  choice. Without either, the talk ends after the line.
+  make. Dropped on another line's **choices block** it shares that block: after either line the player gets the same
+  choices, and an edit to the block changes it for both. Any number of lines can share one. A line has a choices block
+  or one such wire, not both: giving a wired line choices puts the wire on the first choice. Without either, the talk
+  ends after the line.
 - **A choice** to empty space creates the next dialogue block there, connected and not on Start; dropped anywhere on a
   dialogue block (its own included) it connects to that block. Dragging a wired choice re-points it; the old target
   stays.
@@ -59,15 +62,15 @@ Dragging a wire builds the conversation:
 
 Wires that can't connect (a condition into an enter pin, a gate into itself or into a loop, a duplicate input, a full
 gate) are refused while dragging. A refused drop says why in the toolbar: a dialogue block's output on Start, a
-condition node or another line's choices block, the output of a block that has choices, a choice on Start, a condition
-node or another choices block, a condition on a reply, or a new line past the cap. A drop within 24 pixels of its pin
-creates nothing.
+condition node, the output of a block that has a choices block to itself, a choice on Start, a condition node or another
+choices block, a condition on a reply, or a new line past the cap. A drop within 24 pixels of its pin creates nothing.
 
 Select a block or wire and press Delete or Backspace to remove it. A choice, or a line, without its wire ends the talk.
 A line without its wire from Start is off Start. A deleted condition wire leaves the line always matching. A deleted
-dialogue block takes its choices block along, lines and choices that led to it end the talk, and the lines after it
-stay. A deleted choices block takes all its choices; the wire to it can't be deleted by itself. A deleted condition node
-leaves every gate and line it fed (those lines then always match). Start can't be deleted.
+dialogue block takes its choices block along (unless other lines share it), lines and choices that led to it end the
+talk, and the lines after it stay. A deleted choices block takes all its choices; its only wire can't be deleted by
+itself, but when several lines share it, deleting a wire takes just that line off. A deleted condition node leaves every
+gate and line it fed (those lines then always match). Start can't be deleted.
 
 The toolbar has **Add opening line** (up to 64 lines in a conversation), **Add comparator**, **AND**, **OR**, **NOT**
 (up to 64 condition nodes; the buttons are disabled at the caps; new blocks appear in the middle of the view),

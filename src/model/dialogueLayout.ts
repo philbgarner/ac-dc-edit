@@ -43,7 +43,7 @@ export function freeSpot(flow: DialogueFlow, at: { x: number; y: number }, h: nu
 export function placeChoices(flow: DialogueFlow): DialogueFlow {
   let current = flow;
   for (const line of flow.lines) {
-    if (line.choices.length === 0 || line.choicesAt) continue;
+    if (line.choices.length === 0 || line.choicesAt || line.choicesOf !== undefined) continue;
     const choicesAt = freeSpot(current, { x: line.x + COL, y: line.y }, choicesHeight(line.choices.length));
     current = { ...current, lines: current.lines.map((l) => (l.id === line.id ? { ...l, choicesAt } : l)) };
   }
@@ -100,10 +100,10 @@ export function arrange(flow: DialogueFlow): DialogueFlow {
   /** Put `line` and everything new it leads to; returns the first free y below them. */
   const put = (line: DialogueLine, depth: number, top: number): number => {
     const x = firstX + depth * 2 * COL;
-    const n = line.choices.length;
+    const n = line.choicesOf === undefined ? line.choices.length : 0; // a shared choices block is drawn beside its own line
     placed.set(line.id, { ...line, x, y: top, choicesAt: n > 0 ? { x: x + COL, y: top } : null });
     let childTop = top;
-    const next = n === 0 && line.next ? byId.get(line.next) : undefined;
+    const next = line.next ? byId.get(line.next) : undefined;
     if (next && !seen.has(next.id)) {
       seen.add(next.id);
       childTop = put(next, depth + 0.5, childTop); // where its choices block would be

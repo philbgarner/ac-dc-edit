@@ -97,8 +97,16 @@ describe("dropWire: a line's output", () => {
   });
   it("on its own blocks does nothing; on a block that isn't a line it is refused", () => {
     for (const id of ["line:a", "choices:a"]) expect(drop(next("a"), on(id))).toEqual(none);
-    for (const id of ["choices:b", "start", "cond:k"])
-      expect(drop(next("a"), on(id))).toEqual(refused("Drop on a dialogue block to lead straight to it, or on empty space for choices."));
+    for (const id of ["start", "cond:k"])
+      expect(drop(next("a"), on(id))).toEqual(refused("Drop on a dialogue block or a choices block to lead to it, or on empty space for new choices."));
+  });
+  it("on another line's choices block shares it; refused when it has one to itself", () => {
+    const f = edited(drop(next("c"), on("choices:a"))).flow;
+    expect(f.lines[2]).toMatchObject({ choicesOf: "a", choices: f.lines[0].choices });
+    expect(drop(next("c"), on("choices:a"), 100, f)).toEqual(none); // already on it
+    expect(edited(drop(next("c"), on("choices:b"), 100, f)).flow.lines[2].choicesOf).toBe("b"); // re-pointed
+    expect(edited(drop(next("c"), on("line:b"), 100, f)).flow.lines[2]).toMatchObject({ next: "b", choices: [] });
+    expect(drop(next("a"), on("choices:b"))).toEqual(refused("This block has its own choices block. Delete that first to share another."));
   });
 });
 

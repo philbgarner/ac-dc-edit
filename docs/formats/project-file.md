@@ -109,10 +109,11 @@ have none, so every monster is removed at once as before; an older editor keeps 
 NPCs (`kind: "npc"`, section 5) are additive too: older projects have none and load exactly as before, and no version
 bump. Their props read with defaults when missing (movement `tether`, leash 3, room 0, speed 2, dialogue none), and
 `props.dialogue` is cleaned on load (project and level file import) by `cleanNpcDialogue` / `normaliseDialogue` (section
-3 invariants; malformed = `[]`, never fatal). A dialogue line's `opening`, `choicesAt` and `next` are optional, again
-with no version bump. An older editor drops them and shows every line on Start again, and it keeps only the first 32
-lines; if it saves, loading here takes the safe lines off Start again, but a reply that isn't safe is back on Start. An
-older editor from before NPCs rejects a level file holding an NPC ("unknown kind").
+3 invariants; malformed = `[]`, never fatal). A dialogue line's `opening`, `choicesAt`, `choicesOf` and `next` are
+optional, again with no version bump. An older editor drops them and shows every line on Start again, and it keeps only
+the first 32 lines; if it saves, loading here takes the safe lines off Start again, but a reply that isn't safe is back
+on Start. An older editor that only lacks `choicesOf` shows a shared choices block as a separate copy per line. An older
+editor from before NPCs rejects a level file holding an NPC ("unknown kind").
 
 `levels[].graph` (the generated room graph, section 3) is optional with no version bump: absent on hand-made levels and
 in older files. `deserializeProject` cleans it with `normaliseLevelGraph` (`src/model/roomGraph.ts`): bad nodes and

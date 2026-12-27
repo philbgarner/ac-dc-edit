@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptyDialogueFlow, MAX_DIALOGUE_LINES, MAX_LINE_CHOICES, normaliseDialogue, type DialogueFlow, type DialogueLine } from "./dialogue";
 import { MAX_CONDITION_NODES, MAX_GATE_INPUTS, type DialogueConditionNode, type DialogueGateNode } from "./dialogueCondition";
 import {
-  addChoice, addCondition, addLine, addLineFromChoice, addNextLine, clearChoices, connect, disconnectChoice, disconnectInput, disconnectNext, disconnectWhen,
+  addChoice, addCondition, addLine, addLineFromChoice, addNextLine, clearChoices, connect, disconnectChoice, disconnectChoices, disconnectInput, disconnectNext, disconnectWhen,
   moveItems, moveLine, removeChoice, removeLine, removeNode, setOpening, updateCondition, updateLine,
 } from "./dialogueEdit";
 
@@ -243,5 +243,81 @@ describe("a line that leads straight to another", () => {
     expect(disconnectNext(f, "a").lines[0]).toEqual(f0.lines[0]);
     expect(addNextLine(f0, "c", { x: 0, y: 0 })).toBeNull();
     expect(addNextLine(f0, "zz", { x: 0, y: 0 })).toBeNull();
+  });
+});
+
+describe("lines sharing a choices block", () => {
+  const to = (lineId: string) => ({ kind: "choices", lineId }) as const;
+  const join = (f: DialogueFlow, lineId: string, owner: string) => connect(f, { kind: "next", lineId }, to(owner));
+  /** a owns the block; b and c share it. */
+  const shared = (): DialogueFlow => {
+    const f: DialogueFlow = { ...emptyDialogueFlow(), lines: [line("a", { choices: [choice("Yes", "d"), choice("No")], choicesAt: { x: 5, y: 6 } }), line("b", { next: "d" }), line("c"), line("d")] };
+    return join(join(f, "b", "a")!, "c", "a")!;
+  };
+  const at = (f: DialogueFlow, id: string) => f.lines.find((l) => l.id === id)!;
+
+  it("each gets a copy of the choices, and its straight wire goes", () => {
+    const f = shared();
+    for (const id of ["b", "c"]) expect(at(f, id)).toMatchObject({ choicesOf: "a", choicesAt: null, choices: at(f, "a").choices });
+    expect(at(f, "b")).not.toHaveProperty("next");
+    expect(normaliseDialogue(JSON.parse(JSON.stringify(f)))).toEqual(f);
+  });
+
+  it("refused twice, onto a line without choices, or from a line with a block to itself", () => {
+    const f = shared();
+    expect(join(f, "b", "a")).toBeNull();
+    expect(join(f, "a", "a")).toBeNull();
+    expect(join(f, "d", "zz")).toBeNull();
+    expect(join(shared(), "b", "d")).toBeNull();
+    const own = addChoice(f, "d", { x: 1, y: 1 })!;
+    expect(join(own, "d", "a")).toBeNull();
+    expect(at(join(own, "b", "d")!, "b").choicesOf).toBe("d");
+  });
+
+  it("joining by a line that shares it is joining the block's own line", () => {
+    const f = { ...shared(), lines: [...shared().lines, line("e")] };
+    expect(at(join(f, "e", "b")!, "e").choicesOf).toBe("a");
+  });
+
+  it("every edit reaches all of them", () => {
+    const edits: DialogueFlow[] = [
+      addChoice(shared(), "a")!, removeChoice(shared(), "a", 0), disconnectChoice(shared(), "a", 0), addLineFromChoice(shared(), "a", 1, { x: 0, y: 0 })!,
+      updateLine(shared(), "a", { choices: [choice("Maybe")] }), connect(shared(), { kind: "choice", lineId: "a", index: 1 }, { kind: "line", lineId: "b", pin: "enter" })!, removeLine(shared(), "d"),
+    ];
+    for (const f of edits) {
+      expect(at(f, "a").choices).not.toEqual(at(shared(), "a").choices);
+      for (const id of ["b", "c"]) expect(at(f, id).choices).toEqual(at(f, "a").choices);
+    }
+    const gone = clearChoices(shared(), "a");
+    for (const id of ["a", "b", "c"]) {
+      expect(at(gone, id).choices).toEqual([]);
+      expect(at(gone, id)).not.toHaveProperty("choicesOf");
+    }
+  });
+
+  it("the block stays, in place, when the line it belongs to is deleted or unwired", () => {
+    for (const f of [removeLine(shared(), "a"), disconnectChoices(shared(), "a")!]) {
+      expect(at(f, "b")).toMatchObject({ choicesAt: { x: 5, y: 6 }, choices: [choice("Yes", "d"), choice("No")] });
+      expect(at(f, "b")).not.toHaveProperty("choicesOf");
+      expect(at(f, "c").choicesOf).toBe("b");
+    }
+    expect(at(disconnectChoices(shared(), "a")!, "a").choices).toEqual([]);
+  });
+
+  it("unwiring one leaves the rest; the last wire can't go", () => {
+    const one = disconnectChoices(disconnectChoices(shared(), "b")!, "c")!;
+    expect(at(one, "b").choices).toEqual([]);
+    expect(at(one, "a").choices).toHaveLength(2);
+    expect(disconnectChoices(one, "a")).toBeNull();
+    expect(disconnectChoices(one, "d")).toBeNull();
+  });
+
+  it("on load: copies are refreshed, and a choicesOf that names no block is dropped", () => {
+    const load = (over: Record<string, unknown>) => normaliseDialogue({ lines: [{ id: "a", pages: "1", choices: [{ label: "New" }] }, { id: "b", pages: "2", choices: [{ label: "Old" }], ...over }] }).lines[1];
+    expect(load({ choicesOf: "a", next: "a" })).toMatchObject({ choicesOf: "a", choices: [choice("New")] });
+    for (const bad of ["zz", "b", 3]) {
+      expect(load({ choicesOf: bad }).choices).toEqual([choice("Old")]);
+      expect(load({ choicesOf: bad })).not.toHaveProperty("choicesOf");
+    }
   });
 });

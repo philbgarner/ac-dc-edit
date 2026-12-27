@@ -9,7 +9,7 @@ import {
 } from "../../model/dialogue";
 import { COMPARE_OP_SYMBOL, COMPARE_OPS, type DialogueCompareOp, type DialogueConditionNode } from "../../model/dialogueCondition";
 import {
-  addChoice, addLineFromChoice, addNextLine, clearChoices, disconnectChoice, disconnectNext, moveLine, removeChoice, removeLine, removeNode, setOpening, updateCondition, updateLine,
+  addChoice, addLineFromChoice, addNextLine, choicesLines, clearChoices, disconnectChoice, disconnectNext, moveLine, removeChoice, removeLine, removeNode, setOpening, updateCondition, updateLine,
 } from "../../model/dialogueEdit";
 import { dialogueTextKeys } from "../../model/dialogueText";
 import { COL, freeSpot, LINE_H } from "../../model/dialogueLayout";
@@ -96,7 +96,7 @@ function LineFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; lin
       <div className={base.row}>
         {line.choices.length === 0 && <button onClick={() => onChange(addChoice(flow, line.id))}>Add choices</button>}
         <button onClick={() => onChange(setOpening(flow, line.id, !line.opening))}>{line.opening ? "Take off Start" : "Put on Start"}</button>
-        <button onClick={() => onChange(removeLine(flow, line.id))} title="Its choices go too. Lines and choices leading to it end the talk instead">Delete line</button>
+        <button onClick={() => onChange(removeLine(flow, line.id))} title="Its choices go too, unless another line shares them. Lines and choices leading to it end the talk instead">Delete line</button>
         {line.opening && <ItemButtons mini {...priorityButtons(flow, line.id, onChange)} />}
       </div>
     </>
@@ -108,10 +108,12 @@ function ChoicesFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; 
   const setChoice = (j: number, patch: Partial<DialogueChoice>) =>
     onChange(updateLine(flow, line.id, { choices: line.choices.map((c, k) => (k === j ? { ...c, ...patch } : c)) }));
   const at = line.choicesAt ?? line;
+  const sharing = choicesLines(flow, line.id);
   const newLine = (j: number) => onChange(addLineFromChoice(flow, line.id, j, freeSpot(flow, { x: at.x + COL, y: at.y }, LINE_H)));
   return (
     <>
-      <div className={base.palGroup}>Choices of <span className={base.muted}>{line.id}</span></div>
+      <div className={base.palGroup}>Choices of <span className={base.muted}>{sharing.map((l) => l.id).join(", ")}</span></div>
+      {sharing.length > 1 && <div className={base.help}>These lines share this block: an edit changes it for all of them. Delete a line&apos;s wire to take only that line off it.</div>}
       <div className={base.help}>{TOKEN_HELP}</div>
       <UnsetTokens texts={line.choices.map((c) => c.label)} setKeys={setKeys} />
       {line.choices.map((c, j) => {
@@ -247,7 +249,7 @@ export function DialogueSidePanel({ flow, selected, onChange, tokenKeys, setKeys
     body = (
       <div className={base.help}>
         <p>Click a node to edit it. Start lists the lines a talk can open with, in priority order: the first whose condition holds plays. Reorder with ▲ / ▼.</p>
-        <p>Drag a dialogue block&apos;s output to empty space for its choices, or onto another block to go straight on to it without a choice. Drag a choice to empty space for the next dialogue block, or onto a block to connect to it. Select a wire or node and press Delete to remove it: a block or choice without a wire ends the talk there.</p>
+        <p>Drag a dialogue block&apos;s output to empty space for its choices, or onto another block to go straight on to it without a choice. Several dialogue blocks can lead to the same choices block: drag each one&apos;s output onto it. Drag a choice to empty space for the next dialogue block, or onto a block to connect to it. Select a wire or node and press Delete to remove it: a block or choice without a wire ends the talk there.</p>
         <p>A line's &quot;if&quot; pin takes a condition. Add a comparator (a quest token test) and wire its pin to the line, or wire comparators into AND / OR / NOT gates and the gate into the line. A line with nothing wired there always matches. Gates work like the map&apos;s logic gates; NOT with several inputs is NOR. One condition node can feed several lines and gates.</p>
       </div>
     );

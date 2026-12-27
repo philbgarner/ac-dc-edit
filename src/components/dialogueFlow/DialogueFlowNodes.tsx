@@ -23,7 +23,7 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s)
 
 const NEW_OPENING_HELP = "Drag to empty space for a new opening line, or to a block to put it on Start";
 
-const NEXT_HELP = "Drag to a block to go straight on to it, or to empty space for choices";
+const NEXT_HELP = "Drag to a dialogue or choices block to go on to it, or to empty space for new choices";
 
 export function StartNode({ data, selected }: NodeProps<Node<StartNodeData>>) {
   const n = data.lines.length;
