@@ -338,6 +338,8 @@ export interface Game {
 
   /** Take a choice of the open talk. False when there is none. */
   answerTalk(index: number): boolean
+  /** Go on from a line with no choices, after its last page: to the line that follows (`continues`), else the talk ends. False when it has choices. */
+  continueTalk(): boolean
   endTalk(): boolean
   getTalk(): TalkView | null
 
@@ -373,6 +375,8 @@ export interface Game {
   setPalette(colours: string[]): void
   /** Draw the tops of walls, for a camera above the ceiling. */
   setTopsVisible(on: boolean): void
+  /** Rain over open sky cells: on, off, or `null` for what each level says. */
+  setRain(on: boolean | null): void
   setBumpAmount(amount: number): void
   getBumpAmount(): number
   readonly items: readonly ItemDef[]
@@ -678,6 +682,8 @@ export interface TalkView {
   lineId: string
   pages: string[]
   choices: { index: number; label: string }[]
+  /** Another line follows this one, which has no choices: call continueTalk() after its last page. */
+  continues: boolean
   x: number
   z: number
   via: TalkVia
@@ -984,7 +990,7 @@ export interface GameEvents {
     /** Why it ended or was refused. */
     reason?:
       | 'complete' | 'input' | 'attacked' | 'damaged' | 'combat' | 'ambush' | 'death' | 'levelchange' | 'reset' | 'talk'
-      | 'used' | 'fullhp'
+      | 'used'
     monsters?: { id: string; templateId: string; name: string; x: number; z: number }[]
   }
   /** A container was opened: `spilled` is on the floor in front of it. */

@@ -51,7 +51,7 @@ only gets up and resolves `true` without a turn, anything else goes ahead. **NPC
 into one, opens a talk (`talk` event, `via` `"interact"` or `"bump"`) and resolves `true` with no turn (an NPC with
 nothing to say logs "\<name> has nothing to say." and resolves `true`); in a fight moving into one logs "\<name> is in
 the way" and resolves `false`. **While a talk is open** every `act` resolves `false` (as do pack use, throws, drops,
-pickups and disarming) until `answerTalk` or `endTalk` closes it.
+pickups and disarming) until `answerTalk`, `continueTalk` or `endTalk` closes it.
 
 ### `answerTalk(index)`
 
@@ -61,8 +61,15 @@ then shows the line it jumps to (`talk` with `via: "jump"`; the jump ignores tha
 the talk (`talkend`, reason `"choice"`; also when the target line is missing). A choice with an Action then emits
 `talkaction`. If a handler closes or replaces the talk inside `talkchoice` or `tokenchange`, it stays as that handler
 left it. Returns `false` when no talk is open or `index` isn't one of the line's choices (a line with no choices: show
-its pages, then call `endTalk()`). Throws a readable `Error` for a non-integer. No turn passes. Quest token triggers
-react to the choice's token change just after the talk closes, not while it goes on.
+its pages, then call `continueTalk()`). Throws a readable `Error` for a non-integer. No turn passes. Quest token
+triggers react to the choice's token change just after the talk closes, not while it goes on.
+
+### `continueTalk()`
+
+Go on from an open NPC line that has no choices, after its last page: shows the line that follows it (`talk` with `via:
+"jump"`; that line's condition and Once are ignored), or closes the talk when none does (`talkend`, reason `"host"`).
+The talk's `continues` says which. No `talkchoice` is emitted and no turn passes. Returns `false` when no talk is open
+or the line has choices (use `answerTalk`).
 
 ### `endTalk()`
 
@@ -73,7 +80,7 @@ change or rebuild (`"level"`), `restart()` (`"restart"`), a checkpoint restore (
 ### `getTalk()`
 
 The open NPC line as the last `talk` event carried it (`TalkView`, a copy:
-`npcId, name, lineId, pages, choices, x, z, via`), or `null`.
+`npcId, name, lineId, pages, choices, continues, x, z, via`), or `null`.
 
 ### `pause()` / `resume()`
 
@@ -139,12 +146,12 @@ Rebuild the current level with hidden traps drawn (`true`) or not, for debugging
 
 ### `getState()`
 
-A snapshot:
-`{ levelId, levelName, x, z, facing, hp, maxHp, stats, tokens, turn, dead, paused, mode, realtime, combat, talking, initiative, tickMs, clickRange, loading, busy, inventory }`.
-`talking` is true while an NPC talk is open (see `getTalk`). `inventory` is the pack, as `inventory()`. `busy` is true
-while an action is still resolving (a pause takes full effect once it's false). `hp`/`maxHp` are the party's HP pool,
-`stats` is a copy of `getStats()`, `tokens` is a copy of the quest token dictionary, and `loading` is true while a level
-is being built (`levelId`/`levelName` are `null` then).
+A snapshot: `{ levelId, levelName, x, z, facing, hp, maxHp, stats, tokens, turn, dead, paused, mode, realtime, combat,
+talking, initiative, tickMs, clickRange, loading, busy, inventory }`. `talking` is true while an NPC talk is open (see
+`getTalk`). `inventory` is the pack, as `inventory()`. `busy` is true while an action is still resolving (a pause takes
+full effect once it's false). `hp`/`maxHp` are the party's HP pool, `stats` is a copy of `getStats()`, `tokens` is a
+copy of the quest token dictionary, and `loading` is true while a level is being built (`levelId`/`levelName` are `null`
+then).
 
 `mode` is the play mode setting; `realtime` is true when the realtime clock is in effect right now (mode `"realtime"`,
 or `"auto"` outside combat; idle ticks still stop while paused, dead or loading). `combat` is true while a fight is on,

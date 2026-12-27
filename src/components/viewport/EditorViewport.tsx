@@ -144,7 +144,7 @@ export default function EditorViewport({ store, atlas, uiFont }: Props) {
     let cancelled = false;
     let live: LiveLevel | null = null;
     const level = store.level;
-    const synced = { cells: -1, objects: -1, items: itemLooks(), mounts: "", chips: store.chipRev };
+    const synced = { cells: -1, objects: -1, items: itemLooks(), mounts: "", chips: store.chipRev, sea: "" };
     // A wall-displayed checkpoint is a decal over a solid mount cell and a billboard otherwise, so
     // digging or painting that cell must rebuild the objects too.
     const mountsKey = (lv: Level) => lv.objects.filter(isShrine).map((o) => `${o.id}:${effectiveDisplay(lv, o)}`).join("|");
@@ -185,6 +185,13 @@ export default function EditorViewport({ store, atlas, uiFont }: Props) {
         synced.mounts = mounts;
         synced.chips = store.chipRev;
         live.syncObjects(drawn(lv));
+      }
+      // The sea the level starts with (a chip-hidden one isn't drawn), on the terrain as last rebuilt.
+      const hasSea = lv.objects.some((o) => o.trapType === "sea");
+      const sea = hasSea ? `${synced.cells}|${synced.objects}|${synced.chips}|${JSON.stringify([store.project.fluids, lv.fluidLooks])}` : "";
+      if (sea !== synced.sea) {
+        synced.sea = sea;
+        live.syncSea(drawn(lv), store.fluids);
       }
       updateOverlays(lv);
     }

@@ -11,8 +11,9 @@ Camera pitch. **Camera right / up / back** (three fields, in tenths of a cell; s
 move the first-person camera away from the default eye, in the camera's own frame (relative to facing, so it turns with
 the party): right is positive, up is positive, back is positive, and 0,0,0 is the unchanged view. The default eye is
 0.66 cell high and 0.5 cell behind the party's cell centre; the panel shows the real eye position under the fields.
-Right and back are limited to -1..1 cell and the eye stays between 0.1 and 2.9 cells high (so up is -0.5..2.2). There is
-no collision: a large offset can put the camera in a wall or outside the map. Pitch is a separate setting. Fog near/far,
+Right and back are limited to -10..10 cells and the eye stays between 0.1 and 10 cells high (so up is -0.5..9.3). There
+is no collision: a large offset can put the camera in a wall or outside the map. Nothing further from the camera than
+twice Fog far is drawn, so a distant camera may need a larger Fog far. Pitch is a separate setting. Fog near/far,
 pitch, the camera offset, the wall offset and the camera motion fields are all saved in the project (project-wide, no
 per-level override) and carried into the game export and runtime. The host can override the offset with `createRuntime({
 graphics: { cameraOffsetY: 0.3 } })`. A player start with a **Sprite** (section 5) shows the party as a billboard once

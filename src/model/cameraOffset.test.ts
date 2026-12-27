@@ -5,17 +5,17 @@ describe("clampCameraOffset", () => {
   it("leaves 0,0,0 alone", () => {
     expect(clampCameraOffset({ x: 0, y: 0, z: 0 })).toEqual({ x: 0, y: 0, z: 0 });
   });
-  it("clamps right and back to -1..1", () => {
-    expect(clampCameraOffset({ x: 5, y: 0, z: -5 })).toEqual({ x: 1, y: 0, z: -1 });
-    expect(clampCameraOffset({ x: -5, y: 0, z: 5 })).toEqual({ x: -1, y: 0, z: 1 });
+  it("clamps right and back to -10..10", () => {
+    expect(clampCameraOffset({ x: 50, y: 0, z: -50 })).toEqual({ x: 10, y: 0, z: -10 });
+    expect(clampCameraOffset({ x: -50, y: 0, z: 50 })).toEqual({ x: -10, y: 0, z: 10 });
   });
-  it("clamps y so the eye stays within 0.1..2.9 cells", () => {
+  it("clamps y so the eye stays within 0.1..10 cells", () => {
     expect(clampCameraOffset({ x: 0, y: -9, z: 0 }).y).toBeCloseTo(-0.5);
-    expect(clampCameraOffset({ x: 0, y: 9, z: 0 }).y).toBeCloseTo(2.2);
+    expect(clampCameraOffset({ x: 0, y: 99, z: 0 }).y).toBeCloseTo(9.3);
     expect(MIN_OFFSET_Y_CELLS).toBeCloseTo(-0.5);
-    expect(MAX_OFFSET_Y_CELLS).toBeCloseTo(2.2);
+    expect(MAX_OFFSET_Y_CELLS).toBeCloseTo(9.3);
     expect(0.66 + MIN_OFFSET_Y_CELLS).toBeGreaterThanOrEqual(0.1);
-    expect(0.66 + MAX_OFFSET_Y_CELLS).toBeLessThanOrEqual(2.9);
+    expect(0.66 + MAX_OFFSET_Y_CELLS).toBeLessThanOrEqual(10);
   });
   it("turns NaN, Infinity and non-numbers into 0", () => {
     for (const bad of [NaN, Infinity, -Infinity, "x", null, undefined, {}]) {

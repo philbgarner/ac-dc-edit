@@ -308,3 +308,22 @@ describe("newDialogueLine", () => {
     for (const none of ["  ", 3, null, undefined]) expect(choice(none)).toEqual({ label: "Go", token: null, goto: null });
   });
 });
+
+describe("a line that leads straight to another (next)", () => {
+  const flow = (lines: Record<string, unknown>[]) => normaliseDialogue({ lines: lines.map((l) => ({ pages: "Hi", opening: false, ...l })) });
+  it("is kept trimmed, and dropped when blank, malformed or beside choices", () => {
+    const f = flow([{ id: "a", opening: true, next: " b " }, { id: "b", next: " " }, { id: "c", next: 3 }, { id: "d", next: "a", choices: [{ label: "x" }] }]);
+    expect(f.lines[0].next).toBe("b");
+    for (const l of f.lines.slice(1)) expect(l).not.toHaveProperty("next");
+    expect(normaliseDialogue(f)).toEqual(f);
+  });
+  it("counts as reached, and a missing target is a problem", () => {
+    expect(dialogueProblems(flow([{ id: "a", opening: true, next: "b" }, { id: "b", next: "c" }, { id: "c" }]))).toEqual([]);
+    expect(dialogueProblems(flow([{ id: "a", opening: true, next: "zz" }]))).toEqual(["Line a leads to a missing line"]);
+  });
+  it("a circle with no choice is a problem, told once; one with a choice isn't", () => {
+    expect(dialogueProblems(flow([{ id: "a", opening: true, next: "b" }, { id: "b", next: "c" }, { id: "c", next: "b" }]))).toEqual(["Lines b, c lead round in a circle with no choice: the talk never ends by itself"]);
+    expect(dialogueProblems(flow([{ id: "a", opening: true, next: "a" }]))).toEqual(["Line a leads to itself: the talk never ends by itself"]);
+    expect(dialogueProblems(flow([{ id: "a", opening: true, next: "b" }, { id: "b", choices: [{ label: "Again", goto: "a" }] }]))).toEqual([]);
+  });
+});

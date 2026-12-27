@@ -10,7 +10,7 @@ describe("talkView", () => {
   it("splits pages and numbers the choices", () => {
     const l = line({ pages: "One\n\nTwo", choices: [{ label: "A", token: null, goto: null }, { label: "B", token: null, goto: "l2" }] });
     expect(talkView(npc, l, "click", none)).toEqual({
-      npcId: "n", name: "Bob", lineId: "l1", pages: ["One", "Two"], choices: [{ index: 0, label: "A" }, { index: 1, label: "B" }], x: 3, z: 4, via: "click",
+      npcId: "n", name: "Bob", lineId: "l1", pages: ["One", "Two"], choices: [{ index: 0, label: "A" }, { index: 1, label: "B" }], continues: false, x: 3, z: 4, via: "click",
     });
   });
   it("empty text shows one page \"…\"", () => {

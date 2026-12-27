@@ -80,7 +80,7 @@ function conditionLevels(flow: DialogueFlow): Map<string, number> {
   return levels;
 }
 
-/** The whole conversation as a tree, left to right: conditions, then each opening with what its choices lead to. */
+/** The whole conversation as a tree, left to right: conditions, then each opening with what it and its choices lead to. */
 export function arrange(flow: DialogueFlow): DialogueFlow {
   const levels = conditionLevels(flow);
   const firstX = COL * (Math.max(0, ...levels.values()) + 1);
@@ -103,6 +103,11 @@ export function arrange(flow: DialogueFlow): DialogueFlow {
     const n = line.choices.length;
     placed.set(line.id, { ...line, x, y: top, choicesAt: n > 0 ? { x: x + COL, y: top } : null });
     let childTop = top;
+    const next = n === 0 && line.next ? byId.get(line.next) : undefined;
+    if (next && !seen.has(next.id)) {
+      seen.add(next.id);
+      childTop = put(next, depth + 0.5, childTop); // where its choices block would be
+    }
     for (const c of line.choices) {
       const target = c.goto === null ? undefined : byId.get(c.goto);
       if (!target || seen.has(target.id)) continue;

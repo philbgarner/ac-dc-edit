@@ -4,7 +4,7 @@
  * and a colour that is gone snaps to its nearest colour in the new palette. Colours that weren't in
  * the old palette (custom off-palette colours) are left alone.
  *
- * Covered: the level background, room colours, and object colours through the registered
+ * Covered: the level background and rain colour, room colours, and object colours through the registered
  * visitors. The built-in visitors map every registry param of type "color" (paramsFor) and the
  * colours inside an object's effect stack (`props.effects`) and death effect (`props.deathEffect`); other features add their own with
  * registerObjectColourVisitor (the extension hook).
@@ -89,9 +89,10 @@ export function colourMapFor(oldPalette: readonly string[], newPalette: readonly
 
 export interface Recoloured {
   background: string | undefined;
+  rain: Level["rain"];
   rooms: Record<number, Room>;
   objects: PlacedObject[];
-  /** Whether anything (background, a room or an object) changed. */
+  /** Whether anything (background, rain, a room or an object) changed. */
   changed: boolean;
 }
 
@@ -101,14 +102,16 @@ export interface Recoloured {
  * use); `rooms` / `objects` are the same references when none of them changed.
  */
 export function recolourLevel(
-  level: Pick<Level, "background" | "rooms" | "objects">,
+  level: Pick<Level, "background" | "rain" | "rooms" | "objects">,
   oldPalette: readonly string[],
   newPalette: readonly string[],
   edits?: ReadonlyMap<string, string>,
 ): Recoloured {
   const map = colourMapFor(oldPalette, newPalette, edits);
   const background = level.background === undefined ? undefined : map(level.background);
-  let changed = background !== level.background;
+  const rainColour = level.rain && map(level.rain.colour);
+  const rain = level.rain && rainColour !== level.rain.colour ? { ...level.rain, colour: rainColour! } : level.rain;
+  let changed = background !== level.background || rain !== level.rain;
 
   let rooms = level.rooms;
   const roomEntries = Object.entries(level.rooms).map(([k, r]) => {
@@ -126,5 +129,5 @@ export function recolourLevel(
     objects = mapped;
     changed = true;
   }
-  return { background, rooms, objects, changed };
+  return { background, rain, rooms, objects, changed };
 }

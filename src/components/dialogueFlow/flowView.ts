@@ -9,7 +9,7 @@
 import type { Edge, MarkerType, Node } from "@xyflow/react";
 import { openingLines, splitPages, type DialogueFlow, type DialogueLine } from "../../model/dialogue";
 import { nodeLabel } from "../../model/dialogueCondition";
-import { disconnectChoice, disconnectInput, disconnectWhen, setOpening, type FlowEnd, type FlowSource } from "../../model/dialogueEdit";
+import { disconnectChoice, disconnectInput, disconnectNext, disconnectWhen, setOpening, type FlowEnd, type FlowSource } from "../../model/dialogueEdit";
 
 export interface FlowViewData { flow: DialogueFlow; selected: string | null; problemsById: ReadonlySet<string> }
 
@@ -63,6 +63,7 @@ export function toEdges(flow: DialogueFlow): Edge[] {
         if (c.goto !== null && lineIds.has(c.goto)) out.push({ ...wireLook(), id: `c:${l.id}:${j}`, source: `choices:${l.id}`, sourceHandle: `c:${j}`, target: `line:${c.goto}`, targetHandle: "enter" });
       });
     }
+    if (l.choices.length === 0 && l.next && lineIds.has(l.next)) out.push({ ...wireLook(), id: `f:${l.id}`, source: `line:${l.id}`, sourceHandle: "next", target: `line:${l.next}`, targetHandle: "enter" });
     if (l.when !== null) out.push({ ...wireLook(), id: `w:${l.id}`, source: `cond:${l.when}`, sourceHandle: "out", target: `line:${l.id}`, targetHandle: "when" });
   }
   for (const n of flow.nodes) {
@@ -99,7 +100,7 @@ export function parseTarget(nodeId: string, handleId: string | null): FlowEnd | 
   return null;
 }
 
-/** The flow without the wire `edgeId`: a choice then ends the talk, a line always matches, a gate loses the input, a line leaves Start. The wire to a choices block can't go (null). */
+/** The flow without the wire `edgeId`: a choice or a line then ends the talk, a line always matches, a gate loses the input, a line leaves Start. The wire to a choices block can't go (null). */
 export function edgeToDisconnect(flow: DialogueFlow, edgeId: string): DialogueFlow | null {
   const c = after(edgeId, "c:");
   if (c !== null) {
@@ -111,6 +112,8 @@ export function edgeToDisconnect(flow: DialogueFlow, edgeId: string): DialogueFl
   }
   const s = after(edgeId, "s:");
   if (s !== null) return setOpening(flow, s, false);
+  const f = after(edgeId, "f:");
+  if (f !== null) return disconnectNext(flow, f);
   const w = after(edgeId, "w:");
   if (w !== null) return disconnectWhen(flow, w);
   const i = after(edgeId, "i:");

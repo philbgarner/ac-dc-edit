@@ -990,3 +990,18 @@ describe("a level's sky", () => {
     for (const k of ["skyId", "skyWalls"]) expect(over).not.toHaveProperty(k);
   });
 });
+
+describe("hidden outer walls and rain", () => {
+  it("travel in the level file; a file without them draws the walls", () => {
+    const src = proj();
+    src.levels[0].hideOuterWalls = true;
+    src.levels[0].rain = { amount: 7, speed: 9, colour: "#55ffff" };
+    const file = through(src, "a");
+    expect(file.level.hideOuterWalls).toBe(true);
+    const dst = proj();
+    expect(applyLevelImport(dst, file, planLevelImport(dst, file)).level).toMatchObject({ hideOuterWalls: true, rain: src.levels[0].rain });
+    const plain = through(proj(), "a");
+    expect(applyLevelImport(src, plain, planLevelImport(src, plain)).level).not.toHaveProperty("hideOuterWalls");
+    expect(applyLevelImport(src, plain, planLevelImport(src, plain)).level).not.toHaveProperty("rain");
+  });
+});

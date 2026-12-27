@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { EditorStore } from "../../model/store";
-import { SKY_CEIL } from "../../model/sky";
+import { MAX_HEIGHT_STEPS, SKY_CEIL } from "../../model/sky";
 import type { Brush, BrushMode } from "../../model/types";
 import { MAX_TEXTURE_LAYERS } from "../../model/ops";
 import { addLayer, setSurfaceMode, surfaceLabel, surfaceMode, type Surface, type SurfaceMode } from "../../model/brushSurface";
@@ -155,13 +155,13 @@ export default function BrushPanel({ store, atlas }: { store: EditorStore; atlas
           <>
             <div className={base.palGroup}>Heights</div>
             <div className={styles.brushHeights}>
-              <span title="Floor height. Signed steps; + raises the floor. Unticked = leave it alone">
+              <span title="Floor height. Signed steps; + raises the floor; 6 steps = one cell. Unticked = leave it alone">
                 <Checkbox label="Floor" checked={b.floorH.enabled} onChange={(on) => store.updateBrush({ floorH: { ...b.floorH, enabled: on } })} />
-                <IntInput value={b.floorH.value} unset={!b.floorH.enabled} min={-8} max={8} onChange={(v) => store.updateBrush({ floorH: { enabled: true, value: v } })} />
+                <IntInput value={b.floorH.value} unset={!b.floorH.enabled} min={-MAX_HEIGHT_STEPS} max={MAX_HEIGHT_STEPS} onChange={(v) => store.updateBrush({ floorH: { enabled: true, value: v } })} />
               </span>
-              <span title="Ceiling height. Signed steps; + lowers the ceiling, - raises it. Unticked = leave it alone">
+              <span title="Ceiling height. Signed steps; + lowers the ceiling, - raises it; 6 steps = one cell. Unticked = leave it alone">
                 <Checkbox label="Ceiling" checked={b.ceilH.enabled} onChange={(on) => store.updateBrush({ ceilH: { value: openSky ? 0 : b.ceilH.value, enabled: on } })} />
-                {!openSky && <IntInput value={b.ceilH.value} unset={!b.ceilH.enabled} min={-8} max={8} onChange={(v) => store.updateBrush({ ceilH: { enabled: true, value: v } })} />}
+                {!openSky && <IntInput value={b.ceilH.value} unset={!b.ceilH.enabled} min={-MAX_HEIGHT_STEPS} max={MAX_HEIGHT_STEPS} onChange={(v) => store.updateBrush({ ceilH: { enabled: true, value: v } })} />}
               </span>
             </div>
             <Checkbox

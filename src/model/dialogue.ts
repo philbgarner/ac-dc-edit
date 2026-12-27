@@ -45,10 +45,12 @@ export interface DialogueLine {
   /** Skipped by line picking once it has played. */
   once: boolean;
   choices: DialogueChoice[];
+  /** The line that follows when the player goes on, for a line with no choices; absent = the talk ends. Never set beside choices. */
+  next?: string;
   /** Position on the flow chart. */
   x: number;
   y: number;
-  /** On Start: a talk can open with this line. false = only a choice leads to it. */
+  /** On Start: a talk can open with this line. false = only another line or a choice leads to it. */
   opening: boolean;
   /** Where its choices block sits on the chart; null = not placed yet, or no choices. */
   choicesAt: { x: number; y: number } | null;
@@ -121,6 +123,7 @@ function cleanLines(rawLines: readonly unknown[]): { lines: DialogueLine[]; raws
         if (n) choices.push(n);
       }
     }
+    const next = choices.length === 0 && typeof v.next === "string" ? v.next.trim() : "";
     kept.push({
       id: explicit,
       raw: v,
@@ -129,6 +132,7 @@ function cleanLines(rawLines: readonly unknown[]): { lines: DialogueLine[]; raws
         pages: typeof v.pages === "string" ? v.pages.slice(0, MAX_PAGES_TEXT) : "",
         once: v.once === true,
         choices,
+        ...(next ? { next } : {}),
         x: 0,
         y: 0,
         opening: v.opening !== false,
@@ -211,19 +215,39 @@ export function lineById(lines: readonly DialogueLine[], id: string): DialogueLi
   return lines.find((l) => l.id === id);
 }
 
-/** The ids of `from` and every line their choices lead to, directly or not. Loops are fine. */
+/** The ids of `from` and every line they or their choices lead to, directly or not. Loops are fine. */
 export function reachedFrom(lines: readonly DialogueLine[], from: readonly DialogueLine[]): Set<string> {
   const reached = new Set<string>();
   const stack = [...from];
   for (let l = stack.pop(); l; l = stack.pop()) {
     if (reached.has(l.id)) continue;
     reached.add(l.id);
-    for (const c of l.choices) {
-      const next = c.goto === null ? undefined : lineById(lines, c.goto);
+    for (const to of [l.next, ...l.choices.map((c) => c.goto)]) {
+      const next = to ? lineById(lines, to) : undefined;
       if (next) stack.push(next);
     }
   }
   return reached;
+}
+
+/** The lines that follow each other in circles with no choice on the way, one list per circle, from its first line in `lines`. */
+function endlessCircles(lines: readonly DialogueLine[]): string[][] {
+  const out: string[][] = [];
+  const done = new Set<string>();
+  for (const start of lines) {
+    const path: string[] = [];
+    let l: DialogueLine | undefined = start;
+    while (l && !done.has(l.id) && !path.includes(l.id)) {
+      path.push(l.id);
+      l = l.next && l.choices.length === 0 ? lineById(lines, l.next) : undefined;
+    }
+    if (l && !done.has(l.id)) {
+      const circle = new Set(path.slice(path.indexOf(l.id)));
+      out.push(lines.filter((k) => circle.has(k.id)).map((k) => k.id));
+    }
+    for (const id of path) done.add(id);
+  }
+  return out;
 }
 
 /** The lines on Start, in priority order. */
@@ -247,6 +271,7 @@ export function dialogueProblemItems(flow: DialogueFlow): { itemId: string; mess
   const out: { itemId: string; message: string }[] = [];
   const openings = openingLines(flow);
   const reached = reachedFrom(flow.lines, openings);
+  const circles = endlessCircles(flow.lines);
   for (const l of flow.lines) {
     const itemId = `line:${l.id}`;
     if (splitPages(l.pages).length === 0) out.push({ itemId, message: `Line ${l.id} has no text` });
@@ -255,6 +280,9 @@ export function dialogueProblemItems(flow: DialogueFlow): { itemId: string; mess
       for (const p of dialogueTextProblems(c.label)) out.push({ itemId: `choices:${l.id}`, message: `Line ${l.id}, choice ${j + 1}: ${p}` });
       if (c.goto !== null && !lineById(flow.lines, c.goto)) out.push({ itemId: `choices:${l.id}`, message: `Line ${l.id}, choice ${j + 1} leads to a missing line` });
     });
+    if (l.next && !lineById(flow.lines, l.next)) out.push({ itemId, message: `Line ${l.id} leads to a missing line` });
+    const circle = circles.find((c) => c[0] === l.id);
+    if (circle) out.push({ itemId, message: circle.length === 1 ? `Line ${l.id} leads to itself: the talk never ends by itself` : `Lines ${circle.join(", ")} lead round in a circle with no choice: the talk never ends by itself` });
     // With nothing on Start no line plays: one message below, not one per line.
     if (openings.length > 0 && !reached.has(l.id)) out.push({ itemId, message: `Line ${l.id} never plays: it isn't on Start and nothing on Start leads to it` });
   }

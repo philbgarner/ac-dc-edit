@@ -101,3 +101,14 @@ describe("edgeToDisconnect", () => {
     for (const e of toEdges(flow)) expect(edgeToDisconnect(flow, e.id) === null).toBe(e.id.startsWith("n:"));
   });
 });
+
+describe("a line that leads straight to another", () => {
+  const chained: DialogueFlow = { ...emptyDialogueFlow(), lines: [line("a", { next: "b" }), line("b", { opening: false }), line("c", { next: "gone" })] };
+  it("draws a wire from its output (none to a missing line), and cutting it ends the talk there", () => {
+    const wires = toEdges(chained).filter((e) => e.id.startsWith("f:"));
+    expect(wires).toHaveLength(1);
+    expect(wires[0]).toMatchObject({ id: "f:a", source: "line:a", sourceHandle: "next", target: "line:b", targetHandle: "enter" });
+    expect(wires[0].deletable).toBeUndefined();
+    expect(edgeToDisconnect(chained, "f:a")!.lines[0]).not.toHaveProperty("next");
+  });
+});

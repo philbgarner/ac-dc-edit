@@ -166,7 +166,7 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
   return (
     <div className={styles.flowBody}>
       <div className={styles.flowToolbar}>
-        <button disabled={flow.lines.length >= MAX_DIALOGUE_LINES} onClick={() => add(addLine(flow, centre()), (f) => `line:${f.lines[f.lines.length - 1].id}`)} title="A line a talk can open with. Drag from a choice for the lines that follow">Add opening line</button>
+        <button disabled={flow.lines.length >= MAX_DIALOGUE_LINES} onClick={() => add(addLine(flow, centre()), (f) => `line:${f.lines[f.lines.length - 1].id}`)} title="A line a talk can open with. Drag from a block or a choice for the lines that follow">Add opening line</button>
         <button disabled={fullNodes} onClick={() => addCond("compare")} title="A quest token test">Add comparator</button>
         <button disabled={fullNodes} onClick={() => addCond("and")} title="Holds when every input holds">AND</button>
         <button disabled={fullNodes} onClick={() => addCond("or")} title="Holds when any input holds">OR</button>

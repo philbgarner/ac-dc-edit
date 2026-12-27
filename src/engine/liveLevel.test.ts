@@ -12,7 +12,7 @@ import { defaultDeathEffect, normaliseDeathEffect } from "../model/deathEffects"
 import { defaultEffect } from "../model/spriteEffects";
 import type { ObjectPlacement } from "atomic-core";
 import { baseTint, itemLook, placedItemEffects, placedItemTint, setPlacementTint, retilePlacement, uprightSignature, usablePartySprite as usableParty, type PinnedPlacement } from "./liveLevel";
-import { applyPreviewRules, firstPersonView, hasScale, scaleOf, withoutObjects, ceilingOffsetY, facingToYaw, pinnedYaw, revealHidden, samePaint, CEILING_CELLS, decalFaces, doorHasOpenSprite, doorPaneTile, doorRecordsFor, doorStateChanged, doorYaw, syncBillboardPicks, syncDoorPicks, groundOffsetY, PARTY_SPRITE_ID, partyFlashBlank, partyPose, usablePartySprite, objectsToPlacements, middleOffsetY, setCellBlocked, setIllusion, sinkPitFloors, slideVector, slotFace, surfacePaintFor, surfaceRotation, writeLevelToOutputs } from "./liveLevel";
+import { applyPreviewRules, firstPersonView, hasScale, scaleOf, withoutObjects, ceilingOffsetY, facingToYaw, pinnedYaw, revealHidden, samePaint, CEILING_CELLS, decalFaces, doorHasOpenSprite, doorPaneTile, doorRecordsFor, doorStateChanged, doorYaw, syncBillboardAtlas, syncBillboardPicks, syncDoorPicks, groundOffsetY, PARTY_SPRITE_ID, partyFlashBlank, partyPose, usablePartySprite, objectsToPlacements, middleOffsetY, setCellBlocked, setIllusion, sinkPitFloors, slideVector, slotFace, surfacePaintFor, surfaceRotation, writeLevelToOutputs } from "./liveLevel";
 import { DEFAULT_BACKGROUND, PALETTE } from "../palette";
 import { capCells } from "atomic-core";
 import { CAP_CEILING_HEIGHT, CAP_STEP, capY } from "../model/cellTops";
@@ -1217,10 +1217,10 @@ describe("firstPersonView camera offset", () => {
     expect(o.z).toBeCloseTo(1.5);
   });
   it("clamps out-of-range values", () => {
-    const o = firstPersonView({ ...DEFAULT_GRAPHICS, cameraOffsetX: 40, cameraOffsetY: 40, cameraOffsetZ: -40 }).firstPersonOffset;
-    expect(o.x).toBeCloseTo(3);
-    expect(o.z).toBeCloseTo(-3);
-    expect(0.66 * 3 + o.y).toBeLessThanOrEqual(2.9 * 3);
+    const o = firstPersonView({ ...DEFAULT_GRAPHICS, cameraOffsetX: 400, cameraOffsetY: 400, cameraOffsetZ: -400 }).firstPersonOffset;
+    expect(o.x).toBeCloseTo(30);
+    expect(o.z).toBeCloseTo(-30);
+    expect(0.66 * 3 + o.y).toBeLessThanOrEqual(10 * 3);
   });
   it("turns NaN and non-number host values into 0", () => {
     const g = { ...DEFAULT_GRAPHICS, cameraOffsetX: NaN, cameraOffsetY: "x", cameraOffsetZ: Infinity } as unknown as GraphicsSettings;
@@ -1272,6 +1272,23 @@ describe("fixed-facing furniture", () => {
     const ps = objectsToPlacements(lv, "preview");
     expect(ps.find((p) => p.id === "fx")!.forcedYaw).toBe(facingToYaw(2));
     expect(ps.find((p) => p.id === "plain")!.forcedYaw).toBeUndefined();
+  });
+});
+
+describe("syncBillboardAtlas", () => {
+  it("gives billboards this level's atlas and leaves other materials alone (the new-sprite-shows-a-wall bug)", () => {
+    const old = new THREE.Texture(), mine = new THREE.Texture();
+    const mesh = (uniforms: Record<string, THREE.IUniform>) => new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms }));
+    const billboard = mesh({ uAtlas: { value: old }, uUvX: { value: 0 } });
+    const wall = mesh({ uAtlas: { value: old } });
+    const plain = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial());
+    const scene = new THREE.Group();
+    const group = new THREE.Group();
+    group.add(billboard);
+    scene.add(group, wall, plain);
+    syncBillboardAtlas(scene, mine);
+    expect((billboard.material as THREE.ShaderMaterial).uniforms.uAtlas.value).toBe(mine);
+    expect((wall.material as THREE.ShaderMaterial).uniforms.uAtlas.value).toBe(old);
   });
 });
 

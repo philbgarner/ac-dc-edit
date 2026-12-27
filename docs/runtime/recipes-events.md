@@ -53,9 +53,9 @@ game.on("broadcast", (e) => {
 ```
 
 **Talking to NPCs.** The runtime picks the line and holds the game; the page draws the box. Listen to `talk`, show its
-pages one at a time, then its choices (or a Close button when there are none), and close your box on `talkend` (a level
-change, restart, restore or death closes the talk too). A choice's token change arrives as `tokenchange` after
-`talkchoice`, so a quest log keeps up by itself.
+pages one at a time, then its choices (or a Next or Close button when there are none: `continueTalk()` goes on to the
+line that follows, if any), and close your box on `talkend` (a level change, restart, restore or death closes the talk
+too). A choice's token change arrives as `tokenchange` after `talkchoice`, so a quest log keeps up by itself.
 
 ```js
 let view = null, page = 0;
@@ -66,7 +66,7 @@ function drawTalk() {
   const last = page >= view.pages.length - 1;
   showTalkBox(view.name, view.pages[page], last
     ? (view.choices.length ? view.choices.map((c) => ({ label: c.label, onClick: () => game.answerTalk(c.index) }))
-                           : [{ label: "Close", onClick: () => game.endTalk() }])
+                           : [{ label: view.continues ? "Next" : "Close", onClick: () => game.continueTalk() }])
     : [{ label: "Next", onClick: () => { page++; drawTalk(); } }]);
 }
 ```

@@ -44,12 +44,14 @@ export function dropWire(flow: DialogueFlow, from: FlowSource, target: DropTarge
   }
 
   if (from.kind === "next") {
-    if (target.at === "block") {
-      if (lineId === from.lineId || target.id === `choices:${from.lineId}`) return NONE;
-      return refuse("A dialogue block leads to its own choices. Drag from a choice to reach another dialogue block.");
-    }
     const line = flow.lines.find((l) => l.id === from.lineId);
     if (!line) return NONE;
+    if (target.at === "block") {
+      if (lineId === from.lineId || target.id === `choices:${from.lineId}`) return NONE;
+      if (lineId === null) return refuse("Drop on a dialogue block to lead straight to it, or on empty space for choices.");
+      if (line.choices.length > 0) return refuse("This block has choices, and they lead on from it. Drag from a choice, or delete the choices block first.");
+      return edit(connect(flow, from, { kind: "line", lineId, pin: "enter" }));
+    }
     if (line.choices.length > 0) return refuse("This block already has its choices block.");
     return edit(addChoice(flow, from.lineId, { x: target.x, y: target.y - CHOICES_PIN_Y }), () => `choices:${from.lineId}`);
   }

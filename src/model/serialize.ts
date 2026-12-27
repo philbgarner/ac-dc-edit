@@ -1,3 +1,4 @@
+import { normaliseRain } from "./rain";
 import type { CellLayers, Facing, ItemDef, Level, Link, LinkEvent, PlacedObject, Project, TexturePackRef, ToggleValue } from "./types";
 import { isRotationChoice, type RotationChoice } from "./cellRotation";
 import { LAYER_KEYS, PROJECT_VERSION } from "./types";
@@ -448,7 +449,7 @@ export function deserializeProject(data: SerializedProject): Project {
       // Per-link trigger events: the trigger's old Event moves onto its links (unversioned).
       const { objects, links } = migrateLinkEvents(dropRemovedTraps({ objects: migrateObjects(l.objects), links: l.links ?? [] }));
       // A depth override is kept only when it's an integer 1..99 (absent = the level's position).
-      const { depth, defaultTextures, background, ambientLight, palette, fluidLooks, graph, skyId, skyWalls, ...level } = l;
+      const { depth, defaultTextures, background, ambientLight, palette, fluidLooks, graph, skyId, skyWalls, hideOuterWalls, rain, ...level } = l;
       const dt = normaliseDefaultTextures(defaultTextures);
       const bg = normaliseBackground(background);
       // The colour palette (optional, unversioned): cleaned, or dropped when invalid so levelPalette falls back to VGA 16.
@@ -462,6 +463,7 @@ export function deserializeProject(data: SerializedProject): Project {
         ...(clampAmbient(ambientLight) !== undefined ? { ambientLight: clampAmbient(ambientLight) } : {}),
         ...(pal ? { palette: pal } : {}), ...(looks ? { fluidLooks: looks } : {}), ...(g ? { graph: g } : {}),
         ...(levelSky(skies, { skyId }) ? { skyId } : {}), ...(normaliseSkyWalls(skyWalls) ? { skyWalls: normaliseSkyWalls(skyWalls) } : {}),
+        ...(hideOuterWalls === true ? { hideOuterWalls } : {}), ...(normaliseRain(rain) ? { rain: normaliseRain(rain) } : {}),
       };
     }),
   };

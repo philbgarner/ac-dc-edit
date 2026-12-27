@@ -62,7 +62,10 @@ version 15 (level file 9, game export 11) added open sky cells (`ceilH` -128), `
 `Level.skyWalls`, all optional: older files have none and look the same, with no migration. The version went up so that
 an older build refuses the file: it would draw a sky cell as a very tall shaft. On load `normaliseSkies` keeps skies
 with a unique id and PNG data URLs, at most 16; a `skyId` that names none of them is dropped, and `skyWalls` is rounded
-and clamped to 1–4 (0 or anything else is dropped). The texture pack is **not** included: the
+and clamped to 1–4 (0 or anything else is dropped). `Level.hideOuterWalls` (no version
+bump) is kept only when it is `true`, also in level files and game exports. `Level.rain` (no version bump) is cleaned by
+`normaliseRain` in all three: anything but an object is dropped, and missing or bad fields get the defaults. The texture
+pack is **not** included: the
 optional `texturePack` (`{ id, name }`, no version bump, dropped on load without a string id and name) only says which
 one the project is made with (section 9).
 
@@ -84,7 +87,7 @@ Placed Item objects (`kind: "item"`, section 5) are ordinary `PlacedObject`s wit
 either: a checkpoint is an ordinary trap object (`kind: "trap"`, `trapType: "checkpoint"`,
 `props: { name, range, sprite, ... }`). An older runtime playing a newer export sees an unknown trap type, draws its
 unknown-trap placeholder and does nothing with it. Rest points (6.3) are the same: an ordinary trap object
-(`trapType: "restPoint"`, `props: { name, turns, heal, uses, ambushChance, sprite, display, ... }`) whose ambush
+(`trapType: "restPoint"`, `props: { name, turns, turnMs, heal, uses, ambushChance, sprite, display, ... }`) whose ambush
 templates are ordinary links (`any`/`activate`) to monsters; no new project or level field, no version bump and no
 migration.
 
@@ -106,10 +109,10 @@ have none, so every monster is removed at once as before; an older editor keeps 
 NPCs (`kind: "npc"`, section 5) are additive too: older projects have none and load exactly as before, and no version
 bump. Their props read with defaults when missing (movement `tether`, leash 3, room 0, speed 2, dialogue none), and
 `props.dialogue` is cleaned on load (project and level file import) by `cleanNpcDialogue` / `normaliseDialogue` (section
-3 invariants; malformed = `[]`, never fatal). A dialogue line's `opening` and `choicesAt` are optional, again with no
-version bump. An older editor drops both and shows every line on Start again, and it keeps only the first 32 lines; if
-it saves, loading here takes the safe lines off Start again, but a reply that isn't safe is back on Start. An older
-editor from before NPCs rejects a level file holding an NPC ("unknown kind").
+3 invariants; malformed = `[]`, never fatal). A dialogue line's `opening`, `choicesAt` and `next` are optional, again
+with no version bump. An older editor drops them and shows every line on Start again, and it keeps only the first 32
+lines; if it saves, loading here takes the safe lines off Start again, but a reply that isn't safe is back on Start. An
+older editor from before NPCs rejects a level file holding an NPC ("unknown kind").
 
 `levels[].graph` (the generated room graph, section 3) is optional with no version bump: absent on hand-made levels and
 in older files. `deserializeProject` cleans it with `normaliseLevelGraph` (`src/model/roomGraph.ts`): bad nodes and

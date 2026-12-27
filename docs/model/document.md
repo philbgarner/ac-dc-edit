@@ -90,6 +90,8 @@ interface Level {
   graph?: LevelGraph;      // the generator's room graph, for levels made with "+ Level → Generate" (section 4.6); absent on hand-made levels; cleaned on load
   skyId?: string;          // the sky shown over open sky cells, an id in Project.skies; absent or unknown = the background colour
   skyWalls?: number;       // extra wall rows (1–4) above the ceiling line around open sky cells; absent = none
+  hideOuterWalls?: true;   // the walls at the edge of the map aren't drawn (they still block); absent = drawn
+  rain?: { amount: number; speed: number; colour: string }; // rain over open sky cells: drops per cell (1–100), cells per second (1–100), `#rrggbb`; absent = none; cleaned on load
 }
 
 interface CellLayers {
@@ -158,27 +160,28 @@ Invariants maintained by the editor:
   `src/model/deathEffects.ts`) is removed. Absent stays absent; there is no version bump.
 - `props.dialogue` on an NPC is cleaned on load (project and level file) by `normaliseDialogue`
   (`src/model/dialogue.ts`, through `cleanNpcDialogue`) to a `DialogueFlow`. The runtime cleans it the same way on every
-  talk, so older game exports still play. Anything that is neither an object nor an array becomes the empty flow
-  `{ lines: [], nodes: [], start: { x: 0, y: 0 }, end: { x: 1040, y: 0 } }`. **An old line array still loads**: each
-  line's `condition` text (the old grouped syntax, `|` = OR of groups, `,` = AND of door-syntax entries `key` /
-  `key=value` / `key>=n`, cut to 500 chars) is converted to nodes: `key` becomes an "is set" comparator, `key=value` an
-  `=` comparator, `key>=n` a `≥` comparator; a group of several entries becomes an AND gate, several groups an OR gate
-  over them. Malformed entries are dropped, as the old parser ignored them, and text with no valid entry becomes an OR
-  gate with no inputs, which never holds, as before. Converted lines are laid out automatically (lines in a column at x
-  640, 200 apart). In the object form, `nodes` are cleaned (unknown kinds and non-objects skipped, at most 64, a
-  missing, blank or duplicate id gets the lowest free `nN`, a bad op becomes `set`, a value that isn't a token value
-  becomes `null`, gate inputs naming no node, the gate itself or a duplicate dropped, at most 16; loops are kept and
-  never hold); a line's `when` naming no node becomes `null`; positions are rounded, and missing ones get the automatic
-  layout or the default Start / End positions. For the lines in both forms: non-object lines and choices are skipped;
-  lines past 64 and choices past 4 are dropped; a missing, blank or duplicate id gets the lowest free `lN` (explicit ids
-  win); long text is cut to its limit; a choice with a blank label is dropped; a token with a blank key or an unknown op
+  talk, so older game exports still play. Anything that is neither an object nor an array becomes the empty flow `{
+  lines: [], nodes: [], start: { x: 0, y: 0 }, end: { x: 1040, y: 0 } }`. **An old line array still loads**: each line's
+  `condition` text (the old grouped syntax, `|` = OR of groups, `,` = AND of door-syntax entries `key` / `key=value` /
+  `key>=n`, cut to 500 chars) is converted to nodes: `key` becomes an "is set" comparator, `key=value` an `=`
+  comparator, `key>=n` a `≥` comparator; a group of several entries becomes an AND gate, several groups an OR gate over
+  them. Malformed entries are dropped, as the old parser ignored them, and text with no valid entry becomes an OR gate
+  with no inputs, which never holds, as before. Converted lines are laid out automatically (lines in a column at x 640,
+  200 apart). In the object form, `nodes` are cleaned (unknown kinds and non-objects skipped, at most 64, a missing,
+  blank or duplicate id gets the lowest free `nN`, a bad op becomes `set`, a value that isn't a token value becomes
+  `null`, gate inputs naming no node, the gate itself or a duplicate dropped, at most 16; loops are kept and never
+  hold); a line's `when` naming no node becomes `null`; positions are rounded, and missing ones get the automatic layout
+  or the default Start / End positions. For the lines in both forms: non-object lines and choices are skipped; lines
+  past 64 and choices past 4 are dropped; a missing, blank or duplicate id gets the lowest free `lN` (explicit ids win);
+  long text is cut to its limit; a choice with a blank label is dropped; a token with a blank key or an unknown op
   becomes `null`, and a value that isn't a string, finite number or boolean becomes `null`; `goto` is trimmed, blank =
   `null`. A missing `opening` reads as true, and `choicesAt` is rounded, or `null` when it is malformed or the line has
-  no choices. **Charts from before `opening`** (no line has the field, in either form) then get their safe lines taken
-  off Start (`opening: false`): let A be the first line with no condition and no Once; a line after A leaves Start when
-  the choices of A or of a line before it lead to it, directly or not. Talks never got past A, so the same lines play as
-  before. When any line has the field the author's choice stands and nothing is taken off; cleaning writes the field on
-  every line, so this runs once. It never throws. There is no version bump.
+  no choices. `next` is trimmed, and left out when blank, malformed or beside choices. **Charts from before `opening`**
+  (no line has the field, in either form) then get their safe lines taken off Start (`opening: false`): let A be the
+  first line with no condition and no Once; a line after A leaves Start when the choices of A or of a line before it
+  lead to it, directly or not. Talks never got past A, so the same lines play as before. When any line has the field the
+  author's choice stands and nothing is taken off; cleaning writes the field on every line, so this runs once. It never
+  throws. There is no version bump.
 - Links reference objects on the same level. Deleting an object deletes its links. NPCs are never link sources or
   targets (section 6.5).
 - A trigger may hold several links to one target (say `enter: open` and `leave: close`), but never two with the same

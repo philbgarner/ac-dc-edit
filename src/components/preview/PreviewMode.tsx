@@ -397,13 +397,18 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
         return;
       }
       if (store.modalOpen) return; // a window over the preview (the sprite picker)
-      // An open talk takes the keys: Enter/Space page on, 1-4 choose (last page), Escape closes it.
+      // An open talk takes the keys: Enter/Space page on (and to a line that follows), 1-4 choose (last page), Escape closes it.
       const t = talkRef.current;
       const s = sessionRef.current;
       if (t.view && s && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const n = /^Digit([1-4])$/.exec(e.code);
         if (e.code === "Escape") { e.preventDefault(); s.endTalk(); return; }
-        if (e.code === "Enter" || e.code === "Space" || e.code === "NumpadEnter") { e.preventDefault(); dispatchTalk({ type: "next" }); return; }
+        if (e.code === "Enter" || e.code === "Space" || e.code === "NumpadEnter") {
+          e.preventDefault();
+          if (onLastPage(t) && t.view.continues) s.continueTalk();
+          else dispatchTalk({ type: "next" });
+          return;
+        }
         if (n && onLastPage(t)) { e.preventDefault(); s.answerTalk(Number(n[1]) - 1); return; }
       }
       if (e.code === "Escape") { e.preventDefault(); store.stopPreview(); return; }
@@ -523,6 +528,8 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
                     talk.view.choices.map((c) => (
                       <button key={c.index} className={styles.hudTalkBtn} onClick={() => sessionRef.current?.answerTalk(c.index)}>{c.index + 1}. {c.label}</button>
                     ))
+                  ) : talk.view.continues ? (
+                    <button className={styles.hudTalkBtn} onClick={() => sessionRef.current?.continueTalk()}>Next ▸</button>
                   ) : (
                     <button className={styles.hudTalkBtn} onClick={() => sessionRef.current?.endTalk()}>Close</button>
                   )}

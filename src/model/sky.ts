@@ -16,6 +16,8 @@ export const MAX_SKIES = 16;
 export const MAX_SKY_WALLS = 4;
 /** ceilH value of a cell open to the sky: 128 + -128 = atomic-core's 0. */
 export const SKY_CEIL = -128;
+/** Authored floor and ceiling heights go from -MAX_HEIGHT_STEPS to MAX_HEIGHT_STEPS (half a world unit each), clear of SKY_CEIL. */
+export const MAX_HEIGHT_STEPS = 64;
 
 export interface SkyDef {
   id: string;

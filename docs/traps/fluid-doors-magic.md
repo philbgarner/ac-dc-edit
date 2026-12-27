@@ -112,7 +112,9 @@ more for a camera raised with `graphics.cameraOffsetY`. Contact damage (acid) ap
 it reaches, sand and mud too, is washed away for good, and fluid that runs into it is gone without raising it. Sources,
 drains, `addFluid` and `removeFluid` do nothing in its cells. Water plates and rolling furniture react to it as to other
 fluid; monsters aren't hurt. The host can take over with `setSea` (section 11.5f), and `seachange` (section 11.6a)
-follows it. Shown in the preview.
+follows it.
+
+Shown in the preview and, as it stands on the game's first turn, on the editor's map (section 4.2).
 
 ### `illusoryWall`
 

@@ -21,17 +21,19 @@ pure rules in `src/runtime/rest.ts`):
   it.
 - **Refusals** (phase `"refused"`, nothing spent), in this order: a fight is on or a hostile monster is engaged
   (`"combat"`, "You can't rest with enemies upon you"), the party lost HP or a monster swung at it during that interact
-  turn (`"damaged"`, same line), no uses left (`"used"`, "You can't rest here again"), full HP (`"fullhp"`, "You don't
-  need to rest").
+  turn (`"damaged"`, same line), no uses left (`"used"`, "You can't rest here again"). Full HP
+  is no reason to refuse: the party may rest just to pass the time.
 - **Resting.** The heal is rolled once on the session rng when the rest starts (blank = the HP missing). "You settle
-  down to rest." Each later turn is a **rest turn**: it passes like a wait, at the project's tick length in **every**
-  play mode (turn-based included: the idle clock runs while resting), and monsters keep moving. After the turn, in
-  order: the party dead ends it (`"death"`); a monster swing since the last rest turn (hit or miss) ends it
-  (`"attacked"`); HP below where the last rest turn left it (a trap, the host's `setHp`) ends it (`"damaged"`); a fight
-  or an engaged hostile ends it (`"combat"`); then the **ambush roll** (below); then the turn heals its share
+  down to rest." In first person the party then turns to the rest point's **Facing** (animated, not a game turn); with
+  the camera pulled back far enough to show the party sprite (section 5) it keeps its view. Each later turn is a **rest
+  turn**: it passes like a wait, every `turnMs` milliseconds (the rest point's **Turn time**; 0 = the project's tick
+  length) in **every** play mode (turn-based included: the idle clock runs while resting), and monsters keep moving.
+  After the turn, in order: the party dead ends it (`"death"`); a monster swing since the last rest turn (hit or miss)
+  ends it (`"attacked"`); HP below where the last rest turn left it (a trap, the host's `setHp`) ends it (`"damaged"`);
+  a fight or an engaged hostile ends it (`"combat"`); then the **ambush roll** (below); then the turn heals its share
   (`floor(total × n / turns) − floor(total × (n − 1) / turns)` for turn n, so the shares sum to the total), with a
-  floating heal number. The rest ends `"complete"` after `turns` rest turns or at full HP ("You finish resting (+N
-  HP)."). HP gained is always kept.
+  floating heal number. The rest ends `"complete"` after `turns` rest turns ("You finish resting (+N HP)."), also when
+  HP is full before that. HP gained is always kept; with none gained, the log lines leave out "(+N HP)".
 - **Talking.** Clicking an NPC while resting ends the rest (`"talk"`, "Your rest is interrupted (+N HP).") and opens the
   talk; an open talk stops the idle clock, rest or not. While a talk is open, interact can't start a rest (actions are
   refused).

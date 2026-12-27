@@ -93,3 +93,14 @@ describe("arrange", () => {
     expect(arrange(flowOf([line("a", [], { when: "g0" })], { nodes })).nodes[59].x).toBe(COL);
   });
 });
+
+describe("arrange: a line that leads straight to another", () => {
+  it("puts it in the next column, and nothing overlaps", () => {
+    const f = flowOf([line("a", [], { next: "b" }), line("b", ["c", null], reply), line("c", [], { ...reply, next: "a" }), line("d")]);
+    const out = arrange(f);
+    const [a, b, c] = out.lines;
+    expect([b.x - a.x, b.y]).toEqual([COL, a.y]);
+    expect(c.x - b.x).toBe(2 * COL);
+    expect(overlaps(out)).toEqual([]);
+  });
+});

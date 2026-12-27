@@ -135,7 +135,7 @@ export default function Inspector({ store, atlas }: { store: EditorStore; atlas:
         <IntInput value={o.z} min={0} max={level.height - 1} onChange={(z) => store.moveObject(o.id, o.x, z)} />
       </Row>
       {/* Items lie at the cell centre and don't face anywhere. */}
-      {o.kind !== "item" && <Row label="Facing" title={def?.id === "teleport" ? "Direction the player faces after teleporting (R rotates)" : def?.id === "checkpoint" ? "Direction the party faces when restored here (R rotates). With Display as = wall, the glyph is on the opposite wall" : def?.id === "restPoint" ? "With Display as = wall, the glyph is on the opposite wall (R rotates)" : "Direction the object faces. Wall-mounted objects sit on the opposite wall (R rotates)"}>
+      {o.kind !== "item" && <Row label="Facing" title={def?.id === "teleport" ? "Direction the player faces after teleporting (R rotates)" : def?.id === "checkpoint" ? "Direction the party faces when restored here (R rotates). With Display as = wall, the glyph is on the opposite wall" : def?.id === "restPoint" ? "Direction the party turns to look when it starts resting, in first person. With Display as = wall, the glyph is on the opposite wall (R rotates)" : "Direction the object faces. Wall-mounted objects sit on the opposite wall (R rotates)"}>
         <Select
           className={base.grow} value={o.facing ?? 0} options={FACINGS.map((label, i) => ({ value: i, label }))}
           onChange={(f) => store.updateObject(o.id, { facing: f as Facing }, "facing")}

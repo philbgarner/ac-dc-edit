@@ -3,7 +3,7 @@ import type { HoverTarget } from "../../runtime/session";
 import type { TalkView } from "../../runtime/talk";
 import { npcTooltip, onLastPage, TALK_OVERLAY_EMPTY, talkOverlayReducer } from "./talkText";
 
-const view = (pages: string[]): TalkView => ({ npcId: "n", name: "Bob", lineId: "l1", pages, choices: [], x: 1, z: 1, via: "click" });
+const view = (pages: string[]): TalkView => ({ npcId: "n", name: "Bob", lineId: "l1", pages, choices: [], continues: false, x: 1, z: 1, via: "click" });
 
 describe("talkOverlayReducer", () => {
   it("open starts on page 0; next and prev clamp; close empties", () => {

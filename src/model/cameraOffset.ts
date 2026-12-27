@@ -7,11 +7,11 @@
 export const EYE_HEIGHT_CELLS = 0.66;
 /** Default pull-back behind the party's cell centre, in cells (atomic-core's PULLBACK; keep in step). */
 export const PULLBACK_CELLS = 0.5;
-/** Right and back are each limited to -1..1 cells. */
-export const MAX_OFFSET_SIDE_CELLS = 1;
-/** The absolute eye height stays within 0.1..2.9 cells. */
+/** Right and back are each limited to -10..10 cells. */
+export const MAX_OFFSET_SIDE_CELLS = 10;
+/** The absolute eye height stays within 0.1..10 cells. */
 export const MIN_EYE_CELLS = 0.1;
-export const MAX_EYE_CELLS = 2.9;
+export const MAX_EYE_CELLS = 10;
 
 export interface CameraOffset { x: number; y: number; z: number }
 

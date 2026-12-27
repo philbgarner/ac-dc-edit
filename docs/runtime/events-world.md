@@ -200,14 +200,15 @@ its blocked cell). The raw `sim` event is a `move`, like a monster's. Not logged
 
 ### `talk`
 
-*Payload:* `npcId, name, lineId, pages, choices, x, z, via`
+*Payload:* `npcId, name, lineId, pages, choices, continues, x, z, via`
 
-An NPC talk opened (`via` `"click"`, `"interact"` or `"bump"`), or a choice jumped to another line (`via: "jump"`).
-`pages` is the line's text split on blank lines (at least one page: `"…"` for a line with no text), `choices` its
-`{ index, label }`s (empty: show the pages, then call `endTalk()`), both with their quest tokens filled in as they are
-now ("Quest tokens in the text", 5b), and `x`/`z` where the NPC stands. The host pages through `pages` and calls
-`answerTalk(i)` or `endTalk()`. While a talk is open the clock stops (even mid-rest), actions are refused, nothing moves
-and no turn passes. The first page is also logged (`Bob: "Hello there."`). The payload type is `TalkEvent`.
+An NPC talk opened (`via` `"click"`, `"interact"` or `"bump"`), or a choice or `continueTalk()` went on to another line
+(`via: "jump"`). `pages` is the line's text split on blank lines (at least one page: `"…"` for a line with no text),
+`choices` its `{ index, label }`s (empty: show the pages, then call `continueTalk()`; `continues` is true when another
+line then follows, false when the talk ends), both with their quest tokens filled in as they are now ("Quest tokens in
+the text", 5b), and `x`/`z` where the NPC stands. The host pages through `pages` and calls `answerTalk(i)`,
+`continueTalk()` or `endTalk()`. While a talk is open the clock stops (even mid-rest), actions are refused, nothing
+moves and no turn passes. The first page is also logged (`Bob: "Hello there."`). The payload type is `TalkEvent`.
 
 ### `talkchoice`
 
@@ -230,8 +231,8 @@ whatever the name stands for) here; the runtime only reports it. It is the last 
 
 *Payload:* `npcId, lineId, reason`
 
-The talk closed. `reason`: `"host"` (`endTalk()`), `"choice"` (a choice ended it), `"level"` (a level change, rebuild or
-`destroy()`), `"restart"`, `"death"` or `"checkpoint"` (a restore).
+The talk closed. `reason`: `"host"` (`endTalk()`, or `continueTalk()` on the last line), `"choice"` (a choice ended it),
+`"level"` (a level change, rebuild or `destroy()`), `"restart"`, `"death"` or `"checkpoint"` (a restore).
 
 ### `rest`
 
@@ -242,7 +243,7 @@ Resting at a rest point (section 7 "Rest points"; `id`, `name` and `x`/`z` are t
 `reason` a `RestStopReason`: `"complete"`, `"input"`, `"attacked"`, `"damaged"`, `"combat"`, `"ambush"`, `"death"`,
 `"levelchange"`, `"reset"` or `"talk"` (the party clicked an NPC and a talk opened); on `"ambush"`, `monsters` lists the
 copies that appeared as `RestAmbusher`s `{ id, templateId, name, x, z }`) or `"refused"` (interact didn't start one;
-`reason` a `RestRefusal`: `"combat"`, `"damaged"`, `"used"` or `"fullhp"`).
+`reason` a `RestRefusal`: `"combat"`, `"damaged"` or `"used"`).
 
 `total` is the HP healed since the start (kept when the rest stops), `usesLeft` the uses left (`null` when unlimited).
 Spawned copies' ids (`<templateId>~spawn<n>`) aren't in the export's objects: hosts learn them here, and they then

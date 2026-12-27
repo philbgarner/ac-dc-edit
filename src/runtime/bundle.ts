@@ -2,6 +2,7 @@
  * Reading a "Roguelike-game" export back into editor Levels. Pure (no DOM),
  * so it's unit-tested alongside the export it mirrors (src/export/exportGame.ts).
  */
+import { normaliseRain } from "../model/rain";
 import type { GameExport } from "../export/exportGame";
 import { GAME_EXPORT_VERSION } from "../export/exportGame";
 import { decodeCells, dropRemovedTraps, flipWallFacing, migrateLinkEvents, legacyGasTrap, legacyIllusionBlocks, legacyIllusionReveal, legacyMagicalTraps, legacySealPieces, legacyTrapScale } from "../model/serialize";
@@ -133,6 +134,8 @@ export function levelsFromExport(bundle: GameExport): Map<string, Level> {
       ...(graph ? { graph } : {}),
       ...(levelSky(bundle.skies, { skyId: s.skyId }) ? { skyId: s.skyId } : {}),
       ...(normaliseSkyWalls(s.skyWalls) ? { skyWalls: normaliseSkyWalls(s.skyWalls) } : {}),
+      ...(s.hideOuterWalls === true ? { hideOuterWalls: true as const } : {}),
+      ...(normaliseRain(s.rain) ? { rain: normaliseRain(s.rain) } : {}),
     });
   });
   return out;

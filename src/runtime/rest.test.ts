@@ -18,13 +18,21 @@ function corridor(objects: PlacedObject[]): Level {
 
 describe("restParamsOf", () => {
   it("defaults to 6 turns, full heal, unlimited uses, 1 in 6", () => {
-    expect(restParamsOf({ props: {} })).toEqual({ turns: 6, heal: "", uses: 0, ambushChance: 1 });
-    expect(restParamsOf(rest("r", 1, 1))).toEqual({ turns: 6, heal: "", uses: 0, ambushChance: 1 });
+    expect(restParamsOf({ props: {} })).toEqual({ turns: 6, turnMs: 500, heal: "", uses: 0, ambushChance: 1 });
+    expect(restParamsOf(rest("r", 1, 1))).toEqual({ turns: 6, turnMs: 500, heal: "", uses: 0, ambushChance: 1 });
   });
   it("rounds and clamps to the param ranges; bad dice heal fully", () => {
-    expect(restParamsOf({ props: { turns: 99, heal: " 2d4 ", uses: -3, ambushChance: 9.6 } })).toEqual({ turns: 24, heal: "2d4", uses: 0, ambushChance: 6 });
-    expect(restParamsOf({ props: { turns: 0.2, heal: "lots", uses: 4.4, ambushChance: -1 } })).toEqual({ turns: 1, heal: "", uses: 4, ambushChance: 0 });
-    expect(restParamsOf({ props: { turns: Number.NaN, heal: 5, uses: "2", ambushChance: Infinity } })).toEqual({ turns: 6, heal: "", uses: 0, ambushChance: 1 });
+    expect(restParamsOf({ props: { turns: 99.4, turnMs: 9e9, heal: " 2d4 ", uses: -3, ambushChance: 9.6 } })).toEqual({ turns: 99, turnMs: 60000, heal: "2d4", uses: 0, ambushChance: 6 });
+    expect(restParamsOf({ props: { turns: 0.2, turnMs: -5, heal: "lots", uses: 4.4, ambushChance: -1 } })).toEqual({ turns: 1, turnMs: 0, heal: "", uses: 4, ambushChance: 0 });
+    expect(restParamsOf({ props: { turns: Number.NaN, turnMs: "1", heal: 5, uses: "2", ambushChance: Infinity } })).toEqual({ turns: 6, turnMs: 500, heal: "", uses: 0, ambushChance: 1 });
+  });
+});
+
+describe("the turns param", () => {
+  it("has no cap: any number of turns stays as authored", () => {
+    for (const turns of [25, 1000, 100_000]) expect(restParamsOf({ props: { turns } }).turns).toBe(turns);
+    // The number field falls back to 999 without a max of its own.
+    expect(getTrapType("restPoint")!.params.find((p) => p.key === "turns")!.max).toBeGreaterThan(1e9);
   });
 });
 
@@ -72,13 +80,12 @@ describe("ambushTemplates", () => {
 });
 
 describe("restRefusal", () => {
-  const ok = { engaged: false, hurt: false, usesLeft: null, hp: 3, maxHp: 10 };
-  it("checks engaged, hurt, uses, then full HP", () => {
+  const ok = { engaged: false, hurt: false, usesLeft: null };
+  it("checks engaged, hurt, then uses", () => {
     expect(restRefusal(ok)).toBeNull();
-    expect(restRefusal({ ...ok, engaged: true, hurt: true, usesLeft: 0, hp: 10 })).toBe("combat");
-    expect(restRefusal({ ...ok, hurt: true, usesLeft: 0, hp: 10 })).toBe("damaged");
-    expect(restRefusal({ ...ok, usesLeft: 0, hp: 10 })).toBe("used");
-    expect(restRefusal({ ...ok, hp: 10 })).toBe("fullhp");
+    expect(restRefusal({ ...ok, engaged: true, hurt: true, usesLeft: 0 })).toBe("combat");
+    expect(restRefusal({ ...ok, hurt: true, usesLeft: 0 })).toBe("damaged");
+    expect(restRefusal({ ...ok, usesLeft: 0 })).toBe("used");
     expect(restRefusal({ ...ok, usesLeft: 2 })).toBeNull();
   });
 });

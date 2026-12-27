@@ -58,6 +58,14 @@ export's `graphics.drawTops` (and the `graphics` load option) until called again
 and `restart()`, and isn't saved in checkpoints (configuration, like the camera offset). With no level loaded it is
 stored and applied at the next build. Throws a readable `Error` unless `on` is a boolean.
 
+### `setRain(on)`
+
+Turn rain over the open sky cells on (`true`) or off (`false`), or let each level decide (`null`, the default). On uses
+the level's own amount, speed and colour (the Level tab's **Rain**, section 4.6d), or the defaults on a level without
+rain; a level with no open sky cells shows none. It only changes the look and passes no turn. It lasts across level
+changes, rebuilds and `restart()`, and isn't saved in checkpoints. With no level loaded it is stored and applied at the
+next build. Throws a readable `Error` for anything else.
+
 ### `setBumpAmount(amount)`
 
 Set how strongly the texture pack's height maps (`texturePack.height`, section 9.5) light the 3D view: 0 = flat (off),

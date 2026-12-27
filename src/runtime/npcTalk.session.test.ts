@@ -368,3 +368,40 @@ describe("choice actions", () => {
     expect(a.actions).toHaveLength(1);
   });
 });
+
+describe("lines that follow each other without a choice", () => {
+  const chain = { lines: [
+    { id: "a", pages: "One", next: "b" },
+    { id: "b", pages: "Two", opening: false, once: true, choices: [{ label: "Go on", goto: "c" }] },
+    { id: "c", pages: "Three", opening: false },
+  ] };
+  it("continueTalk goes on to the next line, stops at choices, and closes after the last line", async () => {
+    const { s, on, lines } = await setup([npc("n", 2, 1, chain)]);
+    const talks = on("talk"), ends = on("talkend"), chosen = on("talkchoice");
+    expect(s.continueTalk()).toBe(false);
+    await s.act("interact");
+    expect(talks[0]).toMatchObject({ lineId: "a", choices: [], continues: true });
+    expect(s.continueTalk()).toBe(true);
+    expect(talks[1]).toMatchObject({ lineId: "b", via: "jump", continues: false });
+    expect(s.getTalk()).toMatchObject({ lineId: "b", continues: false });
+    expect(lines).toContain('Bob: "Two"');
+    expect(chosen).toEqual([]);
+    expect(s.continueTalk()).toBe(false);
+    expect(s.getTalk()!.lineId).toBe("b");
+    s.answerTalk(0);
+    expect(talks[2]).toMatchObject({ lineId: "c", continues: false });
+    expect(s.continueTalk()).toBe(true);
+    expect(ends).toMatchObject([{ lineId: "c", reason: "host" }]);
+    expect(s.getState()).toMatchObject({ turn: 0, talking: false });
+    s.destroy();
+  });
+  it("a next line that is missing ends the talk", async () => {
+    const { s, on } = await setup([npc("n", 2, 1, { lines: [{ id: "a", pages: "One", next: "gone" }] })]);
+    const talks = on("talk"), ends = on("talkend");
+    await s.act("interact");
+    expect(talks[0].continues).toBe(false);
+    expect(s.continueTalk()).toBe(true);
+    expect(ends).toHaveLength(1);
+    s.destroy();
+  });
+});

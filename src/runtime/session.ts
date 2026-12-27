@@ -56,7 +56,7 @@ import {
   effectsOf, hasEffects, isEffectType, isValidEffectId, MAX_EFFECTS, moveEffectTo, nextEffectId, normaliseEffects,
   patchEffectParams, removeEffect as removeEffectFrom, setEffectEnabledIn, type SpriteEffect, type SpriteEffectInput,
 } from "../model/spriteEffects";
-import { partySpriteConfigOf, partySpriteState, type PartySpriteConfig, type PartySpriteState } from "../model/partySprite";
+import { partySpriteConfigOf, partySpriteState, partySpriteVisible, type PartySpriteConfig, type PartySpriteState } from "../model/partySprite";
 import type { AtlasBundle } from "../engine/placeholderAtlas";
 import { checkPaletteFor, type PaletteCheckSetting } from "../engine/paletteCheck";
 import { levelPalette, MAX_PALETTE_COLORS, normaliseHex } from "../palette";
@@ -109,7 +109,7 @@ import { clampTickMs, clockShouldRun, createActionQueue, createTurnClock } from 
 import { createEncounter, type InitiativeEntity, type InitiativeEntry, type InitiativeOptions } from "./encounter";
 import { createTokens, type TokenChange, type TokenOp, type TokenValue } from "./tokens";
 import { normaliseDialogue, pickLine, type DialogueLine } from "../model/dialogue";
-import { answerChoice, talkView, type TalkEndReason, type TalkVia, type TalkView } from "./talk";
+import { answerChoice, nextLine, talkView, type TalkEndReason, type TalkVia, type TalkView } from "./talk";
 import { itemDisplayName } from "../model/quality";
 import { DAMAGE_TYPES, DEFAULT_MELEE_DAMAGE_TYPE, isDamageType, type DamageType, type Hit } from "../model/damage";
 import { roomGraphView, type RoomGraph } from "../model/roomGraph";
@@ -1175,6 +1175,12 @@ export interface Session {
    * Throws on a non-integer. No turn passes.
    */
   answerTalk(index: number): boolean;
+  /**
+   * Go on from an open NPC line that has no choices, after its last page: shows the line that follows it ("talk", via
+   * "jump"), or closes the talk when none does ("talkend", reason "host"). False when no talk is open or the line has
+   * choices (use answerTalk). No turn passes.
+   */
+  continueTalk(): boolean;
   /** Close the open NPC talk ("talkend", reason "host"). False when none is open. */
   endTalk(): boolean;
   /** The open NPC line, as the last "talk" event carried it (a copy), or null. */
@@ -1219,6 +1225,13 @@ export interface Session {
    * next build. Throws a readable Error unless `on` is a boolean.
    */
   setTopsVisible(on: boolean): void;
+  /**
+   * Rain over the open sky cells: `true` = on (with the level's own settings, or the defaults on a level
+   * without rain), `false` = off, `null` = as each level says, the default. Looks only. Lasts across level
+   * changes, rebuilds and restart(), and isn't saved in checkpoints. With no level loaded it is stored and
+   * applied at the next build. Throws a readable Error for anything else.
+   */
+  setRain(on: boolean | null): void;
   /**
    * How strongly the texture pack's height maps light the 3D view: 0 = flat (off), 1 = as painted,
    * 2 = double; values outside 0..2 are clamped. Overrides `graphics.bumpAmount` until called
@@ -1705,6 +1718,8 @@ export function createSession(opts: SessionOptions): Session {
   let paletteCheck: PaletteCheckSetting | null = opts.paletteCheck ?? null;
   /** setTopsVisible's override of graphics.drawTops (null = follow the graphics). Configuration: not in checkpoints. */
   let topsOverride: boolean | null = null;
+  /** setRain's override of the levels' own rain (null = follow them). Not in checkpoints. */
+  let rainOverride: boolean | null = null;
   const topsOn = () => topsOverride ?? opts.graphics.drawTops !== false;
   /** setBumpAmount's override of graphics.bumpAmount (null = follow the graphics). Configuration: not in checkpoints. */
   let bumpOverride: number | null = null;
@@ -1742,7 +1757,7 @@ export function createSession(opts: SessionOptions): Session {
    * level change ends it. `hp`: the party's HP after the last rest turn; `swings`: monsterSwings then.
    */
   let rest: null | {
-    id: string; levelId: string; name: string; x: number; z: number; turns: number; done: number; total: number;
+    id: string; levelId: string; name: string; x: number; z: number; turns: number; turnMs: number; done: number; total: number;
     healTotal: number; hp: number; swings: number; spent: boolean; uses: number; ambushChance: number;
   } = null;
   /** Rest point uses spent, per level by rest point id. Saved in checkpoints; restart() forgets them. */
@@ -1924,7 +1939,7 @@ export function createSession(opts: SessionOptions): Session {
    * atomic-core always runs turn-based.
    */
   function syncMode() {
-    clock.setTickMs(tickMs);
+    clock.setTickMs(rest?.turnMs || tickMs); // a rest point may set its own turn time (0 = the tick length)
     current?.live.game.turns.setMode("turnBased");
     if (clockOn()) clock.start();
     else clock.stop();
@@ -2092,10 +2107,12 @@ export function createSession(opts: SessionOptions): Session {
     const r = rest;
     rest = null;
     syncMode();
-    if (reason === "complete") log("info", `You finish resting (+${r.total} HP).`);
+    clock.reset(); // don't wait out a long rest turn before the next idle one
+    const gained = r.total > 0 ? ` (+${r.total} HP)` : ""; // a rest at full HP only passes the time
+    if (reason === "complete") log("info", `You finish resting${gained}.`);
     else if (reason === "ambush") log("info", "Something attacks your camp!");
-    else if (reason === "input") log("info", `You get up (+${r.total} HP).`);
-    else if (reason !== "reset" && reason !== "levelchange") log("info", `Your rest is interrupted (+${r.total} HP).`);
+    else if (reason === "input") log("info", `You get up${gained}.`);
+    else if (reason !== "reset" && reason !== "levelchange") log("info", `Your rest is interrupted${gained}.`);
     emitRest(r, "end", 0, { reason, ...(monsters ? { monsters } : {}) });
   }
 
@@ -2122,7 +2139,7 @@ export function createSession(opts: SessionOptions): Session {
   function showLine(cur: Current, o: PlacedObject, lines: DialogueLine[], line: DialogueLine, via: TalkVia): void {
     const ns = cur.sim.npcState(o.id)!;
     cur.sim.markLineSeen(o.id, line.id);
-    const view = talkView({ id: o.id, name: npcName(o), x: ns.x, z: ns.z }, line, via, (k) => tokens.get(k));
+    const view = talkView({ id: o.id, name: npcName(o), x: ns.x, z: ns.z }, line, via, (k) => tokens.get(k), nextLine(lines, line) !== null);
     talk = { cur, view, lines, line };
     log("info", `${view.name}: "${view.pages[0]}"`);
     events.emit("talk", { levelId: cur.level.id, turn, ...view, pages: [...view.pages], choices: view.choices.map((c) => ({ ...c })) });
@@ -2153,6 +2170,17 @@ export function createSession(opts: SessionOptions): Session {
     if (action !== undefined && !destroyed) {
       events.emit("talkaction", { levelId: t.cur.level.id, turn, action, npcId: t.view.npcId, name: t.view.name, lineId: t.line.id, index, label: t.view.choices[index].label });
     }
+    return true;
+  }
+
+  /** Go on from an open line that has no choices (host method): to the line that follows, or the talk ends. */
+  function continueTalk(): boolean {
+    if (!talk || talk.line.choices.length > 0) return false;
+    const t = talk;
+    const next = nextLine(t.lines, t.line);
+    const o = next ? t.cur.level.objects.find((k) => k.id === t.view.npcId) : undefined;
+    if (next && o) showLine(t.cur, o, t.lines, next, "jump");
+    else closeTalk("host");
     return true;
   }
 
@@ -2231,15 +2259,15 @@ export function createSession(opts: SessionOptions): Session {
     const p = restParamsOf(o);
     const { hp, maxHp } = party.state();
     const r: NonNullable<typeof rest> = {
-      id: o.id, levelId: cur.level.id, name: restPointName(o), x: o.x, z: o.z, turns: p.turns, done: 0, total: 0,
+      id: o.id, levelId: cur.level.id, name: restPointName(o), x: o.x, z: o.z, turns: p.turns, turnMs: p.turnMs, done: 0, total: 0,
       healTotal: 0, hp, swings: monsterSwings, spent: false, uses: p.uses, ambushChance: p.ambushChance,
     };
     const refusal = restRefusal({
       engaged: restEngaged(cur), hurt: hp < hpBefore || monsterSwings > swingsBefore,
-      usesLeft: restUsesLeft(cur.level.id, o.id, p.uses), hp, maxHp,
+      usesLeft: restUsesLeft(cur.level.id, o.id, p.uses),
     });
     if (refusal) {
-      log("info", refusal === "used" ? "You can't rest here again" : refusal === "fullhp" ? "You don't need to rest" : "You can't rest with enemies upon you");
+      log("info", refusal === "used" ? "You can't rest here again" : "You can't rest with enemies upon you");
       emitRest(r, "refused", 0, { reason: refusal });
       return;
     }
@@ -2254,6 +2282,7 @@ export function createSession(opts: SessionOptions): Session {
     }
     rest = r;
     syncMode();
+    clock.reset();
     log("info", "You settle down to rest.");
     emitRest(r, "start", 0);
   }
@@ -2297,11 +2326,10 @@ export function createSession(opts: SessionOptions): Session {
     const healed = party.heal(restShare(r.healTotal, r.turns, r.done));
     if (healed > 0) floatNumber(cur, PARTY_SPRITE_ID, "heal", healed);
     r.total += healed;
-    const { hp, maxHp } = party.state();
-    r.hp = hp;
+    r.hp = party.state().hp;
     if (rest !== r) return; // an hp handler ended it
     emitRest(r, "turn", healed);
-    if (rest === r && (r.done >= r.turns || hp >= maxHp)) interruptRest("complete");
+    if (rest === r && r.done >= r.turns) interruptRest("complete");
   }
 
   /** Fold the current view into the level's fog and the remembered monsters. Cheap; run each turn and level build. */
@@ -3124,6 +3152,7 @@ export function createSession(opts: SessionOptions): Session {
     syncPartyLook(); // a new live level starts on the normal look: show the one for the HP now
     if (dead && partyDeath === "gone") live.hidePartySprite(); // still dead: the party sprite stays gone
     if (paletteCheck !== builtCheck) live.setPaletteCheck(checkPaletteFor(paletteCheck, paletteOf(level))); // changed while it was building
+    if (rainOverride !== null) live.setRainDrawn(rainOverride);
     if (topsOverride !== null) live.setTopsDrawn(topsOn()); // the host's setTopsVisible beats graphics.drawTops
     if (bumpOverride !== null) live.setBumpAmount(bumpOverride); // the host's setBumpAmount beats graphics.bumpAmount
     if (cornerOverride !== null) live.setCornerShading(cornerOverride); // and its setCornerShading graphics.cornerShading
@@ -5109,8 +5138,12 @@ export function createSession(opts: SessionOptions): Session {
     endTurn(cur, { x: game.player.x, z: game.player.z }, interact, movers, null, undefined, !!how.target, how.wallIds);
     // Entering a cell (after the turn, so a trap on it still fires first) spots what's now in front.
     if (current === cur && !destroyed && !dead && (game.player.x !== prev.x || game.player.z !== prev.z)) look(cur);
-    if (restAt) beginRest(cur, restAt, hpBefore, swingsBefore);
-    else if (resting && resting === rest) restStep(cur);
+    if (restAt) {
+      beginRest(cur, restAt, hpBefore, swingsBefore);
+      // In first person the party settles looking the way the rest point faces; a camera pulled back keeps its view.
+      const { cameraOffsetX: x, cameraOffsetY: y, cameraOffsetZ: z } = opts.graphics;
+      if (rest && current === cur && !destroyed && !partySpriteVisible({ x, y, z })) await faceTowards(cur, restAt.facing ?? 0);
+    } else if (resting && resting === rest) restStep(cur);
     return true;
   }
 
@@ -5326,6 +5359,7 @@ export function createSession(opts: SessionOptions): Session {
     resume() { setPaused(false); },
     step,
     answerTalk,
+    continueTalk,
     endTalk,
     getTalk,
     inspect,
@@ -5479,6 +5513,11 @@ export function createSession(opts: SessionOptions): Session {
       if (typeof on !== "boolean") throw new Error(`Roguelike: setTopsVisible(on) needs true or false (got ${on === null ? "null" : typeof on})`);
       topsOverride = on;
       if (current && !destroyed) current.live.setTopsDrawn(on);
+    },
+    setRain(on) {
+      if (on !== null && typeof on !== "boolean") throw new Error(`Roguelike: setRain(on) needs true, false or null (got ${typeof on})`);
+      rainOverride = on;
+      if (current && !destroyed) current.live.setRainDrawn(on);
     },
     setBumpAmount(amount) {
       if (typeof amount !== "number" || !Number.isFinite(amount)) {

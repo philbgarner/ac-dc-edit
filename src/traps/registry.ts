@@ -411,6 +411,10 @@ const gateParams: ParamSchema[] = [
   { key: "pulseTurns", label: "Pulse turns", type: "int", min: 0, max: 999, default: 1, help: "How long a momentary input (button, tripwire, timer, receiver, effect...) counts as on after it fires. 0 = stays on for good" },
 ];
 
+/** A rest point's turn time (milliseconds per rest turn): its default and its longest. */
+export const REST_TURN_MS_DEFAULT = 500;
+export const REST_TURN_MS_MAX = 60_000;
+
 /** The largest checkpoint Range (cells). */
 export const CHECKPOINT_MAX_RANGE = 12;
 
@@ -485,7 +489,9 @@ const TRAP_DEFS: TrapTypeDef[] = [
     description: "Interact or click to rest over several turns. Link dormant monsters to it: an ambush spawns a copy of each near the party.",
     params: [
       { key: "name", label: "Name", type: "text", default: "", help: "Shown in the log and events; blank = Rest point" },
-      { key: "turns", label: "Turns", type: "int", min: 1, max: 24, default: 6 },
+      // No cap: a missing max would fall back to the number field's own.
+      { key: "turns", label: "Turns", type: "int", min: 1, max: Number.MAX_SAFE_INTEGER, default: 6 },
+      { key: "turnMs", label: "Turn time (ms)", type: "int", min: 0, max: REST_TURN_MS_MAX, default: REST_TURN_MS_DEFAULT, help: "How long each rest turn takes, in every play mode; 0 = the Gameplay panel's Tick" },
       { key: "heal", label: "Heal", type: "dice", default: "", allowBlank: true, help: "HP healed over the whole rest; blank = full" },
       { key: "uses", label: "Uses (0 = unlimited)", type: "int", min: 0, max: 99, default: 0 },
       { key: "ambushChance", label: "Ambush chance (in 6, per turn)", type: "int", min: 0, max: 6, default: 1 },
@@ -566,7 +572,7 @@ const TRAP_DEFS: TrapTypeDef[] = [
       { key: "levelsPerTurn", label: "Levels per turn", type: "int", min: 1, max: 7, default: 7, help: "Water levels removed from its cell each turn (7 = one floor step)" },
       { key: "startsOpen", label: "Starts open", type: "bool", default: false }, { key: "hidden", label: "Hidden", type: "bool", default: false }, enabled] },
   { id: "sea", label: "Sea", category: "effect", footprint: "cell", icon: "≈",
-    description: "While on, every open cell on the level whose floor is below Water height is under one flat sheet of water, closed-off rooms too; other fluid that runs into it is gone. Place it anywhere: its own cell doesn't matter. Open/close links (and activate/toggle) turn it on and off, and the surface then moves Levels per turn, so it can work as a tide; or turn on Tide, and it rises and falls by itself. With several seas on, the highest wins. It drowns the party only where the water is over the camera. Shown in the preview.",
+    description: "While on, every open cell on the level whose floor is below Water height is under one flat sheet of water, closed-off rooms too; other fluid that runs into it is gone. Place it anywhere: its own cell doesn't matter. Open/close links (and activate/toggle) turn it on and off, and the surface then moves Levels per turn, so it can work as a tide; or turn on Tide, and it rises and falls by itself. With several seas on, the highest wins. It drowns the party only where the water is over the camera. Shown on the map as it is on the first turn, and in the preview.",
     params: [
       { key: "fluid", label: "Fluid", type: "fluid", default: "water", help: "Flowing fluids only; sand and mud play as water" },
       { key: "height", label: "Water height", type: "int", min: -10, max: 14, default: 0, help: "Floor height of the surface (with Tide: at high water). Floors below it are under water; one at this height is dry shore" },

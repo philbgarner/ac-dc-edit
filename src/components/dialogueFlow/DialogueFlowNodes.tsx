@@ -1,6 +1,6 @@
 /**
  * The dialogue flow chart's custom React Flow nodes: Start (the opening lines by priority), lines (condition
- * and enter pins, one output to their choices), choices blocks (one output pin per choice), comparators and gates.
+ * and enter pins, one output to their choices or the next line), choices blocks (one output pin per choice), comparators and gates.
  * Handle ids as in flowView.ts. DialogueFlowModal maps them to the node types (start, line, choices, compare, gate);
  * this file exports
  * components only, for fast refresh.
@@ -22,6 +22,8 @@ const frame = (kind: string, selected: boolean, problem: boolean) =>
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 const NEW_OPENING_HELP = "Drag to empty space for a new opening line, or to a block to put it on Start";
+
+const NEXT_HELP = "Drag to a block to go straight on to it, or to empty space for choices";
 
 export function StartNode({ data, selected }: NodeProps<Node<StartNodeData>>) {
   const n = data.lines.length;
@@ -62,7 +64,7 @@ export function LineNode({ data, selected }: NodeProps<Node<LineNodeData>>) {
       <div className={styles.flowRow}>
         <Handle type="target" position={Position.Left} id="enter" className={styles.flowHandle} />
         <span className={cls(styles.flowRowText, data.title === "(no text)" && base.muted)}>{data.title}</span>
-        <Handle type="source" position={Position.Right} id="next" className={styles.flowHandle} />
+        <Handle type="source" position={Position.Right} id="next" className={styles.flowHandle} title={NEXT_HELP} />
       </div>
     </div>
   );

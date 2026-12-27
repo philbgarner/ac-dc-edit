@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { emptyDialogueFlow, MAX_DIALOGUE_LINES, MAX_LINE_CHOICES, type DialogueFlow, type DialogueLine } from "./dialogue";
+import { emptyDialogueFlow, MAX_DIALOGUE_LINES, MAX_LINE_CHOICES, normaliseDialogue, type DialogueFlow, type DialogueLine } from "./dialogue";
 import { MAX_CONDITION_NODES, MAX_GATE_INPUTS, type DialogueConditionNode, type DialogueGateNode } from "./dialogueCondition";
 import {
-  addChoice, addCondition, addLine, addLineFromChoice, clearChoices, connect, disconnectChoice, disconnectInput, disconnectWhen, moveItems,
-  moveLine, removeChoice, removeLine, removeNode, setOpening, updateCondition, updateLine,
+  addChoice, addCondition, addLine, addLineFromChoice, addNextLine, clearChoices, connect, disconnectChoice, disconnectInput, disconnectNext, disconnectWhen,
+  moveItems, moveLine, removeChoice, removeLine, removeNode, setOpening, updateCondition, updateLine,
 } from "./dialogueEdit";
 
 const line = (id: string, over: Partial<DialogueLine> = {}): DialogueLine => ({ id, when: null, pages: "Hi", once: false, choices: [], x: 0, y: 0, opening: true, choicesAt: null, ...over });
@@ -224,5 +224,24 @@ describe("updateLine and updateCondition", () => {
     expect(gateOf(f, "g")).toMatchObject({ kind: "not", inputs: ["x"] });
     expect(updateCondition(sample(), "g", { key: "k" }).nodes).toEqual(sample().nodes);
     expect(updateCondition(sample(), "x", { kind: "or" }).nodes).toEqual(sample().nodes);
+  });
+});
+
+describe("a line that leads straight to another", () => {
+  const f0 = normaliseDialogue({ lines: [{ id: "a", pages: "1" }, { id: "b", pages: "2", opening: false }, { id: "c", pages: "3", choices: [{ label: "x" }] }] });
+  const to = (lineId: string, pin: "enter" | "when" = "enter") => ({ kind: "line", lineId, pin }) as const;
+  it("connect wires it; not to itself, a missing line, an if pin, or from a line with choices", () => {
+    expect(connect(f0, { kind: "next", lineId: "a" }, to("b"))!.lines[0].next).toBe("b");
+    for (const t of [to("a"), to("zz"), to("c", "when")]) expect(connect(f0, { kind: "next", lineId: "a" }, t)).toBeNull();
+    expect(connect(f0, { kind: "next", lineId: "c" }, to("b"))).toBeNull();
+  });
+  it("addNextLine adds a reply after the line; deleting it ends the talk there", () => {
+    const f = addNextLine(f0, "a", { x: 9, y: 8 })!;
+    expect(f.lines[3]).toMatchObject({ opening: false, x: 9, y: 8 });
+    expect(f.lines[0].next).toBe(f.lines[3].id);
+    expect(removeLine(f, f.lines[3].id)).toEqual(f0);
+    expect(disconnectNext(f, "a").lines[0]).toEqual(f0.lines[0]);
+    expect(addNextLine(f0, "c", { x: 0, y: 0 })).toBeNull();
+    expect(addNextLine(f0, "zz", { x: 0, y: 0 })).toBeNull();
   });
 });

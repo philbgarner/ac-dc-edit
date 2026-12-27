@@ -9,7 +9,7 @@ import {
 } from "../../model/dialogue";
 import { COMPARE_OP_SYMBOL, COMPARE_OPS, type DialogueCompareOp, type DialogueConditionNode } from "../../model/dialogueCondition";
 import {
-  addChoice, addLineFromChoice, clearChoices, disconnectChoice, moveLine, removeChoice, removeLine, removeNode, setOpening, updateCondition, updateLine,
+  addChoice, addLineFromChoice, addNextLine, clearChoices, disconnectChoice, disconnectNext, moveLine, removeChoice, removeLine, removeNode, setOpening, updateCondition, updateLine,
 } from "../../model/dialogueEdit";
 import { dialogueTextKeys } from "../../model/dialogueText";
 import { COL, freeSpot, LINE_H } from "../../model/dialogueLayout";
@@ -71,6 +71,7 @@ function Priority({ flow, onChange }: { flow: DialogueFlow; onChange: OnFlow }) 
 }
 
 function LineFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; line: DialogueLine; onChange: OnFlow; setKeys: ReadonlySet<string> }) {
+  const next = line.next ? lineById(flow.lines, line.next) : undefined;
   return (
     <>
       <div className={base.palGroup}>Line <span className={base.muted}>{line.id}</span></div>
@@ -84,11 +85,18 @@ function LineFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; lin
           <Checkbox className={base.grow} checked={line.once} onChange={(on) => onChange(updateLine(flow, line.id, { once: on }))} label="Only once (skipped after it has played)" />
         </Row>
       )}
-      {!line.opening && <div className={base.help}>Only a choice leads here: its condition and Once are ignored.</div>}
+      {!line.opening && <div className={base.help}>Only another line or a choice leads here: its condition and Once are ignored.</div>}
+      {line.choices.length === 0 && (
+        <Row label="Leads to" title="The line that follows when the player goes on, without a choice">
+          <span className={base.grow}>{next ? lineTitle(next) : line.next ? "missing line" : "ends the talk"}</span>
+          {!next && <button disabled={flow.lines.length >= MAX_DIALOGUE_LINES} onClick={() => onChange(addNextLine(flow, line.id, freeSpot(flow, { x: line.x + COL, y: line.y }, LINE_H)))}>New line</button>}
+          {line.next && <button onClick={() => onChange(disconnectNext(flow, line.id))}>End talk</button>}
+        </Row>
+      )}
       <div className={base.row}>
         {line.choices.length === 0 && <button onClick={() => onChange(addChoice(flow, line.id))}>Add choices</button>}
         <button onClick={() => onChange(setOpening(flow, line.id, !line.opening))}>{line.opening ? "Take off Start" : "Put on Start"}</button>
-        <button onClick={() => onChange(removeLine(flow, line.id))} title="Its choices go too. Choices leading to it end the talk instead">Delete line</button>
+        <button onClick={() => onChange(removeLine(flow, line.id))} title="Its choices go too. Lines and choices leading to it end the talk instead">Delete line</button>
         {line.opening && <ItemButtons mini {...priorityButtons(flow, line.id, onChange)} />}
       </div>
     </>
@@ -239,7 +247,7 @@ export function DialogueSidePanel({ flow, selected, onChange, tokenKeys, setKeys
     body = (
       <div className={base.help}>
         <p>Click a node to edit it. Start lists the lines a talk can open with, in priority order: the first whose condition holds plays. Reorder with ▲ / ▼.</p>
-        <p>Drag a dialogue block&apos;s output to empty space for its choices. Drag a choice to empty space for the next dialogue block, or onto a block to connect to it. Select a wire or node and press Delete to remove it: a choice without a wire ends the talk there.</p>
+        <p>Drag a dialogue block&apos;s output to empty space for its choices, or onto another block to go straight on to it without a choice. Drag a choice to empty space for the next dialogue block, or onto a block to connect to it. Select a wire or node and press Delete to remove it: a block or choice without a wire ends the talk there.</p>
         <p>A line's &quot;if&quot; pin takes a condition. Add a comparator (a quest token test) and wire its pin to the line, or wire comparators into AND / OR / NOT gates and the gate into the line. A line with nothing wired there always matches. Gates work like the map&apos;s logic gates; NOT with several inputs is NOR. One condition node can feed several lines and gates.</p>
       </div>
     );

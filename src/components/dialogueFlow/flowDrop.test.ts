@@ -82,10 +82,23 @@ describe("dropWire: a line's output", () => {
     expect(drop(next("a"), empty)).toEqual(refused("This block already has its choices block."));
     expect(drop(next("zz"), empty)).toEqual(none);
   });
-  it("on its own blocks does nothing; on any other block it is refused", () => {
+  it("on another line goes straight on to it; refused when it has choices", () => {
+    const r = edited(drop(next("c"), on("line:b")));
+    expect(r.select).toBeNull();
+    expect(r.flow.lines[2].next).toBe("b");
+    expect(drop(next("c"), on("line:zz"))).toEqual(none);
+    expect(drop(next("a"), on("line:b"))).toEqual(refused("This block has choices, and they lead on from it. Drag from a choice, or delete the choices block first."));
+  });
+  it("on empty chart the new choice takes over where the line led", () => {
+    const f = edited(drop(next("c"), on("line:b"))).flow;
+    const c = edited(drop(next("c"), empty, 100, f)).flow.lines[2];
+    expect(c.choices).toEqual([{ label: "…", token: null, goto: "b" }]);
+    expect(c).not.toHaveProperty("next");
+  });
+  it("on its own blocks does nothing; on a block that isn't a line it is refused", () => {
     for (const id of ["line:a", "choices:a"]) expect(drop(next("a"), on(id))).toEqual(none);
-    for (const id of ["line:b", "choices:b", "start", "cond:k"])
-      expect(drop(next("a"), on(id))).toEqual(refused("A dialogue block leads to its own choices. Drag from a choice to reach another dialogue block."));
+    for (const id of ["choices:b", "start", "cond:k"])
+      expect(drop(next("a"), on(id))).toEqual(refused("Drop on a dialogue block to lead straight to it, or on empty space for choices."));
   });
 });
 

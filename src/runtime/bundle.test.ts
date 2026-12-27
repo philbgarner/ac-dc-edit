@@ -606,3 +606,18 @@ describe("skies in a game export", () => {
     for (const k of ["skyId", "skyWalls"]) expect([...levelsFromExport(bundle).values()][0]).not.toHaveProperty(k);
   });
 });
+
+describe("hidden outer walls and rain in a game export", () => {
+  it("round-trip, and are absent unless true", async () => {
+    const p = project();
+    const id = p.levels[0].id;
+    const plain = viaJson(await exportGame(p));
+    for (const k of ["hideOuterWalls", "rain"]) expect(plain.levels[0].Roguelike).not.toHaveProperty(k);
+    p.levels[0].hideOuterWalls = true;
+    p.levels[0].rain = { amount: 7, speed: 9, colour: "#55ffff" };
+    const raw = viaJson(await exportGame(p));
+    expect(levelsFromExport(parseGameExport(raw)).get(id)).toMatchObject({ hideOuterWalls: true, rain: p.levels[0].rain });
+    (raw.levels[0].Roguelike as { hideOuterWalls?: unknown }).hideOuterWalls = "yes";
+    expect(levelsFromExport(parseGameExport(raw)).get(id)).not.toHaveProperty("hideOuterWalls");
+  });
+});

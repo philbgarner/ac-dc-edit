@@ -19,7 +19,7 @@ export interface ClockConditions {
   destroyed: boolean;
   /** A fight is on (see ./encounter). */
   combat: boolean;
-  /** The party is resting at a rest point: its turns tick at the tick length in every mode. */
+  /** The party is resting at a rest point: its turns tick in every mode, at the rest point's own turn time. */
   resting?: boolean;
   /** A modal holds the game (an open NPC talk, or any later modal): no idle ticks, even while resting. */
   modalOpen?: boolean;

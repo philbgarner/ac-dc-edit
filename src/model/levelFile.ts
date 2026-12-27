@@ -5,6 +5,7 @@
  * Files are untrusted input: everything is validated, nothing is executed, and dictionaries keyed
  * by user text (item ids, level ids and names) are Maps (or built with Object.fromEntries).
  */
+import { normaliseRain } from "./rain";
 import type { CellLayers, ItemDef, Level, LevelDefaultTextures, Link, PlacedObject, Project, Room } from "./types";
 import { LEVEL_FILE_VERSION, LINK_ACTIONS, LINK_EVENTS, ROOM_TYPES } from "./types";
 import { decodeCells, dropRemovedTraps, encodeCells, migrateLinkEvents, legacyIllusionBlocks, legacyIllusionReveal, legacyMagicalTraps, legacyTrapScale, migrateObjects, type SerializedLevel } from "./serialize";
@@ -307,6 +308,8 @@ export function parseLevelFile(data: unknown): LevelFile {
     ...(graph ? { graph } : {}),
     ...(sky ? { skyId: sky.id } : {}),
     ...(skyWalls ? { skyWalls } : {}),
+    ...(l.hideOuterWalls === true ? { hideOuterWalls: true as const } : {}),
+    ...(normaliseRain(l.rain) ? { rain: normaliseRain(l.rain) } : {}),
   };
   return { level, tiles, items: [...items.values()], levelNames, ...(sky ? { sky } : {}) };
 }
@@ -620,6 +623,8 @@ export function applyLevelImport(project: Project, file: LevelFile, plan: LevelI
     ...(file.level.graph ? { graph: structuredClone(file.level.graph) } : {}),
     ...(plan.skyId ? { skyId: plan.skyId } : {}),
     ...(file.level.skyWalls ? { skyWalls: file.level.skyWalls } : {}),
+    ...(file.level.hideOuterWalls ? { hideOuterWalls: true as const } : {}),
+    ...(file.level.rain ? { rain: { ...file.level.rain } } : {}),
     ...(plan.target ? (plan.target.depth !== undefined ? { depth: plan.target.depth } : {}) : file.level.depth !== undefined ? { depth: file.level.depth } : {}),
   };
   if (start.removeImported) level = withoutStarts(level);

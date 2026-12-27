@@ -1567,6 +1567,35 @@ describe("sky", () => {
     store.setLevelSky(level.id, { skyId: null, skyWalls: 0 });
     for (const k of ["skyId", "skyWalls"]) expect(level).not.toHaveProperty(k);
   });
+  it("hiding the outer walls is one undo step and keeps the sky", () => {
+    const { store, level } = fresh();
+    store.setLevelSky(level.id, { skyWalls: 2 });
+    store.setLevelSky(level.id, { hideOuterWalls: true });
+    expect(level).toMatchObject({ skyWalls: 2, hideOuterWalls: true });
+    store.setLevelSky(level.id, { skyWalls: 3 });
+    expect(level.hideOuterWalls).toBe(true);
+    store.undo();
+    store.undo();
+    expect(level).toMatchObject({ skyWalls: 2 });
+    expect(level).not.toHaveProperty("hideOuterWalls");
+    store.redo();
+    store.setLevelSky(level.id, { hideOuterWalls: false });
+    expect(level).not.toHaveProperty("hideOuterWalls");
+  });
+  it("rain is undoable, clamped, and its colour follows the palette", () => {
+    const { store, level } = fresh();
+    store.setLevelSky(level.id, { rain: { amount: 500, speed: 4, colour: "#aaaaaa" } });
+    expect(level.rain).toEqual({ amount: 100, speed: 4, colour: "#aaaaaa" });
+    store.setLevelPalette(level.id, ["#000000", "#bbbbbb"]);
+    expect(level.rain!.colour).toBe("#bbbbbb");
+    store.undo();
+    expect(level.rain!.colour).toBe("#aaaaaa");
+    store.setLevelSky(level.id, { rain: null });
+    expect(level).not.toHaveProperty("rain");
+    store.undo();
+    store.undo();
+    expect(level).not.toHaveProperty("rain");
+  });
   it("setCeilingEverywhere is one undo step each way and leaves rock and other heights alone", () => {
     const { store, level } = fresh();
     level.cells.solid.fill(1);

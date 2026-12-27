@@ -45,7 +45,7 @@ afterEach(() => { vi.useRealTimers(); });
 describe("resting", () => {
   it("heals fully over the turns (1 HP a turn), then ends complete; ticks run in turn-based mode too", async () => {
     vi.useFakeTimers();
-    const { s, rests, logs } = await setup([room()], { mode: "turnBased", tickMs: 50 });
+    const { s, rests, logs } = await setup([room({ turnMs: 0 })], { mode: "turnBased", tickMs: 50 });
     expect(await s.act("interact")).toBe(true);
     expect(rests.map((e) => e.phase)).toEqual(["start"]);
     expect(rests[0]).toMatchObject({ id: "rp", name: "Rest point", x: 2, z: 1, done: 0, turns: 6, total: 0, usesLeft: null });
@@ -61,6 +61,62 @@ describe("resting", () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(rests).toHaveLength(n);
     s.destroy();
+  });
+
+  it("turns pass at the rest point's own turn time in every mode, then idle turns go back to the tick length", async () => {
+    for (const mode of ["turnBased", "realtime", "auto"] as const) {
+      vi.useFakeTimers();
+      const { s, rests } = await setup([room({ turns: 30, turnMs: 1000 })], { mode, tickMs: 50 });
+      const turns = () => rests.filter((e) => e.phase === "turn").length;
+      await s.act("interact");
+      await vi.advanceTimersByTimeAsync(900);
+      expect(turns()).toBe(0);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(turns()).toBe(1);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(turns()).toBe(3);
+      await s.act("interact"); // gets up, using no turn
+      expect(rests[rests.length - 1]).toMatchObject({ phase: "end", reason: "input", turns: 30 });
+      const before = s.getState().turn;
+      await vi.advanceTimersByTimeAsync(220);
+      if (mode === "turnBased") expect(s.getState().turn).toBe(before);
+      else expect(s.getState().turn - before).toBeGreaterThanOrEqual(3);
+      s.destroy();
+      vi.useRealTimers();
+    }
+  });
+
+  it("the party turns to the rest point's Facing when the rest starts, in first person only, using no turn", async () => {
+    const facing = (s: { getState(): { facing: number } }) => s.getState().facing;
+    for (const f of [0, 1, 2, 3] as const) {
+      const l = room();
+      l.objects.find((o) => o.id === "rp")!.facing = f;
+      const { s, rests } = await setup([l]);
+      const turn = s.getState().turn;
+      await s.act("interact");
+      expect(facing(s)).toBe(f);
+      expect(s.getState().turn).toBe(turn + 1); // the interact's own
+      expect(rests.map((e) => e.phase)).toEqual(["start"]);
+      s.destroy();
+    }
+    const l = room();
+    l.objects.find((o) => o.id === "rp")!.facing = 2;
+    const back = await setup([l], { graphics: { cameraOffsetZ: 2 } as never });
+    await back.s.act("interact");
+    expect(facing(back.s)).toBe(0);
+    back.s.destroy();
+    // A refused rest turns nobody: used up by the first one, then faced again.
+    const m = room({ uses: 1 });
+    m.objects.find((o) => o.id === "rp")!.facing = 2;
+    const refused = await setup([m]);
+    await refused.s.act("interact");
+    await refused.s.act("turnLeft");
+    await refused.s.act("turnLeft");
+    refused.rests.length = 0;
+    await refused.s.act("interact");
+    expect(refused.rests.map((e) => e.phase)).toEqual(["refused"]);
+    expect(facing(refused.s)).toBe(0);
+    refused.s.destroy();
   });
 
   it("a dice heal is rolled once and shared over the turns", async () => {
@@ -142,11 +198,26 @@ describe("resting", () => {
 });
 
 describe("refusals and uses", () => {
-  it("full HP is refused and spends nothing", async () => {
-    const { s, rests, logs } = await setup([room({ uses: 1 })], { party: { maxHp: 10, stats: { ac: 30 } } });
+  it("at full HP the party can still rest: every turn passes, nothing heals, and it spends a use", async () => {
+    const { s, rests, logs } = await setup([room({ uses: 1, turns: 3 })], { party: { maxHp: 10, stats: { ac: 30 } } });
     await s.act("interact");
-    expect(rests).toEqual([expect.objectContaining({ phase: "refused", reason: "fullhp", usesLeft: 1, done: 0, healed: 0, total: 0 })]);
-    expect(logs).toContain("You don't need to rest");
+    expect(rests).toEqual([expect.objectContaining({ phase: "start", usesLeft: 0, turns: 3 })]);
+    s.pause();
+    for (let i = 0; i < 3; i++) await s.step("wait");
+    expect(rests.filter((e) => e.phase === "turn").map((e) => [e.done, e.healed])).toEqual([[1, 0], [2, 0], [3, 0]]);
+    expect(rests[rests.length - 1]).toMatchObject({ phase: "end", reason: "complete", done: 3, total: 0 });
+    expect(logs).toContain("You finish resting.");
+    expect(hp(s)).toBe(10);
+    s.destroy();
+  });
+
+  it("reaching full HP partway doesn't end the rest", async () => {
+    const { s, rests } = await setup([room({ heal: "20", turns: 4 })]); // 5 a turn, 6 missing
+    await s.act("interact");
+    s.pause();
+    for (let i = 0; i < 4; i++) await s.step("wait");
+    expect(rests.filter((e) => e.phase === "turn").map((e) => e.healed)).toEqual([5, 1, 0, 0]);
+    expect(rests[rests.length - 1]).toMatchObject({ phase: "end", reason: "complete", done: 4, total: 6 });
     s.destroy();
   });
 

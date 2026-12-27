@@ -14,7 +14,7 @@ import {
 import { mergeItems, normaliseItem, itemIdsOf } from "./items";
 import { BUILTIN_FLUIDS, customFluidDefaults, effectiveFluids, isDefaultFluids, MAX_FLUID_TYPES, newCustomFluidId, normaliseFluidLook, normaliseFluidLooks, normaliseFluids, type FluidLook, type FluidTypeDef } from "./fluids";
 import { atlasCatalogue, ITEM_FRAME_NAMES } from "./quality";
-import { applyPatch, History, type Patch } from "./history";
+import { type LevelSkySettings, applyPatch, History, type Patch } from "./history";
 import { levelPalette, MAX_PALETTE_COLORS, normaliseHex, normalisePalette, PALETTE } from "../palette";
 import { recolourLevel } from "./paletteRemap";
 import type { NewLevelSettings } from "./levelSettings";
@@ -29,6 +29,7 @@ import { nextUnusedEvent, objectEvents, oppositeAction } from "../traps/linkEven
 import { isGate } from "../traps/gates";
 import type { QuarterTurns } from "./cellRotation";
 import { TOP_NONE } from "./cellTops";
+import { normaliseRain, type RainSettings } from "./rain";
 import { MAX_SKIES, normaliseSkyWalls, SKY_CEIL, type SkyDef } from "./sky";
 import { clampAmbient } from "./lights";
 import { pruneRoomGraph, type GeneratedLevel } from "./roomGraph";
@@ -61,6 +62,10 @@ export interface PendingFurnish { levelId: string; theme: string; avoid: string[
 
 /** A random 32-bit seed for a brush stroke's "random" rotations (kept here so the ops stay deterministic). */
 const randomSeed = (): number => (Math.random() * 0x100000000) >>> 0;
+
+/** A level's sky settings as an undo step holds them: only the ones that are set. */
+const skySettings = ({ skyId, skyWalls, hideOuterWalls, rain }: LevelSkySettings): LevelSkySettings =>
+  ({ ...(skyId ? { skyId } : {}), ...(skyWalls ? { skyWalls } : {}), ...(hideOuterWalls ? { hideOuterWalls } : {}), ...(rain ? { rain: { ...rain } } : {}) });
 
 export class EditorStore {
   project: Project;
@@ -1263,16 +1268,23 @@ export class EditorStore {
 
   // ── Sky ────────────────────────────────────────────────────────────────────────
 
-  /** Pick a level's sky (`null` = none) and/or its extra sky wall rows (0 = none). Undoable. */
-  setLevelSky(id: string, patch: { skyId?: string | null; skyWalls?: number }): void {
+  /**
+   * Pick a level's sky (`null` = none), its extra sky wall rows (0 = none), whether its outer walls are hidden and/or
+   * its rain (`null` = none). Undoable.
+   */
+  setLevelSky(id: string, patch: { skyId?: string | null; skyWalls?: number; hideOuterWalls?: boolean; rain?: RainSettings | null }): void {
     const l = this.levelById(id);
     if (!l) return;
-    const before = { ...(l.skyId ? { skyId: l.skyId } : {}), ...(l.skyWalls ? { skyWalls: l.skyWalls } : {}) };
-    const skyId = patch.skyId === undefined ? l.skyId : (patch.skyId ?? undefined);
-    const skyWalls = patch.skyWalls === undefined ? l.skyWalls : normaliseSkyWalls(patch.skyWalls);
-    if (skyId === l.skyId && skyWalls === l.skyWalls) return;
-    const after = { ...(skyId ? { skyId } : {}), ...(skyWalls ? { skyWalls } : {}) };
-    const change: Patch = { label: "level sky", levelId: id, sky: { before, after } };
+    const before = skySettings(l);
+    const after = skySettings({
+      skyId: patch.skyId === undefined ? l.skyId : (patch.skyId ?? undefined),
+      skyWalls: patch.skyWalls === undefined ? l.skyWalls : normaliseSkyWalls(patch.skyWalls),
+      hideOuterWalls: (patch.hideOuterWalls ?? l.hideOuterWalls) ? true : undefined,
+      rain: patch.rain === undefined ? l.rain : normaliseRain(patch.rain),
+    });
+    if (JSON.stringify(before) === JSON.stringify(after)) return;
+    const label = patch.rain !== undefined ? "level rain" : patch.hideOuterWalls !== undefined ? "level outer walls" : "level sky";
+    const change: Patch = { label, levelId: id, sky: { before, after } };
     applyPatch(l, change, "redo");
     this.commit(change);
   }
@@ -1342,6 +1354,10 @@ export class EditorStore {
       patch.background = { before: l.background, after: bg };
       if (bg) l.background = bg;
       else delete l.background;
+    }
+    if (r.rain !== l.rain) {
+      patch.sky = { before: skySettings(l), after: skySettings({ ...l, rain: r.rain }) };
+      l.rain = r.rain;
     }
     if (r.rooms !== l.rooms) {
       patch.rooms = { before: structuredClone(l.rooms), after: structuredClone(r.rooms) };

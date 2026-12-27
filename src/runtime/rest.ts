@@ -4,13 +4,13 @@
  */
 import type { CellRef, Level, PlacedObject } from "../model/types";
 import { isValidDice } from "../traps/dice";
-import { dormantOf, isRestPoint } from "../traps/registry";
+import { dormantOf, isRestPoint, REST_TURN_MS_DEFAULT, REST_TURN_MS_MAX } from "../traps/registry";
 import { effectiveDisplay, mountWallCell } from "../traps/target";
 
 /** Why a rest ended. */
 export type RestStopReason = "complete" | "input" | "attacked" | "damaged" | "combat" | "ambush" | "death" | "levelchange" | "reset" | "talk";
 /** Why a rest was refused. */
-export type RestRefusal = "combat" | "damaged" | "used" | "fullhp";
+export type RestRefusal = "combat" | "damaged" | "used";
 /** The `rest` event's phase. */
 export type RestPhase = "start" | "turn" | "end" | "refused";
 /** A monster an ambush spawned (the `rest` event's `monsters`). */
@@ -24,6 +24,8 @@ export interface RestAmbusher {
 
 export interface RestParams {
   turns: number;
+  /** Milliseconds per rest turn; 0 = the project's tick length. */
+  turnMs: number;
   /** HP over the whole rest ("" = full). */
   heal: string;
   /** 0 = unlimited. */
@@ -35,11 +37,12 @@ export interface RestParams {
 const intIn = (v: unknown, lo: number, hi: number, d: number) =>
   typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d;
 
-/** A rest point's params, rounded and clamped to their ranges (defaults 6 turns, full heal, unlimited, 1 in 6). */
+/** A rest point's params, rounded and clamped to their ranges (defaults 6 turns of half a second, full heal, unlimited, 1 in 6). */
 export function restParamsOf(o: Pick<PlacedObject, "props">): RestParams {
   const h = o.props.heal;
   return {
-    turns: intIn(o.props.turns, 1, 24, 6),
+    turns: intIn(o.props.turns, 1, Number.MAX_SAFE_INTEGER, 6),
+    turnMs: intIn(o.props.turnMs, 0, REST_TURN_MS_MAX, REST_TURN_MS_DEFAULT),
     heal: typeof h === "string" && h.trim() !== "" && isValidDice(h.trim()) ? h.trim() : "",
     uses: intIn(o.props.uses, 0, 99, 0),
     ambushChance: intIn(o.props.ambushChance, 0, 6, 1),
@@ -68,12 +71,11 @@ export function ambushTemplates(level: Pick<Level, "links" | "objects">, restId:
   return out;
 }
 
-/** Why the party can't rest now, or null. Checked in this order: engaged, hurt this turn, no uses left, full HP. */
-export function restRefusal(i: { engaged: boolean; hurt: boolean; usesLeft: number | null; hp: number; maxHp: number }): RestRefusal | null {
+/** Why the party can't rest now, or null. Checked in this order: engaged, hurt this turn, no uses left. Full HP is no reason: the party may rest to pass the time. */
+export function restRefusal(i: { engaged: boolean; hurt: boolean; usesLeft: number | null }): RestRefusal | null {
   if (i.engaged) return "combat";
   if (i.hurt) return "damaged";
   if (i.usesLeft === 0) return "used";
-  if (i.hp >= i.maxHp) return "fullhp";
   return null;
 }
 

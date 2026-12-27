@@ -2,8 +2,12 @@ import { useState } from "react";
 import { skyFaceFromFile } from "../../engine/skyTexture";
 import { isSectionOpen } from "../../model/layoutPrefs";
 import { pickFiles } from "../../model/persistence";
+import { levelPalette } from "../../palette";
+import { DEFAULT_RAIN, MAX_RAIN_AMOUNT, MAX_RAIN_SPEED, type RainSettings } from "../../model/rain";
 import { levelSky, matchSkyFiles, MAX_SKIES, MAX_SKY_WALLS, SKY_FACE_LABELS, SKY_FACES, type SkyDef, type SkyFace } from "../../model/sky";
 import type { EditorStore } from "../../model/store";
+import { Checkbox } from "../controls/Checkbox";
+import { PaletteColorPicker } from "../controls/PaletteColorPicker";
 import { InlineRename } from "../controls/InlineRename";
 import { NumberRow } from "../controls/NumberRow";
 import { Row } from "../controls/Panel";
@@ -64,6 +68,9 @@ export default function SkyPanel({ store }: { store: EditorStore }) {
   };
   const clear = (s: SkyDef, face: SkyFace) => store.updateSky(s.id, { faces: Object.fromEntries(SKY_FACES.filter((f) => f !== face && s.faces[f]).map((f) => [f, s.faces[f]])) });
 
+  const rain = level.rain;
+  const setRain = (patch: Partial<RainSettings>) => store.setLevelSky(level.id, { rain: { ...DEFAULT_RAIN, ...rain, ...patch } });
+
   return (
     <Section title="Sky" summary={sky ? sky.name : "none"} open={isSectionOpen(store.layout, "level.sky")} onToggle={(open) => store.setSectionOpen("level.sky", open)}>
       <Row label="Sky" title={`The sky "${level.name}" shows where its cells have no ceiling (paint them with the brush's Open sky)`}>
@@ -101,6 +108,21 @@ export default function SkyPanel({ store }: { store: EditorStore }) {
         label="Sky wall height" unit="rows" title="Extra rows of wall above the ceiling line around open sky cells"
         value={level.skyWalls ?? 0} min={0} max={MAX_SKY_WALLS} onChange={(v) => store.setLevelSky(level.id, { skyWalls: v })}
       />
+      <Checkbox
+        label="Hide outer walls" checked={!!level.hideOuterWalls} title="Don't draw the walls at the edge of the map, so the sky or the background colour shows there. They still block the way. The straight-down view keeps showing them"
+        onChange={(on) => store.setLevelSky(level.id, { hideOuterWalls: on })}
+      />
+      <Checkbox
+        label="Rain" checked={!!rain} title="Rain falls over this level's open sky cells, in the preview, the game and Tilt. It only changes how the level looks"
+        onChange={(on) => (on ? setRain({}) : store.setLevelSky(level.id, { rain: null }))}
+      />
+      {rain && (
+        <>
+          <NumberRow label="Rain amount" unit="drops" title="Drops in the air for each cell of floor and cell of height" value={rain.amount} min={1} max={MAX_RAIN_AMOUNT} onChange={(v) => setRain({ amount: v })} />
+          <NumberRow label="Rain speed" unit="cells/s" title="How fast the drops fall" value={rain.speed} min={1} max={MAX_RAIN_SPEED} onChange={(v) => setRain({ speed: v })} />
+          <Row label="Rain colour"><PaletteColorPicker value={rain.colour} palette={levelPalette(level)} onChange={(h) => h && setRain({ colour: h })} /></Row>
+        </>
+      )}
       <div className={base.row}>
         <button onClick={() => store.setCeilingEverywhere(true)} title="Open every floor cell of this level to the sky">Open sky everywhere</button>
         <button onClick={() => store.setCeilingEverywhere(false)} title="Give every open sky cell of this level a normal ceiling again">Ceiling everywhere</button>

@@ -15,7 +15,7 @@ import type { CellRef, Facing, LevelGraph, Room, RoomGraphNode } from "../model/
 
 /** atomic's rooms keep at most this many editor ids; the shared Passage takes the next one (≤ 255). */
 const MAX_ROOMS = 254;
-/** Height steps are clamped to the editor's range. */
+/** Generated caves keep their height steps within this (painted cells can go further: MAX_HEIGHT_STEPS). */
 const MAX_STEP = 8;
 
 const texData = (t: { image: { data: unknown } } | undefined): Uint8Array | null =>

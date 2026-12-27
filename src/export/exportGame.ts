@@ -38,7 +38,7 @@ import { DEFAULT_CEIL, DEFAULT_FLOOR, DEFAULT_WALL, itemBrushesFor, type AtlasBu
  * So is `graphics.cornerShading` (0..1, absent = 0).
  * `graphics.mipmaps` (boolean, absent = off), `graphics.underwater` (0..1, absent = 1) and `graphics.underwaterSway`
  * (boolean, absent = on) are optional with no version bump; older runtimes ignore them.
- * `Roguelike.graph` is optional with no version bump.
+ * `Roguelike.graph`, `Roguelike.hideOuterWalls` and `Roguelike.rain` are optional with no version bump.
  */
 export const GAME_EXPORT_VERSION = 11;
 
@@ -70,6 +70,10 @@ export interface RoguelikeLevelExt {
   skyId?: string;
   /** Extra wall rows (1..4) above the ceiling line around open sky cells. Absent = none. */
   skyWalls?: number;
+  /** The walls at the edge of the map aren't drawn (they still block). Absent = drawn. */
+  hideOuterWalls?: true;
+  /** Rain over the open sky cells (Level.rain). Absent = none. */
+  rain?: Level["rain"];
 }
 
 export interface GameExport {
@@ -209,6 +213,8 @@ async function exportLevel(project: Project, level: Level, atlas?: AtlasBundle):
         ...(level.graph ? { graph: structuredClone(level.graph) } : {}),
         ...(levelSky(project.skies, level) ? { skyId: level.skyId } : {}),
         ...(level.skyWalls ? { skyWalls: level.skyWalls } : {}),
+        ...(level.hideOuterWalls ? { hideOuterWalls: true as const } : {}),
+        ...(level.rain ? { rain: { ...level.rain } } : {}),
       },
     };
   } finally {

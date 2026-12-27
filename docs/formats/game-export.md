@@ -65,6 +65,8 @@ interface RoguelikeLevelExt {
   ambientLight?: number;     // brightness without lights, 0..1; written only when below 1, no version bump. The lights are furniture props (section 5)
   skyId?: string;            // v11: the sky shown over open sky cells (ceilH -128), an id in `skies`; absent = none
   skyWalls?: number;         // v11: extra wall rows (1–4) above the ceiling line around open sky cells; absent = none
+  hideOuterWalls?: true;     // the walls at the edge of the map aren't drawn (they still block); absent = drawn, no version bump. `paintMap` and the cells don't change: a host with its own renderer leaves them out itself
+  rain?: { amount: number; speed: number; colour: string }; // rain over open sky cells (section 4.6d); absent = none, no version bump
 }
 ```
 
@@ -74,14 +76,14 @@ block's `rooms`; an older runtime ignores it. A host reads it through `getRoomGr
 rather than parsing the block.
 
 NPCs are exported like any other object (`kind: "npc"`, with their `props`, `props.dialogue` included); the runtime
-reads their props with the defaults above and cleans the dialogue when a talk opens. A line's `opening` and `choicesAt`
-are optional (no version bump). An older runtime ignores `opening`, so replies count as openings: it plays the same
-whenever a real opening holds, and otherwise may open with a reply instead of "has nothing to say"; it also drops lines
-past 32. Objects in the export keep their `props` unchanged, so each billboard's `props.effects` stack, `props.tint` /
-`props.tintStrength` and a monster's `props.deathEffect` travel with it (the runtime cleans a death effect when it reads
-it, like a stack); the runtime cleans a stack when it draws it, so a hand-edited export can't break the shader (unknown
-types are dropped, settings clamped). The player start's stack is also copied to `playerStart.effects` for the party
-sprite.
+reads their props with the defaults above and cleans the dialogue when a talk opens. A line's `opening`, `choicesAt` and
+`next` are optional (no version bump). An older runtime ignores `next`: the talk ends after that line. It also ignores
+`opening`, so replies count as openings: it plays the same whenever a real opening holds, and otherwise may open with a
+reply instead of "has nothing to say"; it also drops lines past 32. Objects in the export keep their `props` unchanged,
+so each billboard's `props.effects` stack, `props.tint` / `props.tintStrength` and a monster's `props.deathEffect`
+travel with it (the runtime cleans a death effect when it reads it, like a stack); the runtime cleans a stack when it
+draws it, so a hand-edited export can't break the shader (unknown types are dropped, settings clamped). The player
+start's stack is also copied to `playerStart.effects` for the party sprite.
 
 `depth` is additive (the version is unchanged): the runtime uses it when it's an integer 1–99, else the level's 1-based
 position in `levels`.

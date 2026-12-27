@@ -1,3 +1,4 @@
+import type { RainSettings } from "./rain";
 import type { DamageType } from "./damage";
 import type { RotationChoice } from "./cellRotation";
 import type { FluidLook, FluidTypeDef } from "./fluids";
@@ -193,6 +194,10 @@ export interface Level {
   skyId?: string;
   /** Extra wall rows (1..4) above the ceiling line around sky cells. Absent = none. */
   skyWalls?: number;
+  /** Don't draw the walls at the edge of the map (they still block). Absent = drawn. */
+  hideOuterWalls?: true;
+  /** Rain over the open sky cells (see src/model/rain.ts). Absent = none. Cleaned on load. */
+  rain?: RainSettings;
 }
 
 export interface LevelDefaultTextures {
@@ -282,11 +287,11 @@ export interface GraphicsSettings {
   cameraMoveMs?: number;
   /** Linear camera: ms for a 90 degree turn (constant angular speed). */
   cameraTurnMs?: number;
-  /** First-person camera offset in cells from the default eye, in the camera's frame: right. Missing = 0; clamped to -1..1. */
+  /** First-person camera offset in cells from the default eye, in the camera's frame: right. Missing = 0; clamped to -10..10. */
   cameraOffsetX?: number;
-  /** Camera offset up, in cells (the eye stays 0.1..2.9 cells high). Missing = 0. */
+  /** Camera offset up, in cells (the eye stays 0.1..10 cells high). Missing = 0. */
   cameraOffsetY?: number;
-  /** Camera offset back, in cells; clamped to -1..1. Missing = 0. */
+  /** Camera offset back, in cells; clamped to -10..10. Missing = 0. */
   cameraOffsetZ?: number;
   /** Draw the cell tops (caps seen from above) in play. They only show with a camera above the ceiling. Absent = on. */
   drawTops?: boolean;

@@ -161,17 +161,20 @@ solid wall there. Selecting one in the editor shows its range square. See sectio
 
 *Link events:* — (session-side)
 
-`name` (blank = "Rest point"; shown in the log and the `rest` event), `turns` (1–24, default 6), `heal` (dice for the HP
+`name` (blank = "Rest point"; shown in the log and the `rest` event), `turns` (1 or more, no upper limit, default 6),
+`turnMs` (**Turn time**: milliseconds per rest turn, up to 60000, default 500, also for rest points saved without it;
+0 = the Gameplay panel's Tick), `heal` (dice for the HP
 healed over the whole rest; **blank = full**, the default), `uses` (0–99, 0 = unlimited, the default) and `ambushChance`
 (0–6 in 6, per rest turn, default 1). The party **rests over several turns** at it: interact with it (F facing it, a
 click on it near or within Click range, or F standing on it with nothing else faced). Each rest turn heals a share of
 the heal (the shares sum to it) while monsters keep moving; a rest point's links name its **ambush templates** (dormant
 monsters; section 6.5), and each rest turn may spawn a copy of each near the party.
 
-Refused during a fight or with a hostile monster engaged, right after the party was hurt, with no uses left, or at full
-HP. It has no simulator state, is never triggered, and nothing links into it. Drawn by default as a billboard
-(placeholder glyph ☼); Display as = wall mounts it on the wall opposite its Facing, or draws a billboard if there is no
-solid wall there; both are clickable. See section 7 "Rest points" and the `rest` event (section 11.6).
+Refused during a fight or with a hostile monster engaged, right after the party was hurt, or with no uses left. At full
+HP the party can still rest, to pass the time: all the turns pass, a use is spent and ambushes are rolled. It has no
+simulator state, is never triggered, and nothing links into it. Drawn by default as a billboard (placeholder glyph ☼);
+Display as = wall mounts it on the wall opposite its Facing, or draws a billboard if there is no solid wall there; both
+are clickable. See section 7 "Rest points" and the `rest` event (section 11.6).
 
 ### `glyph`
 

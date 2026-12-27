@@ -1233,3 +1233,29 @@ describe("the project's texture pack (no version bump)", () => {
     for (const bad of [undefined, null, "p1", {}, { id: "", name: "x" }, { id: 3, name: "x" }, { id: "p1" }]) expect(load(bad)).not.toHaveProperty("texturePack");
   });
 });
+
+describe("hidden outer walls", () => {
+  it("round-trips; absent and bad values mean drawn", () => {
+    const p = createProject();
+    expect(projectFromJson(projectToJson(p)).levels[0]).not.toHaveProperty("hideOuterWalls");
+    p.levels[0].hideOuterWalls = true;
+    const raw = JSON.parse(projectToJson(p));
+    expect(projectFromJson(JSON.stringify(raw)).levels[0].hideOuterWalls).toBe(true);
+    for (const bad of [false, 1, "true", null]) {
+      raw.levels[0].hideOuterWalls = bad;
+      expect(projectFromJson(JSON.stringify(raw)).levels[0]).not.toHaveProperty("hideOuterWalls");
+    }
+  });
+});
+
+describe("rain", () => {
+  it("round-trips and is cleaned on load; absent = none", () => {
+    const p = createProject();
+    expect(projectFromJson(projectToJson(p)).levels[0]).not.toHaveProperty("rain");
+    p.levels[0].rain = { amount: 7, speed: 9, colour: "#55ffff" };
+    const raw = JSON.parse(projectToJson(p));
+    expect(projectFromJson(JSON.stringify(raw)).levels[0].rain).toEqual(p.levels[0].rain);
+    raw.levels[0].rain = "heavy";
+    expect(projectFromJson(JSON.stringify(raw)).levels[0]).not.toHaveProperty("rain");
+  });
+});

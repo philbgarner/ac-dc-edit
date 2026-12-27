@@ -28,14 +28,14 @@ link source or target (section 6.5). A falling block that seals its cell shoves 
 conditions", "⚠ \<k>" when the dialogue has problems, and an **Edit dialogue…** button (disabled while the preview
 runs). The button opens a large modal, "Dialogue: \<name>", with a flow chart of the whole conversation on the left and
 a side panel on the right. Talking to the NPC plays the **first line on Start whose condition holds**; the other lines
-(replies) play only when a choice leads to them. The chart reads as a tree:
+(replies) play only when another line or a choice leads to them. The chart reads as a tree:
 - **Start** ("Start: talks open with"): one numbered row per opening line, in priority order, each wired to its line.
   Reorder the priority with ▲ / ▼ here, or in the side panel for an opening or for Start. Ids stay, so jumps and played
   lines keep working. The last row, **+ new opening**, has a pin to drag from.
 - **Dialogue blocks** (lines): a header with the id, after the priority number for an opening, a **Once** badge when
   set, and the first page as a title (40 characters, or "(no text)"). On the left an **if** pin (the condition; a reply
-  shows it only when a condition is already wired) and an enter pin (where choices and Start arrive); on the right one
-  output, to the line's choices block.
+  shows it only when a condition is already wired) and an enter pin (where lines, choices and Start arrive); on the
+  right one output, to the line's choices block or straight to the line that follows.
 - **Choices blocks**: one per line that has choices, with one output pin per choice. A choice that ends the talk shows
   "ends talk" and has no wire; one whose target line is gone shows "missing line" in orange. An action shows as "[buy]".
 - **Comparators** test one quest token, read "gold ≥ 10" or "met is set", and have one output pin. **AND / OR / NOT
@@ -45,8 +45,10 @@ Wires are drawn as square routes with corners and an arrowhead at the entry pin,
 there is a way; they are worked out from where the blocks are and are not saved.
 
 Dragging a wire builds the conversation:
-- **A dialogue block's output** to empty space creates its choices block, with one choice. A line has at most one, and
-  its output goes nowhere else.
+- **A dialogue block's output** to empty space creates its choices block, with one choice. Dropped anywhere on another
+  dialogue block it leads **straight to that block**: the player goes on to it after the last page, with no choice to
+  make. A line has a choices block or one such wire, not both: giving a wired line choices puts the wire on the first
+  choice. Without either, the talk ends after the line.
 - **A choice** to empty space creates the next dialogue block there, connected and not on Start; dropped anywhere on a
   dialogue block (its own included) it connects to that block. Dragging a wired choice re-points it; the old target
   stays.
@@ -56,15 +58,16 @@ Dragging a wire builds the conversation:
   matches.
 
 Wires that can't connect (a condition into an enter pin, a gate into itself or into a loop, a duplicate input, a full
-gate) are refused while dragging. A refused drop says why in the toolbar: a dialogue block's output on another block, a
-second choices block, a choice on Start, a condition node or another choices block, a condition on a reply, or a new
-line past the cap. A drop within 24 pixels of its pin creates nothing.
+gate) are refused while dragging. A refused drop says why in the toolbar: a dialogue block's output on Start, a
+condition node or another line's choices block, the output of a block that has choices, a choice on Start, a condition
+node or another choices block, a condition on a reply, or a new line past the cap. A drop within 24 pixels of its pin
+creates nothing.
 
-Select a block or wire and press Delete or Backspace to remove it. A choice without its wire ends the talk. A line
-without its wire from Start is off Start. A deleted condition wire leaves the line always matching. A deleted dialogue
-block takes its choices block along, choices that led to it end the talk, and the lines after it stay. A deleted choices
-block takes all its choices; the wire to it can't be deleted by itself. A deleted condition node leaves every gate and
-line it fed (those lines then always match). Start can't be deleted.
+Select a block or wire and press Delete or Backspace to remove it. A choice, or a line, without its wire ends the talk.
+A line without its wire from Start is off Start. A deleted condition wire leaves the line always matching. A deleted
+dialogue block takes its choices block along, lines and choices that led to it end the talk, and the lines after it
+stay. A deleted choices block takes all its choices; the wire to it can't be deleted by itself. A deleted condition node
+leaves every gate and line it fed (those lines then always match). Start can't be deleted.
 
 The toolbar has **Add opening line** (up to 64 lines in a conversation), **Add comparator**, **AND**, **OR**, **NOT**
 (up to 64 condition nodes; the buttons are disabled at the caps; new blocks appear in the middle of the view),
@@ -80,9 +83,10 @@ Clicking a block edits it in the side panel:
 - **Start**: the opening lines, with ▲ / ▼ and ✕ (**Take off Start**).
 - **Line**: **Text** (blank lines split it into pages, which the host pages through; quest tokens in braces are filled
   in, see below) and **Once** ("Only once (skipped after it has played)"; the NPC remembers the lines it has played,
-  saved in checkpoints; hidden for a reply unless it is set). Then **Add choices** when it has none, **Take off Start**
-  or **Put on Start** (which makes it last in priority), **Delete line**, and ▲ / ▼ for an opening. A line taken off
-  Start keeps its condition and Once, but a jump ignores both (and marks the line played).
+  saved in checkpoints; hidden for a reply unless it is set). Without choices, **Leads to** shows the line that follows,
+  with **New line** when there is none and **End talk** to unwire it. Then **Add choices** when it has none, **Take off
+  Start** or **Put on Start** (which makes it last in priority), **Delete line**, and ▲ / ▼ for an opening. A line taken
+  off Start keeps its condition and Once, but a jump ignores both (and marks the line played).
 - **Choices** (up to 4): for each a **Label**, an optional **Token** change (None, set, increment, decrement, clear,
   with a key and, except for clear, a value; a blank value means `true` for set and 1 for increment/decrement), an
   optional **Action** for the game (None, Buy, Sell, or Other with a name of your own; the runtime sends it as
@@ -127,16 +131,17 @@ Ctrl+Y work inside the modal, but the map's other shortcuts (Delete, copy, paste
 or ✕ closes it; it also closes when the preview starts or the NPC goes (deleted, or undone past its placement).
 
 Under the side panel the editor lists the problems, and blocks with a problem get an orange dashed outline: a line with
-no text; braces in a text or label that can't be read; a choice that leads to a missing line; a line that never plays
-(it isn't on Start and nothing on Start leads to it); no line on Start; a comparator with no token key, with no value,
-or with a number operator and a value that isn't a number; a gate with no inputs or in a loop (it never holds); and a
-condition node not connected to any line. Talking to an NPC with no line on Start whose condition holds logs "\<name>
-has nothing to say." (no talk opens, no turn passes).
+no text; braces in a text or label that can't be read; a line or choice that leads to a missing line; lines that lead
+round in a circle with no choice on the way (the talk never ends by itself); a line that never plays (it isn't on Start
+and nothing on Start leads to it); no line on Start; a comparator with no token key, with no value, or with a number
+operator and a value that isn't a number; a gate with no inputs or in a loop (it never holds); and a condition node not
+connected to any line. Talking to an NPC with no line on Start whose condition holds logs "\<name> has nothing to say."
+(no talk opens, no turn passes).
 
 **Talking.** In play the party talks by clicking the NPC (adjacent, or within the click range and in view), by
 interacting while facing it, or by walking into it. None of these takes a turn, and no talk can open during a fight
 ("Not now: you're in a fight"; walking into it then logs "\<name> is in the way"). While a talk is open the game holds:
 no turn passes, the idle clock stops (even mid-rest), and actions are refused until the host closes it (section 11.5,
-`answerTalk` / `endTalk`). Talking to an NPC gets the party up from a rest (section 7, "Rest points"). Since walking
-into an NPC talks rather than swapping places, keep NPCs out of one-wide chokepoints, or give them Stay or a small leash
-away from them: an NPC in a one-wide corridor holds the party up until it ambles on.
+`answerTalk` / `continueTalk` / `endTalk`). Talking to an NPC gets the party up from a rest (section 7, "Rest points").
+Since walking into an NPC talks rather than swapping places, keep NPCs out of one-wide chokepoints, or give them Stay or
+a small leash away from them: an NPC in a one-wide corridor holds the party up until it ambles on.

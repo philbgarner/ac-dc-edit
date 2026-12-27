@@ -1,7 +1,7 @@
 import type { FluidLook, Level, LevelDefaultTextures, LevelGraph, Link, PlacedObject, Room } from "./types";
 import { applyCellPatch, type CellPatch } from "./ops";
 
-export type LevelSkySettings = Pick<Level, "skyId" | "skyWalls">;
+export type LevelSkySettings = Pick<Level, "skyId" | "skyWalls" | "hideOuterWalls" | "rain">;
 
 /**
  * One undoable step. Cell edits are stored as sparse before/after values;
@@ -27,7 +27,7 @@ export interface Patch {
   fluidLooks?: { before: Record<string, Partial<FluidLook>> | undefined; after: Record<string, Partial<FluidLook>> | undefined };
   /** A level's room graph change (undefined = none). */
   graph?: { before: LevelGraph | undefined; after: LevelGraph | undefined };
-  /** A level's sky and extra sky wall rows change (undefined = unset). */
+  /** A level's sky, extra sky wall rows, hidden outer walls and rain change (undefined = unset). */
   sky?: { before: LevelSkySettings; after: LevelSkySettings };
   /**
    * A compound step over several levels (e.g. "palette on every level"): each member is applied
@@ -79,6 +79,10 @@ export function applyPatch(level: Level, patch: Patch, direction: "undo" | "redo
     else delete level.skyId;
     if (s.skyWalls) level.skyWalls = s.skyWalls;
     else delete level.skyWalls;
+    if (s.hideOuterWalls) level.hideOuterWalls = true;
+    else delete level.hideOuterWalls;
+    if (s.rain) level.rain = s.rain;
+    else delete level.rain;
   }
 }
 

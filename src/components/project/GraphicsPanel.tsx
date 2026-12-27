@@ -5,7 +5,7 @@ import { clampBumpAmount, clampCornerShading, DEFAULT_GRAPHICS } from "../../mod
 import { clampUnderwater } from "../../model/underwater";
 import { DEFAULT_LOOK_DOWN, DEFAULT_LOOK_UP } from "../../model/cameraPitch";
 import { firstPersonView, TILE_SIZE } from "../../engine/liveLevel";
-import { eyeFromOffset, MAX_OFFSET_SIDE_CELLS, MAX_OFFSET_Y_CELLS, MIN_OFFSET_Y_CELLS, offsetToTenths, tenthsToOffset } from "../../model/cameraOffset";
+import { eyeFromOffset, MAX_EYE_CELLS, MAX_OFFSET_SIDE_CELLS, MAX_OFFSET_Y_CELLS, MIN_EYE_CELLS, MIN_OFFSET_Y_CELLS, offsetToTenths, tenthsToOffset } from "../../model/cameraOffset";
 import { Checkbox } from "../controls/Checkbox";
 import { Panel, Row } from "../controls/Panel";
 import { NumberRow } from "../controls/NumberRow";
@@ -91,7 +91,7 @@ export default function GraphicsPanel({ store }: { store: EditorStore }) {
         />
         <div className={base.muted}>Eye: {eye.height} up, {eye.back} back, {eye.side} right</div>
         <div className={base.help}>
-          A large offset can put the camera inside a wall or outside the map. Right and back are limited to 1 cell; the eye stays between 0.1 and 2.9 cells high.
+          A large offset can put the camera inside a wall or outside the map. Right and back go up to {MAX_OFFSET_SIDE_CELLS} cells; the eye stays between {MIN_EYE_CELLS} and {MAX_EYE_CELLS} cells high. Nothing further from the camera than twice Fog far is drawn, so raise Fog far for a distant camera.
         </div>
         <NumberRow
           label="Wall offset" unit="tenths of a cell" title="Walls are lit as if this much further away than the floor in front of them, so a wall at the end of a corridor bands with its neighbours"

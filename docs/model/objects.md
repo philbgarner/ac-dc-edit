@@ -50,8 +50,9 @@ interface DialogueLine {
   pages: string;          // the text; blank lines split it into pages (at most 4000 chars); may hold {tokens}
   once: boolean;          // skipped by line picking once it has played
   choices: DialogueChoice[]; // at most 4
+  next?: string;          // the line that follows, with no choice to make; absent = the talk ends. Never beside choices
   x: number; y: number;   // flow chart position (whole numbers)
-  opening: boolean;       // on Start: a talk can open with this line; false = only a choice leads to it. Missing in saved data = true
+  opening: boolean;       // on Start: a talk can open with this line; false = a line or choice leads to it. Missing in saved data = true
   choicesAt: { x: number; y: number } | null; // where its choices block sits (whole numbers); null = not placed yet, or no choices
 }
 type DialogueConditionNode = DialogueCompareNode | DialogueGateNode;

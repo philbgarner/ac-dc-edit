@@ -15,6 +15,10 @@ import type { FloorItem, ItemFound } from "../traps/simulate";
 import { cleanItemLook } from "../model/items";
 import { tossAt, TOSS_MS, TOSS_STAGGER_MS } from "../runtime/toss";
 import { DEFAULT_BACKGROUND, PAL } from "../palette";
+import { CELL_QUADS, KEEP_FACES, syncOuterWalls } from "./outerWalls";
+import { pickCell } from "./pickCell";
+import { createRain } from "./rain";
+import { rainShown } from "../model/rain";
 import { MAX_SKY_WALLS, SKY_CEIL } from "../model/sky";
 import { buildSkyTexture, type SkyImages } from "./skyTexture";
 import { DEFAULT_GRAPHICS, clampBumpAmount, clampCornerShading, tileLayers } from "../model/ops";
@@ -31,7 +35,7 @@ import { slidesOut } from "../traps/bladeAnim";
 import { isTripwire, LINE_PX_PER_CELL, tripwireDrawMode, tripwireDrawn, tripwireNear, tripwireStyle, wireSegment } from "./tripwire";
 import type { ConcretePaletteCheck } from "./paletteCheck";
 import { PIT_SINK_STEPS, sunkenPitCells } from "../model/pitFall";
-import { cameraOffsetWorld } from "../model/cameraOffset";
+import { cameraOffsetWorld, eyeFromOffset } from "../model/cameraOffset";
 import { cameraFluidCell, clampUnderwater, UNDERWATER_MURK_CELLS, UNDERWATER_SWAY_PIXELS, underwaterLooks } from "../model/underwater";
 import { isGate } from "../traps/gates";
 import { PARTY_SPRITE_FLASH_MS, partySpriteTile, partySpriteVisible, type PartySpriteConfig, type PartySpriteState } from "../model/partySprite";
@@ -41,6 +45,7 @@ import { effectSeed, numberFadeEffect, registerRoguelikeEffects, setCoreDeathPro
 import { createStaggerQueue, FLOAT_RISE_CELLS, glyphSlots, layout, progressAt } from "./floatingText";
 import { deathProgressAt, type DeathEffect } from "../model/deathEffects";
 import { DEFAULT_FOAM_FADE_MS, FLUID_LEVELS_PER_STEP, type FluidLook, type FluidTypeDef } from "../model/fluids";
+import { editorSea, sameFluid } from "./editorSea";
 import { easeSea, lerpMasses, shownSea, toCoreVoxelLooks, type SeaSheet } from "./fluidLook";
 
 export const TILE_SIZE = 3;
@@ -50,6 +55,8 @@ export const CEILING_CELLS = CEILING_HEIGHT / TILE_SIZE;
 /** One height step = TILE_SIZE * OFFSET_FACTOR world units. */
 export const OFFSET_FACTOR = 1 / 6;
 const STEP = TILE_SIZE * OFFSET_FACTOR;
+/** The edit view's fog, in world units: too far away to show. */
+const EDIT_FOG = { fogNear: 1000, fogFar: 2000 };
 /** Matches atomic-core's default `moveAnimMs` (this repo doesn't override it): a glide's length. */
 const GLIDE_MS = 130;
 /** How long a sliding blade (the serrated disc) takes to glide from one frame's position to the next. */
@@ -338,6 +345,8 @@ export interface LiveLevel {
    * runtime's setTopsVisible). A no-op in the edit view. The renderer keeps it across rebuilds.
    */
   setTopsDrawn(on: boolean): void;
+  /** Preview: rain on, off, or as the level says (`null`); the runtime's setRain. A no-op in the edit view. */
+  setRainDrawn(on: boolean | null): void;
   /** Bump amount for the texture pack's height maps, 0..2; the renderer clamps. Both modes. */
   setBumpAmount(amount: number): void;
   /** Preview: corner shading strength 0..1 (Graphics "AO"). A no-op in the edit view. */
@@ -429,6 +438,12 @@ export interface LiveLevel {
    * cells it covers (null = none), eased as one flat sheet instead of cell by cell. Edit mode ignores it.
    */
   setFluid(field: FluidField, opts: { types: readonly FluidTypeDef[]; looks?: Record<string, Partial<FluidLook>>; solidChanged?: boolean; easeMs?: number; falls?: ArrayLike<number> | null; pours?: readonly VoxelPour[] | null; sea?: SeaSheet | null }): void;
+  /**
+   * Edit mode: draw the sea `level` starts with (editorSea; none = nothing drawn) as setFluid's surface,
+   * with its band frames animated, in the straight-down and the tilted view. Call it after any edit:
+   * the surface is only rebuilt when it would look different. The preview ignores it (see setFluid).
+   */
+  syncSea(level: Level, types: readonly FluidTypeDef[]): void;
   destroy(): void;
 }
 
@@ -955,6 +970,24 @@ export function syncBillboardPicks(scene: THREE.Object3D, noPick?: (id: string) 
         m.side = THREE.DoubleSide;
         m.needsUpdate = true;
       }
+    }
+  });
+}
+
+/**
+ * Point every billboard at this level's own atlas texture (TODO(atomic-core >= next release): drop
+ * once createBillboard makes its texture per atlas). atomic-core keeps one billboard texture for the
+ * whole page, made from the first atlas it saw, so after a texture-pack edit rebuilt the atlas the
+ * billboards read the new layout's positions from the old picture. Safe to call repeatedly.
+ */
+export function syncBillboardAtlas(scene: THREE.Object3D, texture: THREE.Texture): void {
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      const u = (m as THREE.ShaderMaterial).uniforms;
+      // Only billboards have uUvX; walls and floors get their texture from their own renderer.
+      if (u?.uAtlas && u.uUvX) u.uAtlas.value = texture;
     }
   });
 }
@@ -1750,6 +1783,7 @@ function createDecalLayers(renderer: DungeonRenderer) {
           const id = `${target}:${i}`;
           const material = materials.get(id) ?? renderer.createAtlasMaterial();
           if (!material) return;
+          material.userData[KEEP_FACES] = true; // a lever stays when the outer wall behind it is hidden
           materials.set(id, material);
           handles.push(renderer.addLayer({
             target, material,
@@ -1905,6 +1939,7 @@ function createRockCaps(scene: THREE.Scene, atlas: AtlasBundle) {
       const cells = rockCapCells(level, tiles, atlas.topTile, (n) => !!atlas.packed.getByName(n));
       mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, cells.length));
       mesh.count = cells.length;
+      mesh.userData[CELL_QUADS] = true;
       let k = 0;
       for (const { x, z, y } of cells) {
         m.makeTranslation((x + 0.5) * TILE_SIZE, y + 0.001, (z + 0.5) * TILE_SIZE);
@@ -2082,7 +2117,7 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     mipmaps: mode === "preview" && opts.graphics?.mipmaps === true, // authoring shows the true texels
     ...(mode === "edit"
       ? {
-          cameraMode: "topDown" as const, topDownHeight: 40, fogNear: 1000, fogFar: 2000, lerpFactor: 0.35,
+          cameraMode: "topDown" as const, topDownHeight: 40, ...EDIT_FOG, lerpFactor: 0.35,
           // One band covering the whole map: every cell shows its brightest art.
           // Keep it level-sized — atomic-core scans a (2r+1)² square around each light.
           paletteBands: { variantPattern: TILE_VARIANT_PATTERN, brushes: itemBrushesFor(atlas), bands: [level.width + level.height] },
@@ -2112,7 +2147,16 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
   const setObjects = renderer.setObjects.bind(renderer);
   // A dying monster's billboard is click-through (its death effect plays on; clicks land on its cell).
   const noPick = (id: string) => deaths.has(id) || floating.isNumber(id);
-  renderer.setObjects = (objects) => { setObjects(objects); syncBillboardPicks(renderer.scene, noPick); };
+  // Billboards draw from this level's atlas, not from the first one the page loaded (see syncBillboardAtlas).
+  const billboardAtlas = new THREE.Texture(atlas.packed.texture as HTMLCanvasElement);
+  billboardAtlas.magFilter = THREE.NearestFilter;
+  billboardAtlas.minFilter = THREE.NearestFilter;
+  billboardAtlas.needsUpdate = true;
+  const syncBillboards = () => {
+    syncBillboardPicks(renderer.scene, noPick);
+    syncBillboardAtlas(renderer.scene, billboardAtlas);
+  };
+  renderer.setObjects = (objects) => { setObjects(objects); syncBillboards(); };
   // The renderer only snaps its camera into place (and builds geometry) on a
   // 'turn' event, and generate()'s own turn fired before it existed — replay one.
   await game.events.emit("turn", { turn: 0 });
@@ -2121,7 +2165,7 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
   };
   setLights([]); // the ambient light applies from the first frame
   renderer.rebuild();
-  syncBillboardPicks(renderer.scene, noPick);
+  syncBillboards();
 
   const caps = mode === "edit" ? createRockCaps(renderer.scene, atlas) : null;
   caps?.sync(level, opts.tiles);
@@ -2373,6 +2417,49 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
   /** Sprite overrides for objects whose look changed in play (flipped levers, opened loot). */
   const looks = new Map<string, string | null>();
   let shownLevel = level;
+  // Level.hideOuterWalls, in play and in Tilt; the straight-down view keeps them, to edit. Checked every frame
+  // because atomic-core rebuilds its meshes on its own (a cell dug out, a turn change).
+  renderer.scene.onBeforeRender = () => {
+    const o = game.dungeon.outputs;
+    if (o) syncOuterWalls(renderer.scene, objectStyle === "upright" && !!shownLevel.hideOuterWalls, { width: o.width, height: o.height, tileSize: TILE_SIZE, solid: o.textures.solid.image.data as Uint8Array });
+    stepRain();
+  };
+  // Rain over the open sky cells (Level.rain), in play and in Tilt; the straight-down view leaves it out, to edit.
+  const rainFade = mode === "preview" ? firstPersonView(opts.graphics) : null;
+  const rain = createRain(renderer.scene, TILE_SIZE, rainFade ? { near: rainFade.fogNear, far: rainFade.fogFar } : undefined);
+  let rainOverride: boolean | null = null;
+  let rainKey = "";
+  /** Something under the rain may have changed (a turn passed, a cell opened, the level was edited). */
+  let rainStale = true;
+  const staleRain = () => { rainStale = true; };
+  game.events.on("turn", staleRain);
+  game.events.on("cell-solid-changed", staleRain);
+  function stepRain() {
+    const look = objectStyle === "upright" ? rainShown(shownLevel.rain, rainOverride) : null;
+    const o = game.dungeon.outputs;
+    const { x, z } = game.player;
+    const key = look && o ? `${look.amount}|${look.speed}|${look.colour}|${rainFade ? `${x},${z}` : ""}` : "";
+    if (key !== rainKey || (rainStale && key)) {
+      rainKey = key;
+      rainStale = false;
+      if (!look || !o) rain.clear();
+      else {
+        const solid = o.textures.solid.image.data as Uint8Array;
+        const floor = o.textures.floorHeightOffset!.image.data as Uint8Array, ceil = o.textures.ceilingHeightOffset!.image.data as Uint8Array;
+        const wet = fluid?.shown;
+        const eyeCells = eyeFromOffset({ x: 0, y: opts.graphics?.cameraOffsetY, z: 0 }).height;
+        rain.set({
+          width: o.width, height: o.height, tileSize: TILE_SIZE,
+          isSky: (i) => !solid[i] && ceil[i] === 0,
+          groundY: (i) => Math.max((floor[i] - 128) * STEP, wet && wet.mass[i] > 0 ? (wet.floorElevation[i] + fluidLevel(wet.mass[i], FLUID_LEVELS_PER_STEP) / FLUID_LEVELS_PER_STEP) * STEP : -Infinity),
+          // Well above the eye in play; in Tilt no higher than the rooms need.
+          topY: rainFade ? Math.max(0, floorY(shownLevel, x, z)) + (eyeCells + 4) * TILE_SIZE : 2 * TILE_SIZE,
+          ...(rainFade ? { around: { x, z, radius: rainFade.fogFar / TILE_SIZE } } : {}),
+        }, look);
+      }
+    }
+    if (key) rain.step(animClock.now(), mode === "preview" ? (level.ambientLight ?? 1) : 1);
+  }
 
   /** An attack-sprite monster's atlas name, if its attackSprite prop is set and the atlas has it. */
   function attackTileOf(st: SwayerEntry): string | null {
@@ -2568,6 +2655,71 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     f.handle.sync();
   }
 
+  /** Draw a fluid field, easing from what is drawn now (see setFluid). */
+  function drawFluid(field: FluidField, { types, looks, solidChanged, easeMs, falls, pours, sea }: Parameters<LiveLevel["setFluid"]>[1]) {
+    const n = field.width * field.height;
+    const prev = fluid;
+    const rebuild = !prev || solidChanged || prev.source !== field || prev.shown.mass.length !== n;
+    // Ease from what is drawn now; a cell whose type changes (newly wet) starts from 0.
+    const from = new Float32Array(n);
+    const oldTypes = prev && prev.shown.mass.length === n ? prev.shown.cellType.slice() : null;
+    if (prev && oldTypes) {
+      for (let i = 0; i < n; i++) {
+        const was = oldTypes[i], now = field.cellType[i];
+        from[i] = !now || was === now ? prev.shown.mass[i] : 0;
+      }
+    }
+    let shown: FluidField;
+    let handle: VoxelFluidSurfaceHandle;
+    const coreLooks = toCoreVoxelLooks(types, looks);
+    const lookKey = JSON.stringify(coreLooks);
+    if (rebuild) {
+      prev?.handle.remove();
+      shown = { ...field, cellType: new Uint8Array(n), mass: new Float32Array(n), isSolid: field.isSolid.slice(), floorElevation: field.floorElevation.slice() };
+      const view = firstPersonView(opts.graphics, itemBrushesFor(atlas), opts.level.background);
+      handle = createVoxelFluidSurface(renderer, shown, {
+        tileSize: TILE_SIZE,
+        // One floor-height step of the renderer (floorY): fluid units are floor steps.
+        worldUnitsPerStep: STEP,
+        levelsPerStep: FLUID_LEVELS_PER_STEP,
+        looks: coreLooks,
+        packedAtlas: atlas.packed,
+        // The flow frames run on the preview's pausable clock.
+        clock: () => animClock.now(),
+        fogColor: view.fogColor,
+        // The edit view has no fog.
+        ...(mode === "edit" ? EDIT_FOG : { fogNear: view.fogNear, fogFar: view.fogFar }),
+        // Foam fades on the same pausable clock.
+        foamFadeMs: DEFAULT_FOAM_FADE_MS,
+      });
+    } else {
+      shown = prev!.shown;
+      handle = prev!.handle;
+      if (prev!.lookKey !== lookKey) for (let id = 1; id <= 15; id++) handle.setLook(id, coreLooks[id] ?? null);
+    }
+    // Types switch at the start (a drying cell keeps its old type until the ease ends, so it fades out).
+    for (let i = 0; i < n; i++) shown.cellType[i] = field.cellType[i] || (oldTypes ? oldTypes[i] : 0);
+    // The sea eases as one sheet, from the one drawn now (mid-ease: every cell it still shows on).
+    const toSea: SeaSheet | null = sea && sea.mask.length === n ? { surface: sea.surface, mask: sea.mask.slice() } : null;
+    const fromSea = prev && oldTypes ? shownSea(prev) : null;
+    if (fromSea || toSea) {
+      const covered = toSea ? toSea.mask.indexOf(1) : -1;
+      for (let i = 0; i < n; i++) {
+        if (toSea?.mask[i]) shown.cellType[i] = field.cellType[i];
+        else if (fromSea?.mask[i]) {
+          // A bared cell stays sea until the ease ends; fluid that ran onto it rises from 0.
+          shown.cellType[i] = covered >= 0 ? field.cellType[covered] : oldTypes?.[i] || field.cellType[i];
+          from[i] = 0;
+        }
+      }
+    }
+    // Where fluid falls (foam and falling sheets) is set at the start of the ease; the sheets then follow the eased levels.
+    handle.setFoam(falls && falls.length === n ? falls : null);
+    handle.setPours(pours ?? null);
+    fluid = { handle, lookKey, source: field, shown, from, to: field.mass.slice(), types: field.cellType.slice(), start: animClock.now(), ms: Math.max(0, easeMs ?? 0), easing: true, lastT: -1, fromSea, toSea, seaSurface: null, under: underwaterLooks(types, looks) };
+    stepFluidEase(animClock.now());
+  }
+
   /** The underwater view: its settings, what the pass was last given, and the fluid last reported to onUnderwater. */
   const underwater = {
     strength: clampUnderwater(opts.graphics?.underwater),
@@ -2758,6 +2910,7 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
   const syncObjects = (given: Level) => {
     const lv = revealHidden(given, revealed);
     shownLevel = lv;
+    staleRain();
     near = nearSet(lv);
     syncWires(lv);
     resyncDoors(lv);
@@ -3198,6 +3351,16 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       const rect = container.getBoundingClientRect();
       ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(ndc, renderer.camera);
+      // The first floor or wall top the ray meets, at any height. A wall's side, or a miss, falls through to the rest.
+      const hit = pickCell(
+        { origin: raycaster.ray.origin, dir: raycaster.ray.direction },
+        {
+          width: lv.width, height: lv.height, tileSize: TILE_SIZE,
+          isSolid: (x, z) => !!lv.cells.solid[z * lv.width + x],
+          surfaceY: (x, z) => (lv.cells.solid[z * lv.width + x] ? capY(lv, x, z) : floorY(lv, x, z)),
+        },
+      );
+      if (hit) return hit;
       // Solid cells are picked on their top face (at their cap height, capY), open cells on their
       // (possibly raised) floor. A few passes settle which cell's cap the ray meets under a tilt.
       let top = cellOnPlane(CEILING_HEIGHT);
@@ -3298,6 +3461,9 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     setTopsDrawn(on) {
       if (mode === "preview") renderer.setTopVisibility({ solid: !!on, open: !!on });
     },
+    setRainDrawn(on) {
+      if (mode === "preview") rainOverride = on;
+    },
     setBumpAmount(amount) {
       renderer.setBumpAmount(clampBumpAmount(amount));
     },
@@ -3364,69 +3530,19 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       if (mode !== "preview" || typeof id !== "string" || !id) return false;
       return floating.show(id, text, colour);
     },
-    setFluid(field, { types, looks, solidChanged, easeMs, falls, pours, sea }) {
-      if (mode !== "preview") return;
-      const n = field.width * field.height;
-      const prev = fluid;
-      const rebuild = !prev || solidChanged || prev.source !== field || prev.shown.mass.length !== n;
-      // Ease from what is drawn now; a cell whose type changes (newly wet) starts from 0.
-      const from = new Float32Array(n);
-      const oldTypes = prev && prev.shown.mass.length === n ? prev.shown.cellType.slice() : null;
-      if (prev && oldTypes) {
-        for (let i = 0; i < n; i++) {
-          const was = oldTypes[i], now = field.cellType[i];
-          from[i] = !now || was === now ? prev.shown.mass[i] : 0;
-        }
-      }
-      let shown: FluidField;
-      let handle: VoxelFluidSurfaceHandle;
-      const coreLooks = toCoreVoxelLooks(types, looks);
-      const lookKey = JSON.stringify(coreLooks);
-      if (rebuild) {
-        prev?.handle.remove();
-        shown = { ...field, cellType: new Uint8Array(n), mass: new Float32Array(n), isSolid: field.isSolid.slice(), floorElevation: field.floorElevation.slice() };
-        const view = firstPersonView(opts.graphics, itemBrushesFor(atlas), opts.level.background);
-        handle = createVoxelFluidSurface(renderer, shown, {
-          tileSize: TILE_SIZE,
-          // One floor-height step of the renderer (floorY): fluid units are floor steps.
-          worldUnitsPerStep: STEP,
-          levelsPerStep: FLUID_LEVELS_PER_STEP,
-          looks: coreLooks,
-          packedAtlas: atlas.packed,
-          // The flow frames run on the preview's pausable clock.
-          clock: () => animClock.now(),
-          fogColor: view.fogColor,
-          fogNear: view.fogNear,
-          fogFar: view.fogFar,
-          // Foam fades on the same pausable clock.
-          foamFadeMs: DEFAULT_FOAM_FADE_MS,
-        });
-      } else {
-        shown = prev!.shown;
-        handle = prev!.handle;
-        if (prev!.lookKey !== lookKey) for (let id = 1; id <= 15; id++) handle.setLook(id, coreLooks[id] ?? null);
-      }
-      // Types switch at the start (a drying cell keeps its old type until the ease ends, so it fades out).
-      for (let i = 0; i < n; i++) shown.cellType[i] = field.cellType[i] || (oldTypes ? oldTypes[i] : 0);
-      // The sea eases as one sheet, from the one drawn now (mid-ease: every cell it still shows on).
-      const toSea: SeaSheet | null = sea && sea.mask.length === n ? { surface: sea.surface, mask: sea.mask.slice() } : null;
-      const fromSea = prev && oldTypes ? shownSea(prev) : null;
-      if (fromSea || toSea) {
-        const covered = toSea ? toSea.mask.indexOf(1) : -1;
-        for (let i = 0; i < n; i++) {
-          if (toSea?.mask[i]) shown.cellType[i] = field.cellType[i];
-          else if (fromSea?.mask[i]) {
-            // A bared cell stays sea until the ease ends; fluid that ran onto it rises from 0.
-            shown.cellType[i] = covered >= 0 ? field.cellType[covered] : oldTypes?.[i] || field.cellType[i];
-            from[i] = 0;
-          }
-        }
-      }
-      // Where fluid falls (foam and falling sheets) is set at the start of the ease; the sheets then follow the eased levels.
-      handle.setFoam(falls && falls.length === n ? falls : null);
-      handle.setPours(pours ?? null);
-      fluid = { handle, lookKey, source: field, shown, from, to: field.mass.slice(), types: field.cellType.slice(), start: animClock.now(), ms: Math.max(0, easeMs ?? 0), easing: true, lastT: -1, fromSea, toSea, seaSurface: null, under: underwaterLooks(types, looks) };
-      stepFluidEase(animClock.now());
+    setFluid(field, o) {
+      if (mode === "preview") drawFluid(field, o);
+    },
+    syncSea(lv, types) {
+      if (mode !== "edit") return;
+      const shut: { x: number; z: number }[] = doorRecordsFor(lv).filter((d) => !d.open);
+      for (const o of lv.objects) if (o.kind === "trap" && o.trapType === "illusoryWall" && illusionBlocks(o) && illusionLook(o) === "wall") shut.push(o);
+      const next = editorSea(lv, types, shut);
+      if (next && fluid && sameFluid(fluid.source, next.field) && fluid.lookKey === JSON.stringify(toCoreVoxelLooks(types, lv.fluidLooks))) return;
+      fluid?.handle.remove();
+      fluid = null;
+      if (next) drawFluid(next.field, { types, looks: lv.fluidLooks, sea: next.sea });
+      staleRain();
     },
     destroy() {
       fluid?.handle.remove();
@@ -3447,8 +3563,12 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       wires.dispose();
       caps?.dispose();
       flat?.dispose();
+      game.events.off("turn", staleRain);
+      game.events.off("cell-solid-changed", staleRain);
+      rain.dispose();
       renderer.destroy();
       skyTexture?.dispose();
+      billboardAtlas.dispose();
       game.destroy();
     },
   };

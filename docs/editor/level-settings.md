@@ -44,6 +44,18 @@ Open sky cells are as dark as the rest; the sky itself isn't dimmed. **Reset** p
 - **Sky wall height** (0 to 4 rows, `Level.skyWalls`) makes the walls around open sky cells taller. The extra rows use
   the wall texture beside them. At 0, a lowered ceiling beside open sky leaves a gap above its edge.
   Each row closes the gap for 6 steps of lowering.
+- **Hide outer walls** (`Level.hideOuterWalls`, off by default, undoable) stops drawing the walls at the edge of the
+  map: solid cells in the outermost row or column, with their tops, and the wall drawn where floor reaches the edge. The
+  sky or the Background colour shows there instead. It applies in the preview, the game and Tilt; the straight-down view
+  keeps them, to edit. They still block movement, sight and clicks, and things mounted on them still show. Rock further
+  in is always drawn. The faces are taken out in `src/engine/outerWalls.ts`.
+- **Rain** (`Level.rain`, off by default, undoable) falls over the open sky cells; roofed cells stay dry. **Rain
+  amount** is the drops in the air per cell of floor and cell of height (1–100, default 12), **Rain speed** the fall in
+  cells per second (1–100, default 5) and **Rain colour** a palette colour that follows palette edits. It shows in the
+  preview, the game and Tilt, not in the straight-down view. Drops end at the floor or the water on it, thin out
+  between Fog near and Fog far, dim with Ambient light (placed lights don't light them) and stop while paused. At most
+  60000 are drawn; past that every cell gets fewer. It only changes the look: fire, fluids and monsters don't notice.
+  The host can override it with `setRain` (section 11.5). Drawn by `src/engine/rain.ts`.
 - **Open sky everywhere** opens every floor cell of the level; **Ceiling everywhere** gives its sky cells a normal
   ceiling again.
 - The light fades distant walls to the Background colour but never the sky, so an outdoor level usually wants a
