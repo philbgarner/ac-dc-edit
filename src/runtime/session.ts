@@ -68,6 +68,7 @@ import {
 } from "../traps/simulate";
 import { BLANK_SPRITE, FLIP_SUFFIX, rotatedSprite, spriteForObject } from "../engine/placeholderAtlas";
 import { asLeft, droppedPieces, spriteProp, withPieces } from "./asLeft";
+import { normaliseCoinLook, type CoinLook } from "../model/coins";
 import { tooSteep } from "../model/maxStep";
 import { blockedBy, blockedText, blockerName, standingAt, type BlockedBy } from "./blocker";
 import { displayOf, dormantOf, isBladeTrap, isDestructible, isRestPoint, isSign, npcName, restPointName, QUEST_CHANNEL, SIGN_CHANNEL, spriteRotationOf, tintable, type LevelCellValue } from "../traps/registry";
@@ -848,6 +849,8 @@ export interface SessionOptions {
    * here (absent or invalid = the built-ins: water, sand, mud, acid).
    */
   fluids?: readonly FluidTypeDef[];
+  /** The sprites coin piles and coin slots draw, by amount (Project.coins, see src/model/coins.ts); cleaned here (absent = the item sheet's). */
+  coins?: CoinLook;
   /** How far away (cells, Chebyshev, in view) a click can use a door, furniture, chest, sign or floor interact trigger. Default 3, clamped to 1..12. Throws on a non-number. */
   clickRange?: number;
   /**
@@ -1497,7 +1500,9 @@ export function createSession(opts: SessionOptions): Session {
   if ((opts as { combatSides?: unknown }).combatSides !== undefined)
     throw new Error('Roguelike: the "combatSides" option was removed (the combat menu is gone; see DOCUMENTATION.md 11.4)');
   /** The party's pack (host input validated here too). */
-  const pack = createInventory(opts.inventory);
+  /** The sprites coin piles draw, by amount, cleaned at the boundary. */
+  const coinLook = normaliseCoinLook(opts.coins);
+  const pack = createInventory(opts.inventory, coinLook);
   const itemById = new Map((opts.items ?? []).map((d) => [d.id, d]));
   /** Items giveItem() has made. */
   let givenSeq = 0;
@@ -3140,7 +3145,7 @@ export function createSession(opts: SessionOptions): Session {
     syncMode();
 
     let sim = sims.get(base.id);
-    if (!sim) sims.set(base.id, (sim = createSimulator(base, rng, opts.items ?? [], { depth, furnitureAt: (id) => moved.get(base.id)?.get(id), placeFurniture: placeFurnitureOn(base.id), onCheck: onCheckFor(base.id), holdsCellOnDeath: holdsCellFor(base), startToken: startTokens.get, partyResists: () => gearNow().resists })));
+    if (!sim) sims.set(base.id, (sim = createSimulator(base, rng, opts.items ?? [], { coins: coinLook, depth, furnitureAt: (id) => moved.get(base.id)?.get(id), placeFurniture: placeFurnitureOn(base.id), onCheck: onCheckFor(base.id), holdsCellOnDeath: holdsCellFor(base), startToken: startTokens.get, partyResists: () => gearNow().resists })));
     // Ambush copies (rest points) are monsters of the level from here on (the host's level is never mutated).
     const level: Level = { ...base, objects: [...base.objects, ...sim.spawned()] };
     let pos = moved.get(level.id);
@@ -3531,7 +3536,7 @@ export function createSession(opts: SessionOptions): Session {
         const rest = cur.sim.setFloorAmount(uid, r.leftover);
         if (rest) reduced.push(rest);
         const gp = gpOf(f.item) - r.leftover;
-        taken.push({ ...item, ...coinFields(gp) });
+        taken.push({ ...item, ...coinFields(gp, coinLook) });
         full = true;
       } else {
         cur.sim.pickUp([uid]);
@@ -4089,7 +4094,7 @@ export function createSession(opts: SessionOptions): Session {
     checkAmount(amount, "giveCoins");
     if (!current || destroyed) throw new Error("Roguelike: no level loaded");
     const before = pack.entries();
-    const { leftover } = pack.add({ uid: "", defId: null, ...coinFields(amount), slots: 1 });
+    const { leftover } = pack.add({ uid: "", defId: null, ...coinFields(amount, coinLook), slots: 1 });
     emitInventory("give", before);
     return amount - leftover;
   }
@@ -5226,7 +5231,7 @@ export function createSession(opts: SessionOptions): Session {
     const { state } = parsed;
     const nextSims = new Map<string, Simulator>();
     for (const [levelId, l] of parsed.levels) {
-      nextSims.set(levelId, createSimulator(l.level, rng, opts.items ?? [], { depth: depthFor(levelId), from: l.sim, furnitureAt: (id) => moved.get(levelId)?.get(id), placeFurniture: placeFurnitureOn(levelId), ignoreIds, onCheck: onCheckFor(levelId), holdsCellOnDeath: holdsCellFor(l.level), startToken: startTokens.get, partyResists: () => gearNow().resists }));
+      nextSims.set(levelId, createSimulator(l.level, rng, opts.items ?? [], { coins: coinLook, depth: depthFor(levelId), from: l.sim, furnitureAt: (id) => moved.get(levelId)?.get(id), placeFurniture: placeFurnitureOn(levelId), ignoreIds, onCheck: onCheckFor(levelId), holdsCellOnDeath: holdsCellFor(l.level), startToken: startTokens.get, partyResists: () => gearNow().resists }));
     }
 
     const packBefore = pack.entries();

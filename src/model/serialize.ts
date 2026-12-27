@@ -1,3 +1,4 @@
+import { isDefaultCoinLook, normaliseCoinLook } from "./coins";
 import { normaliseMaxStep } from "./maxStep";
 import { normaliseRain } from "./rain";
 import type { CellLayers, Facing, ItemDef, Level, Link, LinkEvent, PlacedObject, Project, TexturePackRef, ToggleValue } from "./types";
@@ -416,15 +417,18 @@ export function deserializeProject(data: SerializedProject): Project {
   if (data.format !== "Roguelike-project") throw new Error("Not a Roguelike project file");
   if (data.version > PROJECT_VERSION)
     throw new Error(`Project version ${data.version} is newer than this editor (${PROJECT_VERSION})`);
-  const { format: _format, fluids: rawFluids, skies: rawSkies, texturePack: rawPack, ...rest } = data;
+  const { format: _format, fluids: rawFluids, coins: rawCoins, skies: rawSkies, texturePack: rawPack, ...rest } = data;
   // Fluid types (optional, unversioned): cleaned; absent when they equal the built-in table.
   const fluids = normaliseFluids(rawFluids);
+  // Coin sprites (optional, unversioned): cleaned; absent when they equal the default.
+  const coins = normaliseCoinLook(rawCoins);
   // Skies (optional): cleaned; absent when none is left.
   const skies = normaliseSkies(rawSkies);
   const texturePack = normalisePackRef(rawPack);
   const project: Project = {
     ...rest,
     ...(isDefaultFluids(fluids) ? {} : { fluids }),
+    ...(isDefaultCoinLook(coins) ? {} : { coins }),
     ...(skies ? { skies } : {}),
     ...(texturePack ? { texturePack } : {}),
     version: PROJECT_VERSION,

@@ -1,3 +1,4 @@
+import type { CoinLook } from "./coins";
 import type { RainSettings } from "./rain";
 import type { DamageType } from "./damage";
 import type { RotationChoice } from "./cellRotation";
@@ -481,6 +482,8 @@ export interface Project {
    * table. Read it with effectiveFluids(project). Cleaned on load.
    */
   fluids?: FluidTypeDef[];
+  /** The sprites coin piles draw, by amount (see src/model/coins.ts). Absent = the item sheet's (DEFAULT_COIN_LOOK). Cleaned on load. */
+  coins?: CoinLook;
   /**
    * Skyboxes the levels can show (Level.skyId), at most 16 (see src/model/sky.ts). Replaced as a whole
    * on every change, never mutated: the autosave writes the images only when the array is a new one.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ItemFound } from "../traps/simulate";
-import { coinSprite } from "../model/items";
+import { coinSprite } from "../model/coins";
 import { createInventory, diffInventory, inventoryOptions, itemThrowEffect, itemUseEffect, rowOf, sideOf, itemUseOf } from "./inventory";
 
 const thing = (uid: string, over: Partial<ItemFound> = {}): ItemFound =>

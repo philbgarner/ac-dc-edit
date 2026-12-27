@@ -29,6 +29,7 @@ import { nextUnusedEvent, objectEvents, oppositeAction } from "../traps/linkEven
 import { isGate } from "../traps/gates";
 import type { QuarterTurns } from "./cellRotation";
 import { TOP_NONE } from "./cellTops";
+import { isDefaultCoinLook, normaliseCoinLook, type CoinLook } from "./coins";
 import { normaliseMaxStep } from "./maxStep";
 import { normaliseRain, type RainSettings } from "./rain";
 import { MAX_SKIES, normaliseSkyWalls, SKY_CEIL, type SkyDef } from "./sky";
@@ -1687,6 +1688,21 @@ export class EditorStore {
 
   stopPreview() {
     this.preview = null;
+    this.changed();
+  }
+
+  // ── Coin sprites (project-level, not part of undo history) ──
+
+  /** The sprites coin piles draw, by amount. */
+  get coins(): CoinLook {
+    return normaliseCoinLook(this.project.coins);
+  }
+
+  /** Set them (cleaned), or null for the default; absent from the project when they equal it. */
+  setCoins(look: CoinLook | null) {
+    const clean = normaliseCoinLook(look);
+    if (isDefaultCoinLook(clean)) delete this.project.coins;
+    else this.project.coins = clean;
     this.changed();
   }
 

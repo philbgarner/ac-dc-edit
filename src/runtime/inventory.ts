@@ -12,6 +12,7 @@
  * side's lowest free slot (left first). Whatever doesn't fit is the `leftover`.
  */
 import type { ItemDef, ItemSpell, ItemThrown, ItemUse } from "../model/types";
+import type { CoinLook } from "../model/coins";
 import { coinFields, type FloorItem, type ItemFound } from "../traps/simulate";
 import type { MagicFound } from "../traps/detectMagic";
 import { withCleanLook } from "../model/items";
@@ -225,7 +226,7 @@ export function inventoryOptions(opts: InventoryOptions | undefined): Required<I
  */
 const slotsNeeded = (_item: ItemFound): number => 1;
 
-export function createInventory(opts?: InventoryOptions): Inventory {
+export function createInventory(opts?: InventoryOptions, coins?: CoinLook): Inventory {
   const { slotsPerSide, coinSlotMax } = inventoryOptions(opts);
   const size = slotsPerSide * 2;
   const slots = new Map<number, ItemFound>();
@@ -247,7 +248,7 @@ export function createInventory(opts?: InventoryOptions): Inventory {
     const used = new Set(coinSlots().map(sideOf));
     return (["left", "right"] as const).filter((side) => !used.has(side) && lowestFree(side) !== undefined);
   };
-  const coinItem = (uid: string, gp: number): ItemFound => ({ uid, defId: null, ...coinFields(gp), slots: 1 });
+  const coinItem = (uid: string, gp: number): ItemFound => ({ uid, defId: null, ...coinFields(gp, coins), slots: 1 });
   const findSlot = (uid: string) => [...slots].find(([, it]) => it.uid === uid)?.[0];
 
   function addCoins(gp: number): AddResult {

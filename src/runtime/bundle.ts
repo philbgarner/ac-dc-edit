@@ -2,6 +2,7 @@
  * Reading a "Roguelike-game" export back into editor Levels. Pure (no DOM),
  * so it's unit-tested alongside the export it mirrors (src/export/exportGame.ts).
  */
+import { normaliseCoinLook } from "../model/coins";
 import { normaliseMaxStep } from "../model/maxStep";
 import { normaliseRain } from "../model/rain";
 import type { GameExport } from "../export/exportGame";
@@ -96,11 +97,11 @@ export function parseGameExport(data: unknown): GameExport {
     if (!Array.isArray(objects)) return file;
     return { ...file, Roguelike: { ...file.Roguelike, objects: objects.map(legacyGasTrap) } };
   });
-  const { credits, fluids, skies: rawSkies, ...rest } = d;
+  const { credits, fluids, coins, skies: rawSkies, ...rest } = d;
   // Skies (absent in older exports): faces are file names, never paths or URLs.
   const skies = cleanSkies(rawSkies, isSkyFileName);
   // Fluid types: cleaned (absent in older exports = the built-ins).
-  return { ...rest, ...(skies ? { skies } : {}), fluids: normaliseFluids(fluids), playerStart: playerStartOf(d.playerStart), levels, version: GAME_EXPORT_VERSION, graphics: { ...DEFAULT_GRAPHICS, ...d.graphics }, gameplay: gameplayWithDefaults(d.gameplay), tiles: d.tiles ?? [], items: (d.items ?? []).map(normaliseItem), ...(creditsOf(credits) ? { credits: creditsOf(credits) } : {}) } as GameExport;
+  return { ...rest, ...(skies ? { skies } : {}), ...(coins ? { coins: normaliseCoinLook(coins) } : {}), fluids: normaliseFluids(fluids), playerStart: playerStartOf(d.playerStart), levels, version: GAME_EXPORT_VERSION, graphics: { ...DEFAULT_GRAPHICS, ...d.graphics }, gameplay: gameplayWithDefaults(d.gameplay), tiles: d.tiles ?? [], items: (d.items ?? []).map(normaliseItem), ...(creditsOf(credits) ? { credits: creditsOf(credits) } : {}) } as GameExport;
 }
 
 /** Rebuild every level from its `Roguelike` block, keyed by level id. Each gets its `depth` (exported, else its 1-based position). */

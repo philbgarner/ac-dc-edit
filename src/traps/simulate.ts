@@ -13,7 +13,8 @@
  */
 import { FLEE_STUMBLE, HEAL_BELOW, mindOf, reachOfMind, TOO_CLOSE, type MonsterMind } from "./monsterMind";
 import type { CellRef, Facing, ItemDef, ItemSpell, Level, Link, PlacedObject, TriggerEvent } from "../model/types";
-import { adHocItem, coinSlots, coinSprite, coinTier, deriveValue, gemTier, itemIdsOf, itemLookOf, placedItemGold, withCleanLook } from "../model/items";
+import { coinSprite, type CoinLook } from "../model/coins";
+import { adHocItem, coinSlots, coinTier, deriveValue, gemTier, itemIdsOf, itemLookOf, placedItemGold, withCleanLook } from "../model/items";
 import type { SpriteEffect } from "../model/spriteEffects";
 import { articleFor, itemDisplayName, qualityValue, rollQuality, valueTierOf, type QualityId } from "../model/quality";
 import { displayOf, dormantOf, getTrapType, isBladeTrap, isDestructible, isNpc, isShrine, isSign, npcLeashOf, npcMovementOf, npcName, npcRoomOf, npcSpeedOf, isTriggerType, MONSTER_BEHAVIOURS, questTokenOf, SIGN_CHANNEL, signReadOn, trapDamageType, type LevelCellValue, type MonsterBehaviour, type TrapTypeDef } from "./registry";
@@ -350,9 +351,9 @@ export interface FloorItem {
   sourceId?: string;
 }
 
-/** A coin pile's ItemFound fields for `gp` (name, value, tier, sprite, amount). */
-export function coinFields(gp: number): Pick<ItemFound, "name" | "kind" | "valueTier" | "value" | "sprite" | "amount"> {
-  return { name: `${gp} gp`, kind: "coins", valueTier: coinTier(gp), value: gp, sprite: coinSprite(gp), amount: gp };
+/** A coin pile's ItemFound fields for `gp` (name, value, tier, sprite, amount). `coins`: the project's coin sprites (default the item sheet's). */
+export function coinFields(gp: number, coins?: CoinLook): Pick<ItemFound, "name" | "kind" | "valueTier" | "value" | "sprite" | "amount"> {
+  return { name: `${gp} gp`, kind: "coins", valueTier: coinTier(gp), value: gp, sprite: coinSprite(gp, coins), amount: gp };
 }
 
 /**
@@ -383,7 +384,7 @@ export function itemFromDef(d: ItemDef, uid: string, rng: Rng, depth = 1): ItemF
  * def's sprite (value derived with `rng`, as loot rolls are); a blank `itemId` is a coin pile of
  * `gold` gp with the coin sprite for that amount. Items whose catalogue entry is gone are skipped.
  */
-export function placedFloorItems(level: Level, itemById: ReadonlyMap<string, ItemDef>, rng: Rng, depth = 1): FloorItem[] {
+export function placedFloorItems(level: Level, itemById: ReadonlyMap<string, ItemDef>, rng: Rng, depth = 1, coins?: CoinLook): FloorItem[] {
   const out: FloorItem[] = [];
   for (const o of level.objects) {
     if (o.kind !== "item") continue;
@@ -398,7 +399,7 @@ export function placedFloorItems(level: Level, itemById: ReadonlyMap<string, Ite
       if (own) item.sprite = own;
     } else {
       const gold = placedItemGold(o.props);
-      item = { uid: `placed_${o.id}`, defId: null, ...coinFields(gold), slots: 1, ...(own ? { sprite: own } : {}) };
+      item = { uid: `placed_${o.id}`, defId: null, ...coinFields(gold, coins), slots: 1, ...(own ? { sprite: own } : {}) };
     }
     if (noSprite) item.noSprite = true;
     out.push({ item, x: o.x + 0.5, z: o.z + 0.5, sourceId: o.id });
@@ -1155,6 +1156,8 @@ export interface SimState {
 export interface SimulatorOptions {
   /** The level's depth for item quality rolls (default 1). */
   depth?: number;
+  /** The sprites coin piles draw, by amount (Project.coins; default the item sheet's). */
+  coins?: CoinLook;
   /**
    * A Simulator.snapshot() (after a JSON round trip is fine) to start from instead of a fresh level.
    * Validated: an object id the level doesn't have, or a value of the wrong type, throws (nothing is
@@ -1317,7 +1320,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     return placed.map(copyFloor);
   }
   // Items placed in the editor lie where they were put (one per object, at the cell centre).
-  S.floor.push(...placedFloorItems(level, itemById, buildRng, depth));
+  S.floor.push(...placedFloorItems(level, itemById, buildRng, depth, opts.coins));
   const signs = level.objects.filter(isSign);
   for (const o of signs) S.signStates.set(o.id, { reads: 0 });
   const decorationById = new Map(placedDecorations.map((o) => [o.id, o] as const));
@@ -3122,7 +3125,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     const uid = () => `loot_${o.id}_${++S.lootSeq}`;
     const entries: ItemFound[] = [];
     if (gold > 0)
-      entries.push({ uid: uid(), defId: null, ...coinFields(gold), slots: coinSlots(gold) });
+      entries.push({ uid: uid(), defId: null, ...coinFields(gold, opts.coins), slots: coinSlots(gold) });
     for (const g of gems)
       entries.push({ uid: uid(), defId: null, name: itemDisplayName({ baseName: GEM_NAME }), baseName: GEM_NAME, article: articleFor({ baseName: GEM_NAME }), sprite: "", kind: "treasure", valueTier: gemTier(g), value: g, slots: 1 });
     const firstItem = entries.length;
@@ -3760,8 +3763,8 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       if (!f || f.item.kind !== "coins" || !Number.isFinite(amount) || amount < 1) return undefined;
       const gp = Math.round(amount);
       // A pile drawn with its own (non-coin-tier) sprite keeps it.
-      const ownSprite = f.item.sprite !== "" && f.item.sprite !== coinSprite(f.item.amount ?? f.item.value);
-      f.item = { ...f.item, ...coinFields(gp), ...(ownSprite ? { sprite: f.item.sprite } : {}) };
+      const ownSprite = f.item.sprite !== "" && f.item.sprite !== coinSprite(f.item.amount ?? f.item.value, opts.coins);
+      f.item = { ...f.item, ...coinFields(gp, opts.coins), ...(ownSprite ? { sprite: f.item.sprite } : {}) };
       return copyFloor(f);
     },
     disarm(id, t, player, dOpts) {

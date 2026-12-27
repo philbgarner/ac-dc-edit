@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cleanItemLook, coinSprite, itemLookOf, mergeItems, normaliseItem, normaliseThrown, normaliseUse, placedItemGold } from "./items";
+import { coinSprite } from "./coins";
+import { cleanItemLook, itemLookOf, mergeItems, normaliseItem, normaliseThrown, normaliseUse, placedItemGold } from "./items";
 
 describe("coinSprite", () => {
   it("picks the pile by gp thresholds 0 / 30 / 80 / 250 / 600", () => {

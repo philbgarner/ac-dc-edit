@@ -88,7 +88,7 @@ export type { SpriteEffect, SpriteEffectInput, SpriteEffectType } from "../model
 export type { DeathEffect, DeathEffectInput, DeathEffectType } from "../model/deathEffects";
 export type { CastResult, DropResult, InventoryEntry, InventoryOptions, Side, SpellHit, SpellResult, SpellTarget, ThrowResult, UseResult } from "./inventory";
 export { rowOf, sideOf } from "./inventory";
-export { coinSprite } from "../model/items";
+export { coinSprite } from "../model/coins";
 export { itemDisplayName, QUALITIES, qualityWeights } from "../model/quality";
 export type { ItemNameParts, QualityDef, QualityId } from "../model/quality";
 export type { GearTotals } from "../model/gear";
@@ -444,6 +444,7 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     initiative: options.initiative,
     tickMs: options.tickMs ?? bundle.gameplay.tickMs,
     fluids: bundle.fluids,
+    coins: bundle.coins,
     clickRange: options.clickRange ?? bundle.gameplay.clickRange,
     floatingNumbers: bundle.gameplay.floatingNumbers,
     floatingColours: { damage: bundle.gameplay.floatingDamageColour, heal: bundle.gameplay.floatingHealColour, neutral: bundle.gameplay.floatingNeutralColour },

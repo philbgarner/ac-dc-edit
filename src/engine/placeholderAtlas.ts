@@ -10,7 +10,8 @@ import type { TileRoles } from "../pixelEditor/types";
 import { PAL } from "../palette";
 import { AXE_EXTENDED_SPRITE, AXE_MID_SPRITE, BLADE_TYPES, TRAP_TYPES, displayOf, getTrapType, isBladeTrap, isShrine, spriteRotationOf } from "../traps/registry";
 import type { ItemDef, Level, PlacedObject } from "../model/types";
-import { coinSprite, placedItemGold } from "../model/items";
+import { coinSprite, type CoinLook } from "../model/coins";
+import { placedItemGold } from "../model/items";
 import { slidesOut } from "../traps/bladeAnim";
 import { sealPieceOf } from "../traps/sealPiece";
 import { isGate } from "../traps/gates";
@@ -283,16 +284,16 @@ export function spriteForItem(it: { sprite: string; kind: string }, has: (name: 
 
 /**
  * The sprite a placed Item object (kind "item") draws: its own `sprite` prop, else its catalogue
- * item's sprite, else (no `itemId`: a pile of coins) the coin sprite for its gold; then, if the atlas
+ * item's sprite, else (no `itemId`: a pile of coins) the coin sprite for its gold (`coins`: the project's bands, default the item sheet's); then, if the atlas
  * lacks that, the `SB_ITEM_<kind>` placeholder (spriteForItem). A deleted catalogue item draws the
  * treasure placeholder.
  */
-export function spriteForPlacedItem(o: Pick<PlacedObject, "props">, itemById: (id: string) => ItemDef | undefined, has: (name: string) => boolean): string | null {
+export function spriteForPlacedItem(o: Pick<PlacedObject, "props">, itemById: (id: string) => ItemDef | undefined, has: (name: string) => boolean, coins?: CoinLook): string | null {
   if (o.props.sprite === null) return null;
   const own = typeof o.props.sprite === "string" ? o.props.sprite : "";
   const id = typeof o.props.itemId === "string" ? o.props.itemId : "";
   const def = id ? itemById(id) : undefined;
-  const sprite = own || (id ? (def?.sprite ?? "") : coinSprite(placedItemGold(o.props)));
+  const sprite = own || (id ? (def?.sprite ?? "") : coinSprite(placedItemGold(o.props), coins));
   return spriteForItem({ sprite, kind: id ? (def?.kind ?? "treasure") : "coins" }, has);
 }
 
@@ -301,11 +302,11 @@ export function spriteForPlacedItem(o: Pick<PlacedObject, "props">, itemById: (i
  * so views that only know `spriteForObject` (the editor's markers and billboards) draw the item's
  * own art. Returns the same level when it has no Item objects.
  */
-export function withPlacedItemSprites(level: Level, itemById: (id: string) => ItemDef | undefined, has: (name: string) => boolean): Level {
+export function withPlacedItemSprites(level: Level, itemById: (id: string) => ItemDef | undefined, has: (name: string) => boolean, coins?: CoinLook): Level {
   if (!level.objects.some((o) => o.kind === "item")) return level;
   return {
     ...level,
-    objects: level.objects.map((o) => (o.kind === "item" ? { ...o, props: { ...o.props, sprite: spriteForPlacedItem(o, itemById, has) } } : o)), // null (no sprite) stays null
+    objects: level.objects.map((o) => (o.kind === "item" ? { ...o, props: { ...o.props, sprite: spriteForPlacedItem(o, itemById, has, coins) } } : o)), // null (no sprite) stays null
   };
 }
 

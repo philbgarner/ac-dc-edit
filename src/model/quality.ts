@@ -8,7 +8,7 @@
  */
 import type { ItemDef, ItemKind, ItemThrown, Level } from "./types";
 import itemsJson from "../assets/items.json";
-import { COIN_SPRITES } from "./items";
+import { DEFAULT_COIN_LOOK } from "./coins";
 
 export type QualityId = "ordinary" | "wellCrafted" | "finelyCrafted" | "superior" | "exceptional" | "masterful";
 
@@ -244,7 +244,7 @@ export const ATLAS_POTION_TEXT = "You drink the potion.";
 export function atlasCatalogue(frameNames: readonly string[]): ItemDef[] {
   const out: ItemDef[] = [];
   // The coin frames draw coin piles and coin slots (coinSprite); as catalogue items they'd be 1-slot treasure, not gp.
-  const coinFrames = new Set(COIN_SPRITES.map(([, sprite]) => sprite));
+  const coinFrames = new Set([...DEFAULT_COIN_LOOK.bands.map((b) => b.sprite), DEFAULT_COIN_LOOK.lots]);
   for (const name of frameNames) {
     const f = parseItemFrame(name);
     if (!f || coinFrames.has(f.sprite)) continue;

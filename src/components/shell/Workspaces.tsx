@@ -9,6 +9,7 @@ import LevelSettingsPanel from "../level/LevelSettingsPanel";
 import RoomsPanel from "../level/RoomsPanel";
 import ObjectPalette from "../objects/ObjectPalette";
 import BrushPanel from "../paint/BrushPanel";
+import CoinsPanel from "../project/CoinsPanel";
 import FluidsPanel from "../project/FluidsPanel";
 import GameplayPanel from "../project/GameplayPanel";
 import GraphicsPanel from "../project/GraphicsPanel";
@@ -26,7 +27,7 @@ export default function Workspaces({ store, atlas }: { store: EditorStore; atlas
     rooms: <><RoomsPanel store={store} /><BarrowGroup store={store} atlas={atlas} /></>,
     objects: <ObjectPalette store={store} />,
     level: <><LevelSettingsPanel store={store} atlas={atlas} /><ColourPalettePanel store={store} /><LevelFilePanel store={store} atlas={atlas} /></>,
-    project: <><GameplayPanel store={store} /><GraphicsPanel store={store} /><FluidsPanel store={store} atlas={atlas} /><ItemsPanel store={store} atlas={atlas} /></>,
+    project: <><GameplayPanel store={store} /><GraphicsPanel store={store} /><FluidsPanel store={store} atlas={atlas} /><ItemsPanel store={store} atlas={atlas} /><CoinsPanel store={store} atlas={atlas} /></>,
   };
   return (
     <div className={styles.workspaces}>

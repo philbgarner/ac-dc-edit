@@ -129,7 +129,7 @@ export function ParamField({ param, value: rawValue, onChange, store, objectId, 
       const bladeFrame = p.key === "midSprite" ? 1 : p.key === "extendedSprite" ? 2 : undefined;
       // A placed Item's blank sprite is its catalogue item's (or the coin pile's) own art.
       const has = (n: string) => !!atlas?.packed.getByName(n);
-      const blankSprite = blankOverride ? blankOverride.sprite : !blank ? "" : (blank.kind === "item" ? spriteForPlacedItem(blank, (id) => store.itemById(id), has)
+      const blankSprite = blankOverride ? blankOverride.sprite : !blank ? "" : (blank.kind === "item" ? spriteForPlacedItem(blank, (id) => store.itemById(id), has, store.coins)
         : spriteForObject(blank, altLook(blank)?.key === p.key, bladeFrame, { editor: true })) ?? "";
       const isAxe = o?.trapType === "axeBlade";
       // Blank is not "none": none (null) draws nothing, blank draws the default art or placeholder.

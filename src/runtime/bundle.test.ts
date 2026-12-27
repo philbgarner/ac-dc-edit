@@ -634,3 +634,16 @@ describe("max step in a game export", () => {
     expect(levelsFromExport(parseGameExport(raw)).get(id)).not.toHaveProperty("maxStep");
   });
 });
+
+describe("coin sprites in a game export", () => {
+  it("round-trip cleaned, and are absent when the project has none", async () => {
+    const p = project();
+    expect(viaJson(await exportGame(p))).not.toHaveProperty("coins");
+    expect(parseGameExport(viaJson(await exportGame(p)))).not.toHaveProperty("coins");
+    p.coins = { bands: [{ upTo: 10, sprite: "few" }], lots: "heap" };
+    const raw = viaJson(await exportGame(p));
+    expect(parseGameExport(raw).coins).toEqual(p.coins);
+    raw.coins!.bands.push({ upTo: 10, sprite: "again" });
+    expect(parseGameExport(raw).coins).toEqual(p.coins);
+  });
+});

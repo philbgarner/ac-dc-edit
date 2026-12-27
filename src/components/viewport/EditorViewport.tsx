@@ -93,10 +93,10 @@ export default function EditorViewport({ store, atlas, uiFont }: Props) {
   /** The level as the view draws it: chip-hidden kinds left out; placed Items show their catalogue item's (or coin pile's) sprite. */
   const drawn = (lv: Level) => withPlacedItemSprites(
     store.hiddenChips.size ? { ...lv, objects: lv.objects.filter(store.isObjectShown) } : lv,
-    (id) => store.itemById(id), (n) => !!atlas.packed.getByName(n),
+    (id) => store.itemById(id), (n) => !!atlas.packed.getByName(n), store.coins,
   );
-  /** Changes when a catalogue edit could change how a placed Item looks. */
-  const itemLooks = () => store.project.items.map((i) => `${i.id}\u0000${i.sprite}\u0000${i.kind}`).join("\u0001");
+  /** Changes when a catalogue or coin sprite edit could change how a placed Item looks. */
+  const itemLooks = () => store.project.items.map((i) => `${i.id}\u0000${i.sprite}\u0000${i.kind}`).join("\u0001") + JSON.stringify(store.project.coins);
 
   // ── Camera ───────────────────────────────────────────────────────────────────
 

@@ -38,25 +38,6 @@ export function coinTier(gp: number): ValueTier {
   return gp < 100 ? 1 : gp < 500 ? 2 : gp < 2000 ? 3 : gp < 10000 ? 4 : 5;
 }
 
-/**
- * Coin sprites from the item atlas, smallest pile first: `[minGp, sprite]` (thresholds from the
- * frame names' gp prefixes). A coin pile or coin slot draws the last entry whose minGp <= its gp.
- */
-export const COIN_SPRITES: readonly (readonly [number, string])[] = [
-  [0, "items/0010 gold coin"],
-  [30, "items/0030 few gold coins"],
-  [80, "items/0080 some gold coins"],
-  [250, "items/0250 lots of gold coins"],
-  [600, "items/0600 pile of gold coins"],
-];
-
-/** The item-atlas sprite for a pile of `gp` coins (see COIN_SPRITES). */
-export function coinSprite(gp: number): string {
-  let out = COIN_SPRITES[0]![1];
-  for (const [min, sprite] of COIN_SPRITES) if (gp >= min) out = sprite;
-  return out;
-}
-
 /** Most gp a placed coin pile (an Item object with no catalogue item) can hold. */
 export const MAX_PLACED_GOLD = 100000;
 

@@ -5,6 +5,7 @@
  * and the editor's own cell layers, so the runtime (src/runtime) can rebuild
  * each Level exactly as the preview sees it.
  */
+import type { CoinLook } from "../model/coins";
 import type { DamageType } from "../model/damage";
 import { createGame, exportDungeonMap } from "atomic-core";
 import type { BspDungeonOutputs, DungeonMapFile } from "atomic-core";
@@ -38,7 +39,7 @@ import { DEFAULT_CEIL, DEFAULT_FLOOR, DEFAULT_WALL, itemBrushesFor, type AtlasBu
  * So is `graphics.cornerShading` (0..1, absent = 0).
  * `graphics.mipmaps` (boolean, absent = off), `graphics.underwater` (0..1, absent = 1) and `graphics.underwaterSway`
  * (boolean, absent = on) are optional with no version bump; older runtimes ignore them.
- * `Roguelike.graph`, `Roguelike.hideOuterWalls`, `Roguelike.rain` and `Roguelike.maxStep` are optional with no version bump.
+ * `Roguelike.graph`, `Roguelike.hideOuterWalls`, `Roguelike.rain`, `Roguelike.maxStep` and `coins` are optional with no version bump.
  */
 export const GAME_EXPORT_VERSION = 11;
 
@@ -108,6 +109,8 @@ export interface GameExport {
    * readers use the built-ins.
    */
   fluids?: FluidTypeDef[];
+  /** The sprites coin piles draw, by amount (Project.coins). Absent = the item sheet's, and in older exports. */
+  coins?: CoinLook;
   /** The skies the levels show. Each face is the **name** of a PNG file beside this JSON (in the zip). Absent when no level has one, and in older exports. */
   skies?: SkyDef[];
   /** Credit lines a host must show when it ships art from the editor's built-in packs (the ASCII glyphs). Omitted when none are used; absent in older exports. */
@@ -226,7 +229,7 @@ async function exportLevel(project: Project, level: Level, atlas?: AtlasBundle):
 }
 
 /** True when any level, brush texture stack, item or setting names an `ascii/NNN` glyph sprite. */
-export const usesAsciiSprites = (project: Project): boolean => usesAsciiName([project.levels, project.tiles, project.items]);
+export const usesAsciiSprites = (project: Project): boolean => usesAsciiName([project.levels, project.tiles, project.items, project.coins]);
 
 /** The skies an exported level shows, in project order. */
 const usedSkies = (project: Project): SkyDef[] => (project.skies ?? []).filter((s) => project.levels.some((l) => l.skyId === s.id));
@@ -264,6 +267,7 @@ export async function exportGame(project: Project, atlas?: AtlasBundle): Promise
     gameplay: { ...project.gameplay },
     items: structuredClone(project.items),
     fluids: effectiveFluids(project),
+    ...(project.coins ? { coins: structuredClone(project.coins) } : {}),
     textureRoles: {
       wallTile: atlas?.wallTile ?? DEFAULT_WALL,
       floorTile: atlas?.floorTile ?? DEFAULT_FLOOR,

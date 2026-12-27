@@ -160,6 +160,7 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
       mode: effectiveMode(store.project.gameplay),
       tickMs: store.project.gameplay.tickMs,
       fluids: effectiveFluids(store.project),
+      coins: store.coins,
       clickRange: store.project.gameplay.clickRange,
       floatingNumbers: store.project.gameplay.floatingNumbers,
       floatingColours: { damage: store.project.gameplay.floatingDamageColour, heal: store.project.gameplay.floatingHealColour, neutral: store.project.gameplay.floatingNeutralColour },

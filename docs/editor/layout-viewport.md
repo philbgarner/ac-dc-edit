@@ -21,7 +21,7 @@ The window is divided into these areas:
 | **Rooms** | Rooms, **Fill rooms with barrow** (Furnish… and Decorate…), the open Furnish session, the Proposal (4.6) |
 | **Objects** | **Place**: a find box, the last four types used (Recent), then every type in groups: Basics, Triggers, Logic gates, Traps, and Magic, sound and other |
 | **Level** | The active level's settings (titled with its name), Colour palette, Level file (export, import, delete) (4.6) |
-| **Project** | Gameplay, Graphics, Fluids, Items |
+| **Project** | Gameplay, Graphics, Fluids, Items, Coins |
 
 **What switches tabs.** Click a tab, or use Left and Right on a focused one. Picking Brush, Rectangle, Fill or
 Eyedropper shows Map, and Place shows Objects, by button or key; the other tools leave the tab alone. A new Proposal or

@@ -44,11 +44,15 @@ lock: `lock`/`close`/`disable` lock it, `toggle` flips it, and `unlock`/`open`/`
 `sim.lootState(id)` reads `{ locked, opened }`. The preview swaps an opened container to its `openedSprite` (or the
 `SB_LOOT_OPEN` placeholder).
 
-**Coin sprites.** Coin piles (spilled, placed or dropped) and coin slots in the pack draw a pile from the item sheet
-that grows with the amount (`coinSprite(gp)`, from `COIN_SPRITES` in `src/model/items.ts`): 0+ gp
-`items/0010 gold coin`, 30+ `items/0030 few gold coins`, 80+ `items/0080 some gold coins`, 250+
-`items/0250 lots of gold coins`, 600+ `items/0600 pile of gold coins`. `items/1800 bag of ancient coins` is an ordinary
-treasure sprite.
+**Coin sprites.** Coin piles (spilled, placed or dropped) and coin slots in the pack draw a sprite that depends on the
+amount. The **Coins** section of the Project tab sets them, in bands like the fluids' surface textures: each band has
+the most gp that draws it (**Up to**) and a sprite, and **A lot of coins** is the sprite for any amount above the last
+band. Up to 8 bands; with none, every amount draws that one. **Reset** goes back to the item sheet's: up to 29 gp
+`items/0010 gold coin`, 79 `items/0030 few gold coins`, 249 `items/0080 some gold coins`, 599 `items/0250 lots of gold
+coins`, and above that `items/0600 pile of gold coins`. A sprite that the loaded art doesn't have draws the coin
+placeholder (`SB_ITEM_coins`), and the section lists it. A placed pile's own **Sprite** wins. The bands are project-wide
+(`Project.coins`, `src/model/coins.ts`), go into the game export and aren't part of undo. `items/1800 bag of ancient
+coins` is an ordinary treasure sprite.
 
 **The pack.** The runtime owns the party's inventory (`src/runtime/inventory.ts`; API in section 11.5):
 

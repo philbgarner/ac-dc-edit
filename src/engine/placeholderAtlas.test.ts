@@ -293,6 +293,7 @@ describe("placed Item sprites", () => {
     expect(spriteForPlacedItem(obj({ itemId: "p", sprite: "items/other" }), byId, has)).toBe("items/other");
     expect(spriteForPlacedItem(obj({ itemId: "p", sprite: "" }), byId, has)).toBe("items/potion");
     expect(spriteForPlacedItem(obj({ itemId: "", gold: 50 }), byId, has)).toBe("items/0030 few gold coins");
+    expect(spriteForPlacedItem(obj({ itemId: "", gold: 50 }), byId, () => true, { bands: [{ upTo: 49, sprite: "few" }], lots: "heap" })).toBe("heap");
     expect(spriteForPlacedItem(obj({ itemId: "gone" }), byId, has)).toBe("SB_ITEM_treasure");
     expect(spriteForPlacedItem(obj({ itemId: "", gold: 50 }), byId, () => false)).toBe("SB_ITEM_coins");
     expect(spriteForObject(obj({ itemId: "" }))).toBe("SB_ITEM_coins");
