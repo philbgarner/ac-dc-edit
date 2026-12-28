@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createLevel, createProject } from "../model/ops";
-import { MONSTER_TYPES } from "../traps/registry";
+import { CREATURE_TYPES } from "../traps/registry";
 import type { ItemDef, Level, PlacedObject, Project } from "../model/types";
 import type { DecorateRequest } from "./barrowClient";
 import { decorateCatalog } from "./catalogue";
@@ -313,7 +313,7 @@ describe("parseDecoratePlan", () => {
     const { level, p, request } = setup();
     const existing = new Set(level.objects.map((o) => o.id));
     const taken = takenCells(level);
-    const adds = [...MONSTER_TYPES.filter((t) => t !== "custom")].map((id) => ({ room: 1, kind: "monster", id, count: 3 }));
+    const adds = CREATURE_TYPES.map((id) => ({ room: 1, kind: "monster", id, count: 3 }));
     const prop = parseDecoratePlan(plan(adds), level, p, request, 3);
     const objs: PlacedObject[] = prop.rows.flatMap((r) => r.objects);
     expect(objs.length).toBeGreaterThan(0);

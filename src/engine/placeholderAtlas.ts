@@ -4,6 +4,7 @@
  * and trap type, packs them into a canvas and hands it to atomic-core's
  * loadMultiAtlas as a data URL.
  */
+import { isPlacedLight, startsLit } from "../model/lights";
 import { loadMultiAtlas, packedAtlasResolver } from "atomic-core";
 import type { AtlasSource, PackedAtlas, TextureAtlasJson } from "atomic-core";
 import type { TileRoles } from "../pixelEditor/types";
@@ -326,15 +327,17 @@ function withoutNoSprites(o: PlacedObject): PlacedObject {
   return { ...o, props };
 }
 
-/** Objects with a second look: the prop naming its sprite, and the placeholder used when that's blank. */
-const ALT_LOOKS: Record<string, { key: string; placeholder: string }> = {
+/** Objects with a second look: the prop naming its sprite, and the placeholder used when that's blank (none = the first look). */
+const ALT_LOOKS: Record<string, { key: string; placeholder?: string }> = {
   loot: { key: "openedSprite", placeholder: "SB_LOOT_OPEN" },
   lever: { key: "onSprite", placeholder: "SB_TRAP_lever_on" },
   wallButton: { key: "pressedSprite", placeholder: "SB_TRAP_wallButton_pressed" },
+  // Blank: a light looks the same lit and out.
+  light: { key: "onSprite" },
 };
 
 /** The ALT_LOOKS entry for an object, if it has a second look. */
-export function altLook(o: PlacedObject): { key: string; placeholder: string } | undefined {
+export function altLook(o: PlacedObject): { key: string; placeholder?: string } | undefined {
   return ALT_LOOKS[o.kind === "trap" ? (o.trapType ?? "") : o.kind];
 }
 
@@ -342,7 +345,7 @@ export function altLook(o: PlacedObject): { key: string; placeholder: string } |
  * The atlas sprite to draw for an object. Blades with no at-rest sprite draw `SB_BLANK` unless
  * `opts.editor` (editor views keep the placeholder marker). `active` picks the second look of
  * objects that have one: opened loot, a lever that's on (default: its
- * "Starts on"), a pressed wall button.
+ * "Starts on"), a light that's lit (default: its "Starts lit"), a pressed wall button.
  *
  * Returns `null` ("nothing to draw") in play when the look being asked for is set to none (`null`),
  * and, for a tripwire, when its sprite is blank or none (the line is drawn instead). Never `""`.
@@ -373,9 +376,13 @@ export function spriteForObject(o: PlacedObject, active?: boolean, frame?: 0 | 1
     return bladeFrameSprite(o.trapType!, slidesOut(o.trapType) ? 2 : frame);
   }
   const alt = altLook(o);
-  const on = active ?? (o.trapType === "lever" && o.props.startsOn === true);
+  const on = active ?? ((o.trapType === "lever" && o.props.startsOn === true) || (isPlacedLight(o) && startsLit(o)));
   if (alt && on && o.props[alt.key] === null) return null;
-  if (alt && on) return typeof o.props[alt.key] === "string" && o.props[alt.key] ? (o.props[alt.key] as string) : alt.placeholder;
+  if (alt && on) {
+    const named = o.props[alt.key];
+    const look = typeof named === "string" && named ? named : alt.placeholder;
+    if (look) return look;
+  }
   if (o.props.sprite === null) return null;
   // Any object can name an atlas sprite explicitly (texture-pack art).
   const custom = typeof o.props.sprite === "string" ? o.props.sprite : "";

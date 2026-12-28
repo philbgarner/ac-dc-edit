@@ -63,7 +63,7 @@ describe("generateCatalog", () => {
     expect(c.room_types).not.toContain("none");
     expect(c.room_types).toContain("crypt");
     expect(c.monsters.find((m) => m.id === "skeleton")).toEqual({ id: "skeleton", tags: ["undead"] });
-    expect(c.monsters.some((m) => m.id === "custom")).toBe(false);
+    expect(c.monsters.some((m) => m.id === "boss" || m.id === "custom")).toBe(false);
   });
   it("sends every recipe when all are avoided", () => {
     const c = generateCatalog(["plate", "tripwire", "spikes", "tamper", "glyph", "lever"]);

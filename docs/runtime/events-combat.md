@@ -122,9 +122,9 @@ Whoever it hits gets the usual `damage`, `monster` or `furnituredestroyed` with 
 
 *Payload:* `id, name, x, z, on, by, text`
 
-Furniture that gives light was lit (`on: true`) or put out, by a link (`by: "link"`) or by `setLight` (`by: "host"`).
-`x`/`z` is where it stands now. Fires only when the state changes. A light that is destroyed goes out without this event
-(see `furnituredestroyed`).
+A placed Light, or furniture that gives light, was lit (`on: true`) or put out, by a link (`by: "link"`) or by
+`setLight` (`by: "host"`). `x`/`z` is where it stands now. Fires only when the state changes. A light that is destroyed
+goes out without this event (see `furnituredestroyed`).
 
 ### `furnituredestroyed`
 

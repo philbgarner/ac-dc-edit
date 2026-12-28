@@ -1,5 +1,5 @@
 import type { EditorStore } from "../../model/store";
-import { givesLight } from "../../model/lights";
+import { givesLight, isPlacedLight } from "../../model/lights";
 import { LINK_ACTIONS, LINK_EVENTS, type Facing, type Link, type LinkEvent, type PlacedObject } from "../../model/types";
 import { dormantOf, getTrapType, isDestructible, isRestPoint, isTriggerType, npcMovementOf, npcRoomOf, paramEdit, paramsFor } from "../../traps/registry";
 import { sealCantReopen } from "../../traps/sealPiece";
@@ -114,6 +114,9 @@ export default function Inspector({ store, atlas }: { store: EditorStore; atlas:
     <Panel title={title} extra={<button title="Delete (Del)" onClick={() => store.deleteObject(o.id)}>Delete</button>}>
       <CellStack store={store} />
       {def?.description && <div className={base.help}>{def.description}</div>}
+      {givesLight(o) && (level.ambientLight ?? 1) >= 1 && (
+        <div className={base.muted}>⚠ This level is fully lit, so lights don't show. Lower its Ambient light (Level tab).</div>
+      )}
       {def?.id === "door" && level.cells.solid[o.z * level.width + o.x] ? (
         <div className={base.muted}>⚠ Inside solid rock — dig this cell out.</div>
       ) : def?.id === "door" && !doorYaw(level, o).valid ? (
@@ -203,14 +206,14 @@ export default function Inspector({ store, atlas }: { store: EditorStore; atlas:
       {o.trapType === "checkpoint" && outgoing.length === 0 && incoming.length === 0 && (
         <div className={base.help}>Checkpoints can't be linked: they save the game when the party comes within range, in sight. Select one to see its range square.</div>
       )}
-      {((o.kind === "trap" && (o.trapType !== "checkpoint" || outgoing.length > 0 || incoming.length > 0)) || isDestructible(o)) && (
+      {((o.kind === "trap" && !isPlacedLight(o) && (o.trapType !== "checkpoint" || outgoing.length > 0 || incoming.length > 0)) || isDestructible(o)) && (
         <>
           {gate && gateWarnings(level, o).map((w) => <div key={w} className={base.muted}>{w}</div>)}
           <div className={base.palGroup}>
             Links out {o.kind !== "trap" || isTriggerType(def) ? "" : <span className={base.muted}>(effects can chain too)</span>}
           </div>
           {gate && <div className={base.help}>on links fire when it turns true, off links when it turns false; any fires on both.</div>}
-          {isDestructible(o) && <div className={base.help}>Fire when it is destroyed. Of furniture, only a light (Gives light) reacts to links into it; links into a dormant monster release it.</div>}
+          {isDestructible(o) && <div className={base.help}>Fire when it is destroyed. Of furniture, only a piece with Gives light reacts to links into it; links into a dormant monster release it.</div>}
           {(() => {
             const pair = pairOf(o);
             return pair && <div className={base.help}>{pair[0]} links count toward Fire once and Max activations; {pair[1]} links fire only after the {pair[0]} went off.</div>;

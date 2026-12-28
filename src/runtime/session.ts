@@ -86,7 +86,7 @@ import { fallTarget, sunkenPitCells } from "../model/pitFall";
 import { furnitureLook, furnitureStage, type FurnitureStage } from "../traps/furnitureLook";
 import { dropsFurniture, isSealPieceId, leavesDebris, sealBlockIdOf, sealPieceBlock, sealPieceFor, sealPieceId, sealPieceIndex, sealPieceOf } from "../traps/sealPiece";
 import { illusionBlocks, illusionLook } from "../traps/illusion";
-import { givesLight, lightOf, toCellLight } from "../model/lights";
+import { givesLight, isPlacedLight, lightOf, toCellLight } from "../model/lights";
 import { fluidDamageType, FLUID_LEVELS_PER_STEP, normaliseFluids, viewUnderLevels, type FluidTypeDef } from "../model/fluids";
 import { eyeFromOffset } from "../model/cameraOffset";
 import { createFluidWorld, drainCapLevels, fluidElevation, fluidSolidMask, type FluidTap, type FluidWorld, type FluidWorldType } from "./fluid";
@@ -435,7 +435,7 @@ export interface AddFluidOptions {
 /** The "checkpoint" event. */
 export type CheckpointEvent = At & { id: string; name: string; x: number; z: number };
 
-/** Furniture that gives light, as getLights() lists it. `x`/`z`: where it stands now. */
+/** A placed Light, or furniture that gives light, as getLights() lists it. `x`/`z`: where it stands now. */
 export type LightInfo = { id: string; name: string; x: number; z: number; on: boolean; colour: string; brightness: number; radius: number };
 
 export interface SessionEvents {
@@ -651,7 +651,7 @@ export interface SessionEvents {
    * Individual trap and monster hits only reach the log (and "sim"); applyDamage hits also fire "furniturehit".
    */
   furnituredestroyed: At & { id: string; name: string; x: number; z: number; sourceId?: string; damageType: DamageType; destroyedSprite: string | null; dropped: FloorItem[]; text: string };
-  /** Furniture that gives light went on or out: a link did it, or setLight ("host"). `x`/`z`: where it stands. Not when it is destroyed. */
+  /** A placed Light, or furniture that gives light, went on or out: a link did it, or setLight ("host"). `x`/`z`: where it stands. Not when it is destroyed. */
   light: At & { id: string; name: string; x: number; z: number; on: boolean; by: "link" | "host"; text: string };
   /**
    * heal() gave `id` ("party", a monster or furniture) `healed` HP. Only heal() fires it: potions, rests and spells don't.
@@ -1268,7 +1268,7 @@ export interface Session {
    */
   setCornerShading(amount: number): void;
   /**
-   * Light a piece of furniture that gives light, or put it out (section 11.5g). Current level only; no
+   * Light a placed Light or furniture that gives light, or put it out (section 11.5g). Current level only; no
    * turn passes. Fires "light" (`by: "host"`) when it changes; true also when it was so already. Wrong
    * argument types throw. Unknown, not a light, destroyed or no level: false and a warning.
    */
@@ -2050,8 +2050,10 @@ export function createSession(opts: SessionOptions): Session {
     return cur.pos.get(o.id) ?? { x: o.x, z: o.z };
   }
 
-  /** The furniture on this level that gives light and still stands. */
+  /** The lights on this level: placed ones, and furniture that gives light and still stands. */
   const standingLights = (cur: Current) => cur.level.objects.filter((o) => givesLight(o) && !cur.sim.furnitureState(o.id)?.destroyed);
+
+  const lightName = (o: PlacedObject) => (isPlacedLight(o) ? objectLabel(o) : furnitureNameOf(o));
 
   /** Hand the renderer the lights that are lit, where they stand now. */
   function refreshLights(cur: Current) {
@@ -4358,7 +4360,8 @@ export function createSession(opts: SessionOptions): Session {
       if (ev.light) {
         refreshLights(cur);
         const o = cur.level.objects.find((k) => k.id === ev.light!.id);
-        if (o) events.emit("light", { ...at, id: o.id, name: furnitureNameOf(o), ...furnitureCell(cur, o), on: ev.light.on, by: ev.light.by, text: ev.text });
+        if (o && isPlacedLight(o)) cur.live.setObjectSprite(o.id, spriteForObject(o, ev.light.on));
+        if (o) events.emit("light", { ...at, id: o.id, name: lightName(o), ...furnitureCell(cur, o), on: ev.light.on, by: ev.light.by, text: ev.text });
       }
       if (ev.gas && ev.sourceId) puffGas(cur, ev.gas, ev.sourceId);
       if (ev.kind === "token" && ev.token) tokens.apply(ev.token.key, ev.token.op, ev.token.value, ev.sourceId);
@@ -4894,6 +4897,10 @@ export function createSession(opts: SessionOptions): Session {
         cur.pos.delete(newest);
       }
       if (o.trapType === "lever" && patch.on !== undefined) cur.live.setObjectSprite(id, spriteForObject(o, patch.on));
+      if (isPlacedLight(o) && patch.on !== undefined) {
+        cur.live.setObjectSprite(id, spriteForObject(o, patch.on));
+        refreshLights(cur);
+      }
       // enabled true re-hides it as a solid wall, false opens it: redraw when its look changed.
       if (o.trapType === "illusoryWall" && patch.enabled !== undefined && illusionLook(o, before as { enabled?: boolean; illusionRevealed?: boolean }) !== illusionLook(o, cur.sim.stateOf(id)))
         showIllusion(cur, o);
@@ -5724,11 +5731,11 @@ export function createSession(opts: SessionOptions): Session {
       return fluidAt(cur, x, z);
     },
     setLight(id, on) {
-      if (typeof id !== "string" || !id) throw new Error(`Roguelike: setLight(id, on) needs a furniture id (got ${String(id)})`);
+      if (typeof id !== "string" || !id) throw new Error(`Roguelike: setLight(id, on) needs a light's id (got ${String(id)})`);
       if (typeof on !== "boolean") throw new Error(`Roguelike: setLight(id, on) needs on to be true or false (got ${String(on)})`);
       const cur = current;
       if (!cur || destroyed) { console.warn("Roguelike: setLight: no level loaded"); return false; }
-      if (!standingLights(cur).some((o) => o.id === id)) { console.warn(`Roguelike: setLight: no standing furniture "${id}" that gives light on this level`); return false; }
+      if (!standingLights(cur).some((o) => o.id === id)) { console.warn(`Roguelike: setLight: no light "${id}" on this level (a placed Light, or standing furniture that gives light)`); return false; }
       const evs = cur.sim.setLight(id, on, turn);
       if (evs.length) apply(cur, evs);
       return true;
@@ -5736,7 +5743,7 @@ export function createSession(opts: SessionOptions): Session {
     getLights() {
       const cur = current;
       if (!cur || destroyed) return [];
-      return standingLights(cur).map((o) => ({ id: o.id, name: furnitureNameOf(o), ...furnitureCell(cur, o), on: !!cur.sim.lightOn(o.id), ...lightOf(o)! }));
+      return standingLights(cur).map((o) => ({ id: o.id, name: lightName(o), ...furnitureCell(cur, o), on: !!cur.sim.lightOn(o.id), ...lightOf(o)! }));
     },
     setTint(objectId, colour, strength) {
       if (typeof objectId !== "string" || !objectId) throw new Error(`Roguelike: setTint(objectId, colour, strength?) needs an object id, "item:<uid>" or the player start id (got ${String(objectId)})`);

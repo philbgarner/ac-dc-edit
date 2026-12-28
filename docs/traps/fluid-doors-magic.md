@@ -116,6 +116,21 @@ follows it.
 
 Shown in the preview and, as it stands on the game's first turn, on the editor's map (section 4.2).
 
+### `light`
+
+*Footprint:* cell
+
+Light: lights the cells around it in the first-person view, with no furniture to carry it. It shows only on a level
+whose Ambient light is below 100% (section 4.6d). Params: `lightColour`, `lightBrightness`, `lightRadius` and
+`lightStartsOn` ("Starts lit"), the same as furniture that gives light (section 5, `decoration`), which also says what
+blocks it and what it shines on. `sprite` is none by default (only the light, with a marker in the editor); give it a
+lamp or a torch to draw one, and `onSprite` ("Sprite while lit") for another look while it is lit (blank = `sprite`, lit
+or not). It has no `hidden`, `magical` or `startsEnabled`.
+
+Links switch it as they do any light (section 6.5), and so does `setLight` (section 11.5g); a change fires `light`.
+Stepping on its cell does nothing. It can't be the source of a link. Whether it is lit is its `TrapState.on`, so it is
+kept across revisits and in checkpoints, and `patchObject(id, { on })` sets it with no event.
+
 ### `illusoryWall`
 
 *Footprint:* cell

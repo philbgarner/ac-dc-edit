@@ -56,7 +56,7 @@ describe("lights (session)", () => {
   it("setLight: wrong types throw; unknown, unlit furniture and no level return false", async () => {
     const { s } = await setup([deco("a", 5, 5), deco("plain", 6, 6, { light: false })]);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    for (const bad of [undefined, null, 5, ""]) expect(() => s.setLight(bad as never, true)).toThrow(/^Roguelike: setLight\(id, on\) needs a furniture id/);
+    for (const bad of [undefined, null, 5, ""]) expect(() => s.setLight(bad as never, true)).toThrow(/^Roguelike: setLight\(id, on\) needs a light's id/);
     for (const bad of [undefined, 1, "on"]) expect(() => s.setLight("a", bad as never)).toThrow(/^Roguelike: setLight\(id, on\) needs on/);
     expect(s.setLight("nope", true)).toBe(false);
     expect(s.setLight("plain", true)).toBe(false);
@@ -119,6 +119,24 @@ describe("lights (session)", () => {
     await s.restart();
     expect(s.getLights()[0].on).toBe(true);
     expect(shining()).toEqual([[5, 5]]);
+    s.destroy();
+  });
+
+  it("a placed Light: shines, switches its sprite, is listed, and survives a revisit and patchObject", async () => {
+    const lamp: PlacedObject = { id: "lamp", kind: "trap", trapType: "light", x: 4, z: 6, props: { ...defaultProps(getTrapType("light")!.params), sprite: "art/out", onSprite: "art/lit", lightRadius: 2 } };
+    const { s, fake, seen, shining } = await setup([lamp]);
+    const lastSprite = () => fake.calls.setObjectSprite[fake.calls.setObjectSprite.length - 1];
+    expect(shining()).toEqual([[4, 6]]);
+    expect(s.setLight("lamp", false)).toBe(true);
+    expect(shining()).toEqual([]);
+    expect(lastSprite()).toEqual(["lamp", "art/out"]);
+    expect(seen).toMatchObject([{ id: "lamp", name: "Light", x: 4, z: 6, on: false, by: "host", text: "Light: goes out" }]);
+    await s.teleport("B", 1, 1);
+    await s.teleport("A", 2, 2);
+    expect(s.getLights()).toEqual([{ id: "lamp", name: "Light", x: 4, z: 6, on: false, colour: "#ffaa55", brightness: 1, radius: 2 }]);
+    s.patchObject("lamp", { on: true });
+    expect(shining()).toEqual([[4, 6]]);
+    expect(lastSprite()).toEqual(["lamp", "art/lit"]);
     s.destroy();
   });
 });

@@ -51,6 +51,7 @@ const furnitureChips = (f: FurnitureSnapshot): Chip[] =>
 function trapChips(t: TrapSnapshot): Chip[] {
   if (t.door) return [{ text: t.door.open ? "open" : "closed", tone: t.door.open ? "on" : undefined }, ...(t.door.locked ? [{ text: "locked", tone: "warn" as const }] : [])];
   const s = t.state;
+  if (t.trapType === "light") return [{ text: s.on ? "lit" : "out", tone: s.on ? "on" : undefined }];
   return [
     { text: s.enabled ? "armed" : "disabled", tone: s.enabled ? "on" : undefined },
     ...(s.broken ? [{ text: "broken", tone: "dead" as const }] : []),

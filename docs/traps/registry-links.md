@@ -132,7 +132,8 @@ A link connects a source object to a target object. Any object may be a source, 
 → alarm. A Sign (section 5) is a source too: its links fire each time it is read (they ignore `delay`). Signs cannot be
 link targets. A **monster** can be a target: a link into a dormant monster releases it, whatever the action (section
 7.5); into an awake, released or dead one it does nothing. **Furniture that gives light** (section 5)
-can be a target too, with the actions below; links into other furniture do nothing. Link actions:
+can be a target too, as a placed Light can (section 6.4b), with the actions below; links into other furniture do
+nothing. A placed Light can't be a source. Link actions:
 
 | Action | Effect on target |
 | --- | --- |
@@ -142,8 +143,9 @@ can be a target too, with the actions below; links into other furniture do nothi
 | `open` / `close` | Set the target's open state (drain, door lock). |
 | `lock` / `unlock` | On a Door: lock it or unlock it (`door` event with op `lock`/`unlock`). On loot: lock it or unlock it. On a legacy Door lock: `lock` closes it and `unlock` opens it. On any other trap: same as `disable` / `enable`. |
 
-On a **light**, `activate` and `toggle` switch it, `enable`, `open` and `unlock` light it, and `disable`, `close` and
-`lock` put it out. Nothing happens when it is so already, or when it is destroyed.
+On a **light** (a placed Light, or furniture that gives light), `activate` and `toggle` switch it, `enable`, `open` and
+`unlock` light it, and `disable`, `close` and `lock` put it out. Nothing happens when it is so already, or when it is
+destroyed.
 
 On a **Timer**, `activate`, `enable` and `toggle` to enabled enable it and (re)start its countdown; `disable` and
 `toggle` to disabled cancel a running countdown. Restarting a running Timer replaces its countdown, so it never fires

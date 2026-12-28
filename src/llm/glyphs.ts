@@ -5,7 +5,7 @@ import { asciiName } from "../engine/asciiGlyphs";
 
 export type GlyphKind = "monster" | "decoration" | "loot";
 
-/** NetHack letters; `custom` is chosen. */
+/** NetHack letters; `boss` and `custom` are chosen. */
 export const MONSTER_GLYPHS: Readonly<Record<string, number>> = Object.freeze({
   rat: 114, // r
   snake: 83, // S
@@ -15,6 +15,7 @@ export const MONSTER_GLYPHS: Readonly<Record<string, number>> = Object.freeze({
   orc: 111, // o
   spider: 115, // s
   ogre: 79, // O
+  boss: 38, // &
   custom: 38, // &
 });
 

@@ -22,7 +22,7 @@
    Before the triggers, the party's `partyTurn` picks resolve (section 7.5), then an `interact` on loot (the faced cell,
    or walk-over loot under the player) opens it (section 7.4).
 2. **Unlinked effects.** An effect that is not the target of any link fires when the player enters its footprint. The
-   exceptions are `drain`, `fluidSource`, `sea`, `doorLock`, `illusoryWall`, `rotatingPuzzle`, `darts` and
+   exceptions are `drain`, `fluidSource`, `sea`, `light`, `doorLock`, `illusoryWall`, `rotatingPuzzle`, `darts` and
    `statueProjectile`, which require a link.
 3. **Pending work.** Delayed link propagations and timer expiries due this turn are processed, including any zero-delay
    follow-ups they schedule. After each round of due work the logic gates settle (section 6.3, "Logic gates"), and the

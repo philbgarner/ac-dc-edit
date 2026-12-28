@@ -26,9 +26,9 @@ recoloured.
   is `recolourLevel` in `src/model/paletteRemap.ts`; features that store colours elsewhere on an object add a visitor
   with `registerObjectColourVisitor`.
 
-**Ambient light.** How bright the level is without lights in the first-person view, 0 to 100% (`Level.ambientLight`,
-0 to 1). 100%, the default, is fully lit. Lower it so furniture with **Gives light** shows (section 5, `decoration`).
-Open sky cells are as dark as the rest; the sky itself isn't dimmed. **Reset** puts it back to 100%.
+**Ambient light.** How bright the level is without lights in the first-person view, 0 to 100% (`Level.ambientLight`, 0
+to 1). 100%, the default, is fully lit. Lower it so placed Lights and furniture with **Gives light** show (section 5,
+`decoration`). Open sky cells are as dark as the rest; the sky itself isn't dimmed. **Reset** puts it back to 100%.
 
 **Limit floor steps.** The largest floor height difference the party, monsters and NPCs can walk across, up or
 down, in the floor steps the brush paints (`Level.maxStep`, 0 to 128; ticking it starts at 2). Off, the default, is

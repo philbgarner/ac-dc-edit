@@ -10,11 +10,11 @@ below for `target`.
 
 ### `setLight(id, on)`
 
-Light a piece of furniture that gives light (section 5, `decoration`), or put it out; returns `true` when it is now as
-asked, also when it was already. `id` is an object id on the current level. It passes no turn and works while paused.
-A change fires `light` with `by: "host"`; no change fires nothing. The state lasts across revisits, is saved in
-checkpoints and is reset by `restart()`. Wrong argument types throw a readable `Error`; an unknown id, furniture that
-doesn't give light, a destroyed piece or no level loaded returns `false` and logs a `console.warn`.
+Light a placed Light (section 6.4b) or furniture that gives light (section 5, `decoration`), or put it out; returns
+`true` when it is now as asked, also when it was already. `id` is an object id on the current level. It passes no turn
+and works while paused. A change fires `light` with `by: "host"`; no change fires nothing. The state lasts across
+revisits, is saved in checkpoints and is reset by `restart()`. Wrong argument types throw a readable `Error`; an unknown
+id, furniture that doesn't give light, a destroyed piece or no level loaded returns `false` and logs a `console.warn`.
 
 ### `getLights()`
 

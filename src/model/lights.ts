@@ -1,5 +1,5 @@
 /**
- * Furniture that gives light (its `light` prop) and a level's ambient light. The first-person view
+ * What gives light, a placed Light (trap type "light") or furniture with its `light` prop, and a level's ambient light. The first-person view
  * lights each cell by `ambient + lights`, capped at full brightness (atomic-core's cell lighting), so
  * lights only show on a level whose ambient light is below 100%.
  */
@@ -23,13 +23,21 @@ export const MAX_LIGHT_RADIUS = 12;
 const clampNumber = (v: unknown, lo: number, hi: number, fallback: number) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
 
-/** Furniture with "Gives light" ticked. */
-export function givesLight(o: Pick<PlacedObject, "kind" | "props">): boolean {
-  return o.kind === "decoration" && o.props.light === true;
+/** A Light placed on the map by itself. */
+export function isPlacedLight(o: Pick<PlacedObject, "kind" | "trapType">): boolean {
+  return o.kind === "trap" && o.trapType === "light";
 }
 
-/** The light a piece of furniture gives while lit (bad values use the defaults), or null when it isn't a light. */
-export function lightOf(o: Pick<PlacedObject, "kind" | "props">): LightDef | null {
+/** A placed Light, or furniture with "Gives light" ticked. */
+export function givesLight(o: Pick<PlacedObject, "kind" | "trapType" | "props">): boolean {
+  return isPlacedLight(o) || (o.kind === "decoration" && o.props.light === true);
+}
+
+/** Its "Starts lit". */
+export const startsLit = (o: Pick<PlacedObject, "props">): boolean => (typeof o.props.lightStartsOn === "boolean" ? o.props.lightStartsOn : true);
+
+/** The light an object gives while lit (bad values use the defaults), or null when it isn't a light. */
+export function lightOf(o: Pick<PlacedObject, "kind" | "trapType" | "props">): LightDef | null {
   if (!givesLight(o)) return null;
   const c = o.props.lightColour;
   return {

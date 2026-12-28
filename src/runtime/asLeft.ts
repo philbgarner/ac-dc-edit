@@ -1,4 +1,5 @@
 import type { Level, PlacedObject } from "../model/types";
+import { isPlacedLight } from "../model/lights";
 import { spriteForObject } from "../engine/placeholderAtlas";
 import type { Simulator } from "../traps/simulate";
 import { dormantOf } from "../traps/registry";
@@ -97,6 +98,7 @@ export function asLeft(level: Level, sim: Simulator, opts: { withoutPieces?: Rea
         if (still !== o) return still;
         if (sim.lootState(o.id)?.opened) return { ...o, props: { ...o.props, sprite: spriteForObject(o, true) } };
         if (o.trapType === "lever") return { ...o, props: { ...o.props, startsOn: !!sim.stateOf(o.id)?.on } };
+        if (isPlacedLight(o)) return { ...o, props: { ...o.props, lightStartsOn: !!sim.stateOf(o.id)?.on } };
         // An illusory wall keeps its look (a revisit, a rebuild or a restored checkpoint): opened stays
         // open, re-hidden stays a solid wall (see traps/illusion's illusionLook).
         const wall = o.trapType === "illusoryWall" ? sim.stateOf(o.id) : undefined;

@@ -4,7 +4,7 @@
 import type { BspKnobs, GeneratedLevel } from "../model/roomGraph";
 import { ROOM_TYPES, type Level, type LevelGraph, type PlacedObject, type Project, type RoomType } from "../model/types";
 import { levelPalette } from "../palette";
-import { MONSTER_TYPES } from "../traps/registry";
+import { CREATURE_TYPES } from "../traps/registry";
 import { avoidTerms, isAvoided } from "./catalogue";
 import type { NewItem } from "./itemIdeas";
 import { placeKeyAndDoor } from "./keyDoor";
@@ -23,7 +23,7 @@ export type Density = "sparse" | "moderate" | "rich";
 
 export const MAX_BRIEF_ROOMS = 12;
 const LOOT_LEVELS: readonly BriefLoot[] = ["none", "poor", "modest", "rich"];
-const BRIEF_MONSTERS: ReadonlySet<string> = new Set(MONSTER_TYPES.filter((t) => t !== "custom"));
+const BRIEF_MONSTERS: ReadonlySet<string> = new Set(CREATURE_TYPES);
 const ROOM_TYPE_SET: ReadonlySet<string> = new Set(ROOM_TYPES.filter((t) => t !== "none"));
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>

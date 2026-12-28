@@ -34,7 +34,7 @@ import { illusionBlocks, illusionLook, type IllusionLook } from "./illusion";
 import { magicTargets, seeThroughText } from "./detectMagic";
 import { fullCharges, spellDamageType, spellDice, spellNeedsTarget } from "../model/spells";
 import { ANY_FLUID } from "../model/fluids";
-import { givesLight, lightSwitch } from "../model/lights";
+import { givesLight, isPlacedLight, lightSwitch, startsLit } from "../model/lights";
 import { DEFAULT_MELEE_DAMAGE_TYPE, damageTypeList, damageTypeOf, type DamageType, type Hit } from "../model/damage";
 import { resistHit } from "../model/gear";
 import { decode, encode } from "../runtime/snapshotCodec";
@@ -198,7 +198,7 @@ export interface SimEvent {
    * debris), present only when there are some: the host takes them off the level.
    */
   seal?: { id: string; active: boolean; push?: { x: number; z: number }; piece: string; cleared?: string[] };
-  /** Set (on a "state" event) when furniture that gives light went on or out: a link did it, or the host (setLight). */
+  /** Set (on a "state" event) when a light (a placed Light, or furniture that gives light) went on or out: a link did it, or the host (setLight). */
   light?: { id: string; on: boolean; by: "link" | "host" };
   /** Set (on a "state" event) when a trap destroyer broke this blade trap for good. */
   broken?: { id: string };
@@ -802,7 +802,7 @@ export interface Simulator {
    * after; undefined for anything else, the dead and the destroyed. No event.
    */
   heal(id: string, amount: number): { healed: number; hp: number; maxHp: number } | undefined;
-  /** Is furniture `id` lit? False once destroyed; undefined if it doesn't give light. */
+  /** Is the light `id` (a placed Light, or furniture that gives light) lit? False once destroyed; undefined if it isn't a light. */
   lightOn(id: string): boolean | undefined;
   /** The host lights `id` or puts it out. No events if nothing changes (already so, destroyed, or not a light). `turn` is only stamped on the event. */
   setLight(id: string, on: boolean, turn: number): SimEvent[];
@@ -1314,7 +1314,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     // falling blocks' pieces are added as they drop.
     furniture: new Map(placedDecorations.filter(isDestructible).map((o) => { const hp = furnitureMaxHp(o); return [o.id, { hp, maxHp: hp, destroyed: false }]; })),
     // Seeded from their sources on the first step (see seedGate).
-    lights: new Map(placedDecorations.filter(givesLight).map((o) => [o.id, { on: bool(o.props.lightStartsOn, true) }])),
+    lights: new Map(placedDecorations.filter(givesLight).map((o) => [o.id, { on: startsLit(o) }])),
     gates: new Map(traps.filter(isGate).map((o) => [o.id, { inputs: new Map(), dirty: false, changedAt: -1 }])),
     rolls: [],
   };
@@ -1338,12 +1338,17 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
   const signs = level.objects.filter(isSign);
   for (const o of signs) S.signStates.set(o.id, { reads: 0 });
   const decorationById = new Map(placedDecorations.map((o) => [o.id, o] as const));
-  /** The light state of furniture that gives light now; made on demand, since the preview's debugger can tick it mid-game. */
+  /**
+   * Whether a light is lit: a placed Light's own trap state, or that of furniture that gives light now (made on demand,
+   * since the preview's debugger can tick it mid-game). undefined for anything else.
+   */
   const lightState = (id: string): { on: boolean } | undefined => {
+    const placed = byId.get(id);
+    if (placed) return isPlacedLight(placed) ? S.state.get(id) : undefined;
     const o = decorationById.get(id);
     if (!o || !givesLight(o)) return undefined;
     let light = S.lights.get(id);
-    if (!light) S.lights.set(id, light = { on: bool(o.props.lightStartsOn, true) });
+    if (!light) S.lights.set(id, light = { on: startsLit(o) });
     return light;
   };
   const linksFrom = new Map<string, Link[]>();
@@ -1395,7 +1400,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       held: false,
       wet: false,
       tokenSeen: initialTokenSeen(o, opts.startToken ?? (() => undefined)),
-      on: bool(o.props.startsOn, false),
+      on: isPlacedLight(o) ? startsLit(o) : bool(o.props.startsOn, false),
       open: bool(o.props.startsOpen, false) || !bool(o.props.startsLocked, true),
       position: 0,
       burnStart: 0,
@@ -2803,6 +2808,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     const o = byId.get(id);
     const info = trigInfo.get(id);
     const st = S.state.get(id);
+    if (o && st && isPlacedLight(o)) { switchLight(id, !st.on, "link"); return; }
     if (o && info && st) fireTrigger(o, o.trapType === "lever" ? (st.on ? "off" : "on") : info.counted, depth);
     else activateInner(id, depth);
     flushDetect();
@@ -3238,11 +3244,9 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       if (loot) { lockLoot(loot, l.action); continue; }
       const mon = monsterById.get(l.to);
       if (mon) { releaseMonster(mon, l.from); continue; }
-      if (decorationById.has(l.to)) {
-        const light = lightState(l.to);
-        if (light) switchLight(l.to, lightSwitch(l.action, light.on), "link");
-        continue;
-      }
+      const light = lightState(l.to);
+      if (light) switchLight(l.to, lightSwitch(l.action, light.on), "link");
+      if (light || decorationById.has(l.to)) continue; // other furniture ignores links
       const target = byId.get(l.to)!;
       const st = S.state.get(l.to)!;
       if (target.trapType === "door") {
@@ -3291,12 +3295,14 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     }
   }
 
-  /** Light furniture or put it out; nothing when it is so already or the piece is destroyed. */
+  /** Light a light or put it out; nothing when it is so already or the piece is destroyed. */
   function switchLight(id: string, on: boolean, by: "link" | "host") {
     const light = lightState(id);
     if (!light || light.on === on || S.furniture.get(id)?.destroyed) return;
     light.on = on;
-    emit({ kind: "state", sourceId: id, text: `${capital(furnitureName(decorationById.get(id)!))}: ${on ? "lit" : "goes out"}`, light: { id, on, by } });
+    const placed = byId.get(id);
+    const name = placed ? objectLabel(placed) : furnitureName(decorationById.get(id)!);
+    emit({ kind: "state", sourceId: id, text: `${capital(name)}: ${on ? "lit" : "goes out"}`, light: { id, on, by } });
   }
 
   /**
@@ -3643,7 +3649,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       for (const o of traps) {
         const def = getTrapType(o.trapType)!;
         if (def.category !== "effect" || linkedTargets.has(o.id)) continue;
-        if (["door", "drain", "fluidSource", "sea", "doorLock", "illusoryWall", "rotatingPuzzle", "darts", "statueProjectile"].includes(def.id)) continue;
+        if (["door", "drain", "fluidSource", "sea", "light", "doorLock", "illusoryWall", "rotatingPuzzle", "darts", "statueProjectile"].includes(def.id)) continue;
         const cells = footprintCells(o);
         if (has(cells, input.player) && !has(cells, input.prev)) activate(o.id, 0);
       }

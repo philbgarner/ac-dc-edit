@@ -33,7 +33,7 @@ import { isDefaultCoinLook, normaliseCoinLook, type CoinLook } from "./coins";
 import { normaliseMaxStep } from "./maxStep";
 import { normaliseRain, type RainSettings } from "./rain";
 import { MAX_SKIES, normaliseSkyWalls, SKY_CEIL, type SkyDef } from "./sky";
-import { clampAmbient } from "./lights";
+import { clampAmbient, isPlacedLight } from "./lights";
 import { pruneRoomGraph, type GeneratedLevel } from "./roomGraph";
 import { applyProposalToLevel, checkRows, type ApplyResult, type Proposal } from "../llm/proposal";
 import { keepPlaces, markApplied, newSession, sessionProposal, syncRooms, type FurnishSession } from "../llm/furnishSession";
@@ -953,6 +953,11 @@ export class EditorStore {
     // NPCs fire nothing and nothing acts on them.
     if (src?.kind === "npc" || dst?.kind === "npc") {
       this.setStatus("NPCs can't be linked");
+      return;
+    }
+    // A light is only switched: it fires nothing.
+    if (src && isPlacedLight(src)) {
+      this.setStatus("A light fires nothing: link a trigger to it instead");
       return;
     }
     // A rest point's links name its ambush templates: dormant monsters it copies. Nothing links into one.

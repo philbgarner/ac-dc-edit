@@ -242,7 +242,7 @@ export const MAGICAL_DEFAULT_TYPES: ReadonlySet<string> = new Set(["glyph", "tel
 
 /** A type's params with Magical added before Starts enabled (at the end when it has none). Not the illusory wall. */
 function withMagical(t: TrapTypeDef): TrapTypeDef {
-  if (t.id === "illusoryWall" || isGate({ kind: "trap", trapType: t.id })) return t;
+  if (t.id === "illusoryWall" || t.id === "light" || isGate({ kind: "trap", trapType: t.id })) return t;
   const magical = magicalParam(MAGICAL_DEFAULT_TYPES.has(t.id));
   const at = t.params.findIndex((p) => p.key === "startsEnabled");
   const params = at < 0 ? [...t.params, magical] : [...t.params.slice(0, at), magical, ...t.params.slice(at)];
@@ -336,6 +336,16 @@ function plateTintParams(): ParamSchema[] {
   ];
 }
 
+/** How a light shines: a placed Light, and furniture that gives light. */
+function lightParams(): ParamSchema[] {
+  return [
+    { key: "lightColour", label: "Light colour", type: "color", default: DEFAULT_LIGHT.colour },
+    { key: "lightBrightness", label: "Brightness", type: "float", min: MIN_LIGHT_BRIGHTNESS, max: MAX_LIGHT_BRIGHTNESS, step: 0.1, default: DEFAULT_LIGHT.brightness },
+    { key: "lightRadius", label: "Radius (cells)", type: "float", min: 1, max: MAX_LIGHT_RADIUS, step: 0.5, default: DEFAULT_LIGHT.radius },
+    { key: "lightStartsOn", label: "Starts lit", type: "bool", default: true, help: "Unticked: it is out until a link or the game lights it" },
+  ];
+}
+
 /** A placed decoration's params (OBJECT_PARAMS.decoration). */
 const lightOnly = (o: Pick<PlacedObject, "props">) => o.props.light === true;
 
@@ -360,10 +370,7 @@ const DECORATION_PARAMS: ParamSchema[] = [
   { key: "repeat", label: "Repeats", type: "bool", default: true, help: "Sign only. Fires every time it is read; unticked, only the first read fires", enabledWhen: signOnly },
   { key: "maxReads", label: "Max reads", type: "int", min: 0, max: 99, default: 0, help: "Sign only. Stops after this many reads. 0 = no limit", enabledWhen: signOnly },
   { key: "light", label: "Gives light", type: "bool", default: false, help: "Lights the cells around it in the first-person view. Walls and closed doors block it. Shows only when the level's Ambient light is below 100%" },
-  { key: "lightColour", label: "Light colour", type: "color", default: DEFAULT_LIGHT.colour, enabledWhen: lightOnly },
-  { key: "lightBrightness", label: "Brightness", type: "float", min: MIN_LIGHT_BRIGHTNESS, max: MAX_LIGHT_BRIGHTNESS, step: 0.1, default: DEFAULT_LIGHT.brightness, enabledWhen: lightOnly },
-  { key: "lightRadius", label: "Radius (cells)", type: "float", min: 1, max: MAX_LIGHT_RADIUS, step: 0.5, default: DEFAULT_LIGHT.radius, enabledWhen: lightOnly },
-  { key: "lightStartsOn", label: "Starts lit", type: "bool", default: true, help: "Unticked: it is out until a link or the game lights it", enabledWhen: lightOnly },
+  ...lightParams().map((p) => ({ ...p, enabledWhen: lightOnly })),
   ...tintParams(),
   ...swayParams(false),
   { key: "notes", label: "Notes", type: "text", default: "", help: "For a Sign this is the text broadcast when it is read; otherwise a designer comment" },
@@ -588,6 +595,11 @@ const TRAP_DEFS: TrapTypeDef[] = [
       { key: "drowns", label: "Drowning damage", type: "dice", default: "1d6", help: "Each turn the party ends with the water over the camera" },
       { key: "startsOpen", label: "Starts on", type: "bool", default: true },
       { key: "hidden", label: "Hidden", type: "bool", default: true }, enabled] },
+  { id: "light", label: "Light", category: "effect", footprint: "cell", icon: "✹",
+    description: "Lights the cells around it in the first-person view; walls and closed doors block it. It shows only when the level's Ambient light is below 100%. Links from levers, plates and other triggers switch it: activate and toggle flip it, enable, open and unlock light it, disable, close and lock put it out.",
+    params: [
+      { key: "onSprite", label: "Sprite while lit", type: "sprite", default: "", help: "Shown while it is lit; the Sprite above is then the unlit look (blank = the Sprite above, lit or not)" },
+      ...lightParams()] },
   { id: "illusoryWall", label: "Illusory wall", category: "effect", footprint: "cell", icon: "▒",
     description: "Dig the cell open and place this on it. Not revealed, it is drawn as a solid wall (its Wall texture) that hides what is behind it; with Blocks movement it also stops the party and monsters, without it it can be walked through. Starts revealed with Blocks movement makes a see-through barrier: nothing is drawn and sight passes, but nobody can enter. Revealed without Blocks movement is open floor. Revealing it always opens it fully. Revealed by touch: walking into it (or onto it) opens it and takes the turn. Detect magic or never: walking into it is like walking into rock. Links: enable re-hides it as a solid wall, disable opens it, toggle switches between the two.",
     params: [{ key: "startsRevealed", label: "Starts revealed", type: "bool", default: false, help: "On = see-through (a barrier with Blocks movement, open floor without)" }, { key: "blocksMovement", label: "Blocks movement", type: "bool", default: true }, { key: "dispelledBy", label: "Revealed by", type: "enum", options: ["touch", "detect magic", "never"], default: "touch" }, enabled] },
@@ -659,7 +671,7 @@ export function isBladeTrap(o: Pick<PlacedObject, "kind" | "trapType">): boolean
 }
 
 /** Traps that stand in the room rather than lying on a surface (a checkpoint is a shrine). */
-const BILLBOARD_TRAPS = new Set(["checkpoint", "restPoint", "rotatingPuzzle", "illusionMonster", ...BLADE_TYPES]);
+const BILLBOARD_TRAPS = new Set(["checkpoint", "restPoint", "light", "rotatingPuzzle", "illusionMonster", ...BLADE_TYPES]);
 
 /**
  * Trap types that no longer exist. Old files holding one load without it and without its links
@@ -681,6 +693,8 @@ export const WARD_TINT = "#9fd0ff";
 /** Blades call their base sprite "untriggered"; the other frames are separate params. */
 const spriteParamFor = (t: TrapTypeDef): ParamSchema =>
   t.id === "ward" ? { ...spriteParam, default: WARD_SPRITE }
+  // Only its light, unless it is given a lamp or a torch to show.
+  : t.id === "light" ? { ...spriteParam, default: null, help: "A lamp, torch... None = only its light, with nothing drawn in play (the editor keeps a marker); blank = the placeholder icon" }
   : BLADE_TYPES.has(t.id) ? { ...spriteParam, label: "Sprite (untriggered)", help: "Painted on the surface it comes out of (its Anchor: ceiling, floor or wall), e.g. a slot or hole; blank = nothing (the editor shows a marker)" } : spriteParam;
 
 /** Trap types with no billboard: doors, logic gates and the illusory wall (no tint params). */
@@ -798,7 +812,10 @@ export function checkpointRange(o: Pick<PlacedObject, "props">): number {
 
 // ── Non-trap object kinds ──────────────────────────────────────────────────────
 
-export const MONSTER_TYPES = ["rat", "snake", "goblin", "skeleton", "zombie", "orc", "spider", "ogre", "custom"] as const;
+/** "boss" plays like any other: the game can treat it as one (a boss bar), by the object's `props.type`. */
+export const MONSTER_TYPES = ["rat", "snake", "goblin", "skeleton", "zombie", "orc", "spider", "ogre", "boss", "custom"] as const;
+/** The types that name a creature: what the prompt features may choose from. */
+export const CREATURE_TYPES: readonly string[] = MONSTER_TYPES.filter((t) => t !== "boss" && t !== "custom");
 /** How a monster acts each turn (see the simulator's monster phase). Missing = "static" (older projects). */
 export const MONSTER_BEHAVIOURS = ["static", "guard", "chase", "wander"] as const;
 export type MonsterBehaviour = (typeof MONSTER_BEHAVIOURS)[number];
@@ -978,7 +995,7 @@ export const OBJECT_PARAMS: Record<"playerStart" | "stairs" | "decoration" | "mo
   monster: [
     displayParam("billboard"),
     rotateParam,
-    { key: "type", label: "Type", type: "enum", options: MONSTER_TYPES, default: "goblin" },
+    { key: "type", label: "Type", type: "enum", options: MONSTER_TYPES, default: "goblin", help: "'boss' tells the game this is a boss, e.g. to show a boss bar in the fight. It changes nothing else" },
     { key: "sprite", label: "Sprite (atlas name)", type: "sprite", default: "" },
     { key: "attackSprite", label: "Attack sprite (atlas name)", type: "sprite", default: "", help: "Empty = small lunge with the normal sprite" },
     { key: "hitDice", label: "Hit dice", type: "dice", default: "1d8" },

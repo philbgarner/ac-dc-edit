@@ -12,11 +12,11 @@ const noArt = Object.keys(atlas.frames).length === 0;
 const trap = (trapType: string, props: Record<string, unknown> = {}): PlacedObject => ({ id: "t", kind: "trap", trapType, x: 1, z: 1, props });
 
 describe("Magical param", () => {
-  it("every type but the illusory wall and the logic gates has it, on for the glyph, teleporter, flash and Illusory monster", () => {
+  it("every type but the illusory wall, the light and the logic gates has it, on for the glyph, teleporter, flash and Illusory monster", () => {
     const on: string[] = [];
     for (const t of TRAP_TYPES) {
       const p = t.params.find((k) => k.key === "magical");
-      if (t.id === "illusoryWall" || isGate({ kind: "trap", trapType: t.id })) { expect(p).toBeUndefined(); continue; }
+      if (t.id === "illusoryWall" || t.id === "light" || isGate({ kind: "trap", trapType: t.id })) { expect(p).toBeUndefined(); continue; }
       expect(p, t.id).toMatchObject({ type: "bool", label: "Magical" });
       if (p!.default === true) on.push(t.id);
       // before Starts enabled, when the type has one

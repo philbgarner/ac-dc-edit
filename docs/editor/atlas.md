@@ -71,14 +71,15 @@ In addition:
   prop editor has a "none" checkbox next to each sprite field. Internally `spriteForObject` returns `null` for "nothing
   to draw" (never `""`); for a tripwire a blank or `null` sprite also returns `null` in play.
 - **Second looks.** Some objects swap sprites in play: loot shows `openedSprite` once looted, a lever shows `onSprite`
-  while it's on (and from the start with `startsOn`), and a wall button shows `pressedSprite` for 400 ms when pressed.
-  Items on the floor use their own sprite or an `SB_ITEM_<kind>` placeholder (section 7.4). Blank uses the
-  `SB_LOOT_OPEN`, `SB_TRAP_lever_on` or `SB_TRAP_wallButton_pressed` placeholder. Blades have three looks (`sprite`,
-  `midSprite`, `extendedSprite`) that play in sequence once triggered; a blank `midSprite`/`extendedSprite` uses, for
-  the axe, its default art (`tiles/light0/axe_mid` / `axe_left`); for the disc, the plain `sprite` if set, else its
-  `SB_TRAP_<id>_mid` / `_full` placeholder. A blank `sprite` (at rest) draws `SB_BLANK` in play. A `null` (none) look
-  draws nothing: `null` `midSprite`/`extendedSprite` skip that frame (no fallback to the default art or the recessed
-  sprite), a `null` `sprite` paints no slot decal, a `null` `brokenSprite` shows nothing once broken, and a `null`
+  while it's on (and from the start with `startsOn`), a light shows `onSprite` while it's lit (blank = `sprite`), and a
+  wall button shows `pressedSprite` for 400 ms when pressed. Items on the floor use their own sprite or an
+  `SB_ITEM_<kind>` placeholder (section 7.4). Blank uses the `SB_LOOT_OPEN`, `SB_TRAP_lever_on` or
+  `SB_TRAP_wallButton_pressed` placeholder. Blades have three looks (`sprite`, `midSprite`, `extendedSprite`) that play
+  in sequence once triggered; a blank `midSprite`/`extendedSprite` uses, for the axe, its default art
+  (`tiles/light0/axe_mid` / `axe_left`); for the disc, the plain `sprite` if set, else its `SB_TRAP_<id>_mid` / `_full`
+  placeholder. A blank `sprite` (at rest) draws `SB_BLANK` in play. A `null` (none) look draws nothing: `null`
+  `midSprite`/`extendedSprite` skip that frame (no fallback to the default art or the recessed sprite), a `null`
+  `sprite` paints no slot decal, a `null` `brokenSprite` shows nothing once broken, and a `null`
   `onSprite`/`pressedSprite`/`openedSprite` makes the lever, button or chest draw nothing while in that state (a looted
   chest with a `null` `openedSprite` disappears). A broken blade (7.3) shows its `brokenSprite`, or the at-rest look
   when that is blank, and no longer animates; the editor never shows the broken look. Art convention for the disc: put
