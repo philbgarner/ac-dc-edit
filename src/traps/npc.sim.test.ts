@@ -185,6 +185,19 @@ describe("NPC snapshots", () => {
     expect(back.npcState("n")!.seen).toEqual(["l2"]);
   });
 
+  it("a removed NPC holds no cell and stays gone in a snapshot", () => {
+    const sim = createSimulator(mk(), makeRng(8));
+    expect(sim.removeNpc("n")).toBe(true);
+    expect(sim.removeNpc("n")).toBe(false);
+    expect(sim.removeNpc("nope")).toBe(false);
+    const back = createSimulator(mk(), makeRng(1), [], { from: JSON.parse(JSON.stringify(sim.snapshot())) });
+    for (const s of [sim, back]) {
+      steps(s, 1, 20);
+      expect(s.npcState("n")).toBeUndefined();
+      expect([s.npcAt({ x: 6, z: 6 }), s.occupantAt({ x: 6, z: 6 })]).toEqual([undefined, undefined]);
+    }
+  });
+
   it("a snapshot without npcs restores fresh NPCs", () => {
     const sim = createSimulator(mk(), makeRng(8));
     sim.markLineSeen("n", "l1");

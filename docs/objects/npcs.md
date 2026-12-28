@@ -164,4 +164,5 @@ interacting while facing it, or by walking into it. None of these takes a turn, 
 no turn passes, the idle clock stops (even mid-rest), and actions are refused until the host closes it (section 11.5,
 `answerTalk` / `continueTalk` / `endTalk`). Talking to an NPC gets the party up from a rest (section 7, "Rest points").
 Since walking into an NPC talks rather than swapping places, keep NPCs out of one-wide chokepoints, or give them Stay or
-a small leash away from them: an NPC in a one-wide corridor holds the party up until it ambles on.
+a small leash away from them: an NPC in a one-wide corridor holds the party up until it ambles on. A game can take an
+NPC away for good with `removeNpc(id)` (section 11.5a).

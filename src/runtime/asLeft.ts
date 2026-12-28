@@ -62,7 +62,7 @@ export function droppedPieces(level: Level, sim: PieceSim, withoutNewest?: Reado
 }
 
 /**
- * The level as an earlier visit left it: slain monsters stay gone and living ones (and NPCs) stand where they
+ * The level as an earlier visit left it: slain monsters and removed NPCs stay gone and living ones (and NPCs) stand where they
  * stopped (a dormant "absent" monster isn't there until released; an "inert" one is drawn without
  * idle sway), looted containers stay open, levers stay put, dispelled illusory walls stay gone, and
  * destroyed furniture shows its destroyed sprite (no longer blocking) or is gone; damaged furniture
@@ -78,6 +78,7 @@ export function asLeft(level: Level, sim: Simulator, opts: { withoutPieces?: Rea
     objects: (opts.positions ? withPositions(all, opts.positions) : all).objects
       .filter((o) => {
         const ms = o.kind === "monster" ? sim.monsterState(o.id) : undefined;
+        if (o.kind === "npc" && !sim.npcState(o.id)) return false;
         return !ms?.dead && !(ms?.dormant && dormantOf(o) === "absent");
       })
       .filter((o) => !(sim.furnitureState(o.id)?.destroyed && !leavesDebris(o.props)))

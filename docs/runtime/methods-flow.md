@@ -84,6 +84,21 @@ Close the open NPC talk (`talkend`, reason `"host"`). Returns `false` when none 
 change or rebuild (`"level"`), `restart()` (`"restart"`), a checkpoint restore (`"checkpoint"`), the party's death
 (`"death"`) and `destroy()`. `pause()` does not close it.
 
+### `removeNpc(id)`
+
+Take an NPC off the current level for good, for example when it turns into a monster (on `monsterreleased`). It isn't
+drawn, its cell is free, and nothing can click it, hover it or talk to it. An open talk with it ends (`talkend`, reason
+`"host"`). It stays gone on revisits, rebuilds and in checkpoints saved from then on; `restart()` brings it back, and so
+does a checkpoint from before. Passes no turn and fires no event of its own. Returns `false` when it is gone already;
+throws for an id that isn't an NPC of the current level.
+
+```js
+game.on("monsterreleased", ({ name }) => {           // the NPC and the dormant monster share a Name
+  const npc = levelObjects.find((o) => o.kind === "npc" && o.props.name === name);
+  if (npc) game.removeNpc(npc.id);
+});
+```
+
 ### `getTalk()`
 
 The open NPC line as the last `talk` event carried it (`TalkView`, a copy:

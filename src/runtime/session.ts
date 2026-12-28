@@ -921,6 +921,12 @@ export interface Session {
   patchMonster(id: string, patch: MonsterPatch): MonsterState;
   /** Debugging: change a trap's, door's, loot container's or destructible furniture's runtime state (see ObjectPatch). Throws on bad input. Fires "inspect". */
   patchObject(id: string, patch: ObjectPatch): void;
+  /**
+   * Take an NPC off the current level for good, e.g. when it turns into a monster: it isn't drawn, its cell is free and
+   * nothing can talk to it. An open talk with it ends ("talkend", reason "host"). Kept across revisits and saved in
+   * checkpoints; restart() brings it back. Passes no turn. False for an NPC that is gone already; throws on any other id.
+   */
+  removeNpc(id: string): boolean;
   /** Rebuild the current level's view from its live state (e.g. after changing objects' sprites). */
   rebuild(): Promise<void>;
   /** Back to the start with fresh traps, furniture and HP. Clears the last checkpoint. */
@@ -4828,6 +4834,16 @@ export function createSession(opts: SessionOptions): Session {
     return after;
   }
 
+  function removeNpc(id: string): boolean {
+    const cur = requireLevel();
+    if (!cur.level.objects.some((o) => o.id === id && o.kind === "npc")) throw new Error(`No NPC "${id}" on this level`);
+    if (!cur.sim.removeNpc(id)) return false;
+    cur.live.removeObject(id);
+    minimapDirty = true;
+    if (talk?.view.npcId === id) closeTalk("host");
+    return true;
+  }
+
   function patchObject(id: string, patch: ObjectPatch) {
     const cur = requireLevel();
     cur.play = undefined; // a piece removed or repaired: walkability and pushes see it at once
@@ -5412,6 +5428,7 @@ export function createSession(opts: SessionOptions): Session {
     inspect,
     patchMonster,
     patchObject,
+    removeNpc,
     async rebuild() {
       if (rebuildTimer !== null) { clearTimeout(rebuildTimer); rebuildTimer = null; }
       const at = here();

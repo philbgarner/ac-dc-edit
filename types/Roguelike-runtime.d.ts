@@ -325,6 +325,11 @@ export interface Game {
   patchObject(id: string, patch: ObjectPatch): void
   /** Debugging: draw hidden traps. */
   setShowHidden(show: boolean): Promise<void>
+  /**
+   * Take an NPC off the current level for good: not drawn, its cell free, nobody to talk to. Saved in checkpoints;
+   * restart() brings it back. False when it is gone already; throws on any other id.
+   */
+  removeNpc(id: string): boolean
   /** Build the current level again, keeping its state. */
   rebuild(): Promise<void>
 

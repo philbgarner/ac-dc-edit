@@ -703,10 +703,12 @@ export interface Simulator {
    * With no monster there, the NPC standing on it (NPCs block cells but are never targets).
    */
   occupantAt(cell: CellRef): string | undefined;
-  /** An NPC's position and the lines it has played (copies), or undefined if `id` isn't an NPC on this level. */
+  /** An NPC's position and the lines it has played (copies), or undefined if `id` isn't an NPC on this level, or one that is gone. */
   npcState(id: string): Readonly<{ x: number; z: number; seen: readonly string[] }> | undefined;
   /** The id of the NPC standing on `cell`, if any. */
   npcAt(cell: CellRef): string | undefined;
+  /** NPC `id` is gone from now on (kept in snapshots): it stands nowhere and holds no cell. False for an unknown one or one already gone. No event, no rng. */
+  removeNpc(id: string): boolean;
   /** Remember that NPC `id` played line `lineId` (for `once` lines). No event, no rng; unknown ids are ignored. */
   markLineSeen(id: string, lineId: string): void;
   /** A dead monster's corpse holds its cell from now on (see SimulatorOptions.holdsCellOnDeath); a no-op for a living or unknown one. No event, no rng. */
@@ -1007,6 +1009,8 @@ function restoredState(fresh: SimState, raw: unknown, level: Level, isPiece: (id
     }
   }
   const S = next as unknown as SimState;
+  // Only ever true: anything else reads as "it is there".
+  for (const n of S.npcs.values()) if (n.gone !== true) delete n.gone;
   const finite = (v: unknown) => typeof v === "number" && Number.isFinite(v);
   const cellOk = (c: unknown) => isRecord(c) && Number.isInteger(c.x) && Number.isInteger(c.z);
   for (const [i, p] of (S.pending as unknown[]).entries()) {
@@ -1093,7 +1097,14 @@ export function objectLabel(o: PlacedObject): string {
 const has = (cells: CellRef[], c: CellRef | null | undefined) => !!c && cells.some((k) => k.x === c.x && k.z === c.z);
 
 /** An NPC's runtime state (see Simulator.npcState). */
-export interface NpcState { x: number; z: number; nextAct: number; seen: Set<string> }
+export interface NpcState {
+  x: number;
+  z: number;
+  nextAct: number;
+  seen: Set<string>;
+  /** Taken off the level (Simulator.removeNpc). Absent = it is there, as in older snapshots. */
+  gone?: true;
+}
 
 /** Per-monster AI memory: where it started, where it last saw the party, when it next acts. */
 export interface MonsterBrain {
@@ -1509,7 +1520,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
   /** Alive (or a held corpse) and holding its cell: blocks movement (an inert dormant monster does; an absent one isn't there). */
   const occupies = (m: PlacedObject, ms: MonsterState) => (!ms.dead || held.has(m.id)) && !(ms.dormant && dormantOf(m) === "absent");
   /** The NPC standing on cell `c`, if any. */
-  const npcOn = (c: CellRef) => npcObjs.find((o) => { const s = S.npcs.get(o.id)!; return s.x === c.x && s.z === c.z; });
+  const npcOn = (c: CellRef) => npcObjs.find((o) => { const s = S.npcs.get(o.id)!; return !s.gone && s.x === c.x && s.z === c.z; });
   /**
    * The monster holding cell `c` (blocking: pathing, pushes), else the NPC standing there, if any.
    * Only blocking uses this: NPCs are never targets (monsterAt, activeMonsterAt and the victim searches skip them).
@@ -2120,7 +2131,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     const walkable = input.walkable ?? ((x: number, z: number) => !solidAt(x, z));
     for (const o of npcObjs) {
       const st = S.npcs.get(o.id)!;
-      if (S.turn < st.nextAct) continue;
+      if (st.gone || S.turn < st.nextAct) continue;
       st.nextAct = S.turn + npcSpeedOf(o);
       const bounds: NpcBounds = { movement: npcMovementOf(o), home: { x: o.x, z: o.z }, leash: npcLeashOf(o), room: npcRoomOf(o) };
       if (bounds.movement === "stay") continue;
@@ -2511,7 +2522,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     const npcMoves: { o: PlacedObject; to: CellRef }[] = [];
     for (const n of npcObjs) {
       const ns = S.npcs.get(n.id)!;
-      if (ns.x !== cell.x || ns.z !== cell.z) continue;
+      if (ns.gone || ns.x !== cell.x || ns.z !== cell.z) continue;
       const to = pickPushCell({ from: cell, avoid, open });
       if (to) { taken.push(to); npcMoves.push({ o: n, to }); } else stuck = true;
     }
@@ -3661,10 +3672,16 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     },
     npcState(id) {
       const st = S.npcs.get(id);
-      return st && { x: st.x, z: st.z, seen: [...st.seen] };
+      return st && !st.gone ? { x: st.x, z: st.z, seen: [...st.seen] } : undefined;
     },
     npcAt(cell) {
       return npcOn(cell)?.id;
+    },
+    removeNpc(id) {
+      const st = S.npcs.get(id);
+      if (!st || st.gone) return false;
+      st.gone = true;
+      return true;
     },
     markLineSeen(id, lineId) {
       S.npcs.get(id)?.seen.add(lineId);
