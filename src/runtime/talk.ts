@@ -1,6 +1,6 @@
 /** NPC talks: the open line as the host sees it, and answering a choice. Pure. */
-import type { DialogueLine } from "../model/dialogue";
-import { lineById, splitPages } from "../model/dialogue";
+import type { DialogueFlow, DialogueLine } from "../model/dialogue";
+import { leadsTo, splitPages } from "../model/dialogue";
 import { fillDialogueText } from "../model/dialogueText";
 import type { TokenOp, TokenValue } from "./tokens";
 
@@ -26,8 +26,6 @@ export interface TalkView {
 }
 export interface TalkChoiceResult {
   choice: { index: number; label: string; token: { key: string; op: TokenOp; value: TokenValue | null } | null; goto: string | null };
-  /** The line to show next; null = end the talk (goto null, or naming a missing line). */
-  next: DialogueLine | null;
 }
 
 /** The line as it is said now: the quest tokens in its text and choices are filled in, before the text is split into pages. */
@@ -43,17 +41,16 @@ export function talkView(
   };
 }
 
-/** The line that follows `line` without a choice (its condition and `once` are ignored); null when it has choices, or the talk ends with it. */
-export function nextLine(lines: readonly DialogueLine[], line: DialogueLine): DialogueLine | null {
-  return line.choices.length === 0 && line.next ? lineById(lines, line.next) ?? null : null;
+/** The line that follows `line` without a choice, through any branches (its condition and `once` are ignored); null when it has choices, or the talk ends with it. */
+export function nextLine(flow: Pick<DialogueFlow, "lines" | "branches">, line: DialogueLine, getToken: (key: string) => TokenValue | undefined): DialogueLine | null {
+  return line.choices.length === 0 ? leadsTo(flow, line.next, getToken) : null;
 }
 
-/** Choice `index` of `line`: what it does and the line to show next (a jump ignores its target's condition and `once`). null for a bad index. */
-export function answerChoice(lines: readonly DialogueLine[], line: DialogueLine, index: number): TalkChoiceResult | null {
+/** Choice `index` of `line`: what it does. null for a bad index. The line to show next is `leadsTo` its goto, once its token change is made: a branch may ask for that token. */
+export function answerChoice(line: DialogueLine, index: number): TalkChoiceResult | null {
   if (!Number.isInteger(index) || index < 0 || index >= line.choices.length) return null;
   const c = line.choices[index];
   return {
     choice: { index, label: c.label, token: c.token ? { ...c.token } : null, goto: c.goto },
-    next: c.goto === null ? null : lineById(lines, c.goto) ?? null,
   };
 }

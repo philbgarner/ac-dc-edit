@@ -80,13 +80,13 @@ rather than parsing the block.
 NPCs are exported like any other object (`kind: "npc"`, with their `props`, `props.dialogue` included); the runtime
 reads their props with the defaults above and cleans the dialogue when a talk opens. A line's `opening`, `choicesAt`,
 `choicesOf` and `next` are optional (no version bump). Lines that share a choices block each carry its choices, so older
-runtimes play them the same. An older runtime ignores `next`: the talk ends after that line. It also ignores `opening`,
-so replies count as openings: it plays the same whenever a real opening holds, and otherwise may open with a reply
-instead of "has nothing to say"; it also drops lines past 32. Objects in the export keep their `props` unchanged, so
-each billboard's `props.effects` stack, `props.tint` / `props.tintStrength` and a monster's `props.deathEffect` travel
-with it (the runtime cleans a death effect when it reads it, like a stack); the runtime cleans a stack when it draws it,
-so a hand-edited export can't break the shader (unknown types are dropped, settings clamped). The player start's stack
-is also copied to `playerStart.effects` for the party sprite.
+runtimes play them the same. Older runtimes ignore `next` and `branches` (also optional): the talk ends there. They also
+ignore `opening`, so replies count as openings: they play the same when a real opening holds, else may open with a reply
+instead of "has nothing to say"; they drop lines past 32. Exported objects keep their `props` unchanged, so each
+billboard's `props.effects` stack, `props.tint` / `props.tintStrength` and a monster's `props.deathEffect` travel with
+it (the runtime cleans a death effect when it reads it, like a stack); the runtime cleans a stack when it draws it, so a
+hand-edited export can't break the shader (unknown types are dropped, settings clamped). The player start's stack is
+also copied to `playerStart.effects` for the party sprite.
 
 `depth` is additive (the version is unchanged): the runtime uses it when it's an integer 1–99, else the level's 1-based
 position in `levels`.

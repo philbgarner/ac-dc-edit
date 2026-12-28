@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DialogueLine } from "../model/dialogue";
-import { answerChoice, talkView } from "./talk";
+import { leadsTo } from "../model/dialogue";
+import { answerChoice, nextLine, talkView } from "./talk";
 
 const line = (over: Partial<DialogueLine> = {}): DialogueLine => ({ id: "l1", when: null, pages: "Hi", once: false, choices: [], x: 0, y: 0, opening: true, choicesAt: null, ...over });
 const none = () => undefined;
@@ -44,16 +45,26 @@ describe("answerChoice", () => {
   ] });
   const lines = [first, target];
   it("a bad index gives null", () => {
-    for (const i of [-1, 1.5, 3, NaN]) expect(answerChoice(lines, first, i)).toBeNull();
+    for (const i of [-1, 1.5, 3, NaN]) expect(answerChoice(first, i)).toBeNull();
   });
-  it("goto null or naming a missing line gives next null", () => {
-    expect(answerChoice(lines, first, 0)).toEqual({ choice: { index: 0, label: "End", token: null, goto: null }, next: null });
-    expect(answerChoice(lines, first, 1)?.next).toBeNull();
+  it("goto null or naming a missing line leads nowhere", () => {
+    expect(answerChoice(first, 0)).toEqual({ choice: { index: 0, label: "End", token: null, goto: null } });
+    expect(leadsTo({ lines }, answerChoice(first, 0)!.choice.goto, none)).toBeNull();
+    expect(leadsTo({ lines }, answerChoice(first, 1)!.choice.goto, none)).toBeNull();
   });
   it("a valid goto gives the line even when it isn't on Start and its condition would fail; the token is a copy", () => {
-    const r = answerChoice(lines, first, 2)!;
-    expect(r.next).toBe(target);
+    const r = answerChoice(first, 2)!;
+    expect(leadsTo({ lines }, r.choice.goto, none)).toBe(target);
     expect(r.choice.token).toEqual({ key: "met", op: "set", value: "yes" });
     expect(r.choice.token).not.toBe(first.choices[2].token);
+  });
+});
+
+describe("nextLine", () => {
+  it("is the line that follows, and none for a line with choices or without a wire", () => {
+    const b = line({ id: "l2" });
+    expect(nextLine({ lines: [b] }, line({ next: "l2" }), none)).toBe(b);
+    expect(nextLine({ lines: [b] }, line(), none)).toBeNull();
+    expect(nextLine({ lines: [b] }, line({ next: "l2", choices: [{ label: "A", token: null, goto: null }] }), none)).toBeNull();
   });
 });

@@ -68,7 +68,7 @@ describe("dropWire: a choice", () => {
   });
   it("on its own choices block does nothing; on any other block it is refused", () => {
     expect(drop(pick, on("choices:a"))).toEqual(none);
-    for (const id of ["start", "cond:k", "choices:b"]) expect(drop(pick, on(id))).toEqual(refused("Drop a choice on a dialogue block, or on empty space for a new one."));
+    for (const id of ["start", "cond:k", "choices:b"]) expect(drop(pick, on(id))).toEqual(refused("Drop a choice on a dialogue block or a branch, or on empty space for a new one."));
   });
 });
 
@@ -98,7 +98,7 @@ describe("dropWire: a line's output", () => {
   it("on its own blocks does nothing; on a block that isn't a line it is refused", () => {
     for (const id of ["line:a", "choices:a"]) expect(drop(next("a"), on(id))).toEqual(none);
     for (const id of ["start", "cond:k"])
-      expect(drop(next("a"), on(id))).toEqual(refused("Drop on a dialogue block or a choices block to lead to it, or on empty space for new choices."));
+      expect(drop(next("a"), on(id))).toEqual(refused("Drop on a dialogue block, a branch or a choices block to lead to it, or on empty space for new choices."));
   });
   it("on another line's choices block shares it; refused when it has one to itself", () => {
     const f = edited(drop(next("c"), on("choices:a"))).flow;
@@ -125,6 +125,6 @@ describe("dropWire: Start's new opening", () => {
   });
   it("on Start does nothing; on any other block it is refused", () => {
     expect(drop(start, on("start"))).toEqual(none);
-    for (const id of ["choices:a", "cond:k"]) expect(drop(start, on(id))).toEqual(refused("Drop on a dialogue block, or on empty space for a new opening line."));
+    for (const id of ["choices:a", "cond:k"]) expect(drop(start, on(id))).toEqual(refused("Drop on a dialogue block or a branch, or on empty space for a new opening line."));
   });
 });

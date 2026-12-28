@@ -8,8 +8,10 @@ import { isTokenValue } from "../runtime/tokens";
 import type { DialogueConditionNode } from "./dialogueCondition";
 import { conditionFromText, conditionHolds, conditionNodeProblems, MAX_LOADED_CONDITION_NODES, normaliseConditionNodes } from "./dialogueCondition";
 import { dialogueTextProblems } from "./dialogueText";
+import { branchTextProblems, circlingBranches, normaliseBranches, throughBranches, type DialogueBranch } from "./dialogueBranch";
 
 export type { DialogueConditionNode, DialogueCompareOp } from "./dialogueCondition";
+export type { DialogueBranch } from "./dialogueBranch";
 
 export const MAX_DIALOGUE_LINES = 64;
 export const MAX_LINE_CHOICES = 4;
@@ -29,7 +31,7 @@ export interface DialogueChoice {
   label: string;
   /** Applied when chosen (before the jump); null = no token change. */
   token: DialogueChoiceToken | null;
-  /** A line id to jump to; null = end the talk. */
+  /** The id of a line to jump to, or of a branch to go on through; null = end the talk. */
   goto: string | null;
   /** For the game: the runtime's "talkaction" event names it when this is chosen, e.g. "buy" to open a shop. */
   action?: string;
@@ -45,7 +47,7 @@ export interface DialogueLine {
   /** Skipped by line picking once it has played. */
   once: boolean;
   choices: DialogueChoice[];
-  /** The line that follows when the player goes on, for a line with no choices; absent = the talk ends. Never set beside choices. */
+  /** The line (or branch) that follows when the player goes on, for a line with no choices; absent = the talk ends. Never set beside choices. */
   next?: string;
   /** Position on the flow chart. */
   x: number;
@@ -66,6 +68,10 @@ export interface DialogueFlow {
   /** Every line. The `opening` ones, in this order, are Start's pins: the first of those whose condition holds plays. */
   lines: DialogueLine[];
   nodes: DialogueConditionNode[];
+  /** Blocks between lines that compare quest tokens and lead on by Yes or No; absent = none. */
+  branches?: DialogueBranch[];
+  /** The branch wired to Start: a talk opens with the line it leads to, and with the opening lines only when it leads to none. */
+  startBranch?: string;
   start: { x: number; y: number };
   /** Kept for older editors; the chart no longer draws it. */
   end: { x: number; y: number };
@@ -178,11 +184,11 @@ const cleanPos = (v: unknown, fallback: { x: number; y: number }) =>
  * changes. The first line with no condition and no Once always plays when reached, so pickLine never gets past it:
  * the lines after it can go, if a line staying on Start leads to them through choices (directly or not).
  */
-function takeSafeLinesOffStart(lines: DialogueLine[], raws: readonly Record<string, unknown>[]): void {
+function takeSafeLinesOffStart(lines: DialogueLine[], raws: readonly Record<string, unknown>[], branches: readonly DialogueBranch[] = []): void {
   if (raws.some((r) => r.opening !== undefined)) return;
   const always = lines.findIndex((l) => l.when === null && !l.once);
   if (always < 0) return;
-  const reached = reachedFrom(lines, lines.slice(0, always + 1));
+  const reached = reachedFrom({ lines, branches }, lines.slice(0, always + 1));
   lines.forEach((l, i) => { if (i > always && reached.has(l.id)) l.opening = false; });
 }
 
@@ -223,8 +229,15 @@ export function normaliseDialogue(raw: unknown): DialogueFlow {
     l.when = ids.has(when) ? when : null;
     Object.assign(l, isFiniteNum(r.x) && isFiniteNum(r.y) ? { x: Math.round(r.x), y: Math.round(r.y) } : autoLinePos(i));
   });
-  takeSafeLinesOffStart(lines, raws);
-  return { lines, nodes, start: cleanPos(raw.start, FLOW_START_POS), end: cleanPos(raw.end, FLOW_END_POS) };
+  const branches = normaliseBranches(raw.branches, new Set(lines.map((l) => l.id)));
+  const startBranch = typeof raw.startBranch === "string" ? raw.startBranch.trim() : "";
+  takeSafeLinesOffStart(lines, raws, branches);
+  return {
+    lines, nodes,
+    ...(branches.length > 0 ? { branches } : {}),
+    ...(branches.some((b) => b.id === startBranch) ? { startBranch } : {}),
+    start: cleanPos(raw.start, FLOW_START_POS), end: cleanPos(raw.end, FLOW_END_POS),
+  };
 }
 
 /** The pages of a line's text: blank lines split it; blank text = none. */
@@ -236,17 +249,23 @@ export function lineById(lines: readonly DialogueLine[], id: string): DialogueLi
   return lines.find((l) => l.id === id);
 }
 
-/** The ids of `from` and every line they or their choices lead to, directly or not. Loops are fine. */
-export function reachedFrom(lines: readonly DialogueLine[], from: readonly DialogueLine[]): Set<string> {
+/** The line that `id` (a line, or a branch to go through by the tokens as they are now) leads to; null = the talk ends. */
+export function leadsTo(flow: Pick<DialogueFlow, "lines" | "branches">, id: string | null | undefined, getToken: (key: string) => TokenValue | undefined): DialogueLine | null {
+  const at = throughBranches(flow.branches ?? [], id ?? null, getToken);
+  return at === null ? null : lineById(flow.lines, at) ?? null;
+}
+
+/** The ids of `from` and every line and branch they can lead to, directly or not. Loops are fine. */
+export function reachedFrom(flow: { lines: readonly DialogueLine[]; branches?: readonly DialogueBranch[] }, from: readonly { id: string }[]): Set<string> {
   const reached = new Set<string>();
-  const stack = [...from];
-  for (let l = stack.pop(); l; l = stack.pop()) {
-    if (reached.has(l.id)) continue;
-    reached.add(l.id);
-    for (const to of [l.next, ...l.choices.map((c) => c.goto)]) {
-      const next = to ? lineById(lines, to) : undefined;
-      if (next) stack.push(next);
-    }
+  const stack = from.map((k) => k.id);
+  for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
+    if (reached.has(id)) continue;
+    const l = lineById(flow.lines, id);
+    const b = l ? undefined : flow.branches?.find((k) => k.id === id);
+    if (!l && !b) continue;
+    reached.add(id);
+    for (const to of l ? [l.next, ...l.choices.map((c) => c.goto)] : [b!.yes, b!.no]) if (to) stack.push(to);
   }
   return reached;
 }
@@ -276,22 +295,26 @@ export function openingLines(flow: DialogueFlow): DialogueLine[] {
   return flow.lines.filter((l) => l.opening);
 }
 
-/** The line a talk opens on: the first on Start whose condition holds, skipping `once` lines already seen; null for none. */
+/** The line a talk opens on: the one the branch on Start leads to (a jump: its condition and `once` are ignored), else the first on Start whose condition holds, skipping `once` lines already seen; null for none. */
 export function pickLine(flow: DialogueFlow, seen: ReadonlySet<string>, getToken: (key: string) => TokenValue | undefined): DialogueLine | null {
-  return flow.lines.find((l) => l.opening && !(l.once && seen.has(l.id)) && (l.when === null || conditionHolds(flow.nodes, l.when, getToken))) ?? null;
+  const branched = flow.startBranch === undefined ? null : leadsTo(flow, flow.startBranch, getToken);
+  return branched ?? flow.lines.find((l) => l.opening && !(l.once && seen.has(l.id)) && (l.when === null || conditionHolds(flow.nodes, l.when, getToken))) ?? null;
 }
 
 /** A blank line with a free id, at `at` (rounded) or the automatic position after the existing lines. */
-export function newDialogueLine(existing: readonly DialogueLine[], at?: { x: number; y: number }, opening = true): DialogueLine {
+export function newDialogueLine(existing: readonly { id: string }[], at?: { x: number; y: number }, opening = true): DialogueLine {
   const pos = at ? { x: Math.round(at.x), y: Math.round(at.y) } : autoLinePos(existing.length);
   return { id: freeId(new Set(existing.map((l) => l.id))), when: null, pages: "", once: false, choices: [], ...pos, opening, choicesAt: null };
 }
 
-/** Authoring problems with the flow item they belong to (`line:<id>`, `choices:<id>`, `start` or `cond:<id>`): lines in order, Start, then condition nodes. */
+/** Authoring problems with the flow item they belong to (`line:<id>`, `choices:<id>`, `branch:<id>`, `start` or `cond:<id>`): lines in order, branches, Start, then condition nodes. */
 export function dialogueProblemItems(flow: DialogueFlow): { itemId: string; message: string }[] {
   const out: { itemId: string; message: string }[] = [];
   const openings = openingLines(flow);
-  const reached = reachedFrom(flow.lines, openings);
+  const branches = flow.branches ?? [];
+  const onStart = [...openings, ...(flow.startBranch === undefined ? [] : [{ id: flow.startBranch }])];
+  const reached = reachedFrom(flow, onStart);
+  const missing = (id: string | null | undefined) => !!id && !lineById(flow.lines, id) && !branches.some((b) => b.id === id);
   const circles = endlessCircles(flow.lines);
   for (const l of flow.lines) {
     const itemId = `line:${l.id}`;
@@ -300,15 +323,25 @@ export function dialogueProblemItems(flow: DialogueFlow): { itemId: string; mess
     // A shared choices block is listed once, with the line it belongs to.
     if (l.choicesOf === undefined) l.choices.forEach((c, j) => {
       for (const p of dialogueTextProblems(c.label)) out.push({ itemId: `choices:${l.id}`, message: `Line ${l.id}, choice ${j + 1}: ${p}` });
-      if (c.goto !== null && !lineById(flow.lines, c.goto)) out.push({ itemId: `choices:${l.id}`, message: `Line ${l.id}, choice ${j + 1} leads to a missing line` });
+      if (missing(c.goto)) out.push({ itemId: `choices:${l.id}`, message: `Line ${l.id}, choice ${j + 1} leads to a missing line` });
     });
-    if (l.next && !lineById(flow.lines, l.next)) out.push({ itemId, message: `Line ${l.id} leads to a missing line` });
+    if (missing(l.next)) out.push({ itemId, message: `Line ${l.id} leads to a missing line` });
     const circle = circles.find((c) => c[0] === l.id);
     if (circle) out.push({ itemId, message: circle.length === 1 ? `Line ${l.id} leads to itself: the talk never ends by itself` : `Lines ${circle.join(", ")} lead round in a circle with no choice: the talk never ends by itself` });
     // With nothing on Start no line plays: one message below, not one per line.
-    if (openings.length > 0 && !reached.has(l.id)) out.push({ itemId, message: `Line ${l.id} never plays: it isn't on Start and nothing on Start leads to it` });
+    if (onStart.length > 0 && !reached.has(l.id)) out.push({ itemId, message: `Line ${l.id} never plays: it isn't on Start and nothing on Start leads to it` });
   }
-  if (flow.lines.length > 0 && openings.length === 0) out.push({ itemId: "start", message: "No line is on Start: the NPC has nothing to say" });
+  const circling = circlingBranches(branches);
+  for (const b of branches) {
+    const add = (message: string) => out.push({ itemId: `branch:${b.id}`, message: `Branch ${b.id} ${message}` });
+    branchTextProblems(b).forEach(add);
+    if (b.yes === null && b.no === null) add("leads nowhere: drag its Yes and No outputs to the lines that follow");
+    if (missing(b.yes)) add("leads to a missing line by Yes");
+    if (missing(b.no)) add("leads to a missing line by No");
+    if (circling.has(b.id)) add("can lead back to itself without a line on the way: the talk would end there");
+    if (onStart.length > 0 && !reached.has(b.id)) add("is never asked: nothing on Start leads to it");
+  }
+  if (flow.lines.length > 0 && onStart.length === 0) out.push({ itemId: "start", message: "No line is on Start: the NPC has nothing to say" });
   const usedIds = new Set(flow.lines.flatMap((l) => (l.when === null ? [] : [l.when])));
   for (const p of conditionNodeProblems(flow.nodes, usedIds)) out.push({ itemId: `cond:${p.nodeId}`, message: p.message });
   return out;

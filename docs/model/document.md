@@ -180,12 +180,14 @@ Invariants maintained by the editor:
   `null`. A missing `opening` reads as true, and `choicesAt` is rounded, or `null` when it is malformed or the line has
   no choices. `choicesOf` is kept only when it names another line that has choices and no `choicesOf` of its own: the
   line then gets a copy of that line's choices; otherwise it is dropped and the line keeps the choices it has. `next` is
-  trimmed, and left out when blank, malformed or beside choices. **Charts from before `opening`** (no line has the
-  field, in either form) then get their safe lines taken off Start (`opening: false`): let A be the first line with no
-  condition and no Once; a line after A leaves Start when the choices of A or of a line before it lead to it, directly
-  or not. Talks never got past A, so the same lines play as before. When any line has the field the author's choice
-  stands and nothing is taken off; cleaning writes the field on every line, so this runs once. It never throws. There is
-  no version bump.
+  trimmed, and left out when blank, malformed or beside choices. `branches` are cleaned like nodes (at most 64; an id
+  that is missing, blank or taken by a line or another branch gets the lowest free `bN`, a bad op becomes `eq`, texts
+  are trimmed and cut to 400, a blank `yes` or `no` becomes `null`) and left out when there are none; `startBranch` is
+  kept only when it names one. **Charts from before `opening`** (no line has the field, in either form) then get their
+  safe lines taken off Start (`opening: false`): let A be the first line with no condition and no Once; a line after A
+  leaves Start when the choices of A or of a line before it lead to it, directly or not. Talks never got past A, so the
+  same lines play as before. When any line has the field the author's choice stands and nothing is taken off; cleaning
+  writes the field on every line, so this runs once. It never throws. There is no version bump.
 - Links reference objects on the same level. Deleting an object deletes its links. NPCs are never link sources or
   targets (section 6.5).
 - A trigger may hold several links to one target (say `enter: open` and `leave: close`), but never two with the same

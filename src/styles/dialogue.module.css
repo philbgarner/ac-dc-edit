@@ -73,6 +73,8 @@
 
 .flowChoices { border-color: #8f974a; }
 
+.flowBranch { border-color: #df7126; }
+
 .flowCompare { border-color: #639bff; background: #222034; }
 
 .flowGate { border-color: #d77bba; background: #222034; min-width: 70px; text-align: center; }

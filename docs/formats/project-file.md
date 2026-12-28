@@ -114,8 +114,9 @@ bump. Their props read with defaults when missing (movement `tether`, leash 3, r
 3 invariants; malformed = `[]`, never fatal). A dialogue line's `opening`, `choicesAt`, `choicesOf` and `next` are
 optional, again with no version bump. An older editor drops them and shows every line on Start again, and it keeps only
 the first 32 lines; if it saves, loading here takes the safe lines off Start again, but a reply that isn't safe is back
-on Start. An older editor that only lacks `choicesOf` shows a shared choices block as a separate copy per line. An older
-editor from before NPCs rejects a level file holding an NPC ("unknown kind").
+on Start. The same goes for `branches` and `startBranch`: an older editor drops them, and warns that what led to a
+branch leads to a missing line. An older editor that only lacks `choicesOf` shows a shared choices block as a separate
+copy per line. An older editor from before NPCs rejects a level file holding an NPC ("unknown kind").
 
 `levels[].graph` (the generated room graph, section 3) is optional with no version bump: absent on hand-made levels and
 in older files. `deserializeProject` cleans it with `normaliseLevelGraph` (`src/model/roomGraph.ts`): bad nodes and

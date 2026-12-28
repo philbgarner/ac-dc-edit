@@ -888,6 +888,7 @@ export interface GameEvents {
     index: number
     label: string
     token: { key: string; op: TokenOp; value: TokenValue | null } | null
+    /** The id of the line it jumps to or the branch it goes through; null = the talk ends. */
     goto: string | null
   }
   /** A choice with an Action was taken ("buy", "sell" or one of your own). The talk has closed, or its next line is open. */

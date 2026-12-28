@@ -68,7 +68,7 @@ export type BlockedEvent = SessionEvents["blocked"];
 export type { RestAmbusher, RestPhase, RestRefusal, RestStopReason } from "./rest";
 export type TalkEvent = SessionEvents["talk"];
 export type { TalkChoiceView, TalkEndReason, TalkVia, TalkView } from "./talk";
-export type { DialogueChoice, DialogueChoiceToken, DialogueLine, DialogueFlow, DialogueConditionNode, DialogueCompareOp } from "../model/dialogue";
+export type { DialogueChoice, DialogueChoiceToken, DialogueLine, DialogueFlow, DialogueBranch, DialogueConditionNode, DialogueCompareOp } from "../model/dialogue";
 export type PartyRemovedEvent = SessionEvents["partyremoved"];
 /** The payload of the "furnitureremoved" event (destroyed furniture done: its death effect over, debris and drops out). */
 export type FurnitureRemovedEvent = SessionEvents["furnitureremoved"];

@@ -13,12 +13,13 @@ import {
 import { useEditor, type EditorStore } from "../../model/store";
 import { dialogueProblemItems, MAX_DIALOGUE_LINES, normaliseDialogue, type DialogueFlow } from "../../model/dialogue";
 import { MAX_CONDITION_NODES, type DialogueConditionNode } from "../../model/dialogueCondition";
-import { addCondition, addLine, clearChoices, connect, moveItems, moveLine, removeLine, removeNode } from "../../model/dialogueEdit";
+import { MAX_DIALOGUE_BRANCHES } from "../../model/dialogueBranch";
+import { addBranch, addCondition, addLine, clearChoices, connect, moveItems, moveLine, removeBranch, removeLine, removeNode } from "../../model/dialogueEdit";
 import { arrange, placeChoices } from "../../model/dialogueLayout";
 import { setTokenKeys, usedTokenKeys } from "../../runtime/tokens";
 import { npcName } from "../../traps/registry";
 import Modal from "../controls/Modal";
-import { ChoicesNode, CompareNode, GateNode, LineNode, StartNode } from "./DialogueFlowNodes";
+import { BranchNode, ChoicesNode, CompareNode, GateNode, LineNode, StartNode } from "./DialogueFlowNodes";
 import { DialogueSidePanel } from "./DialogueSidePanel";
 import { blockUnder, clientPoint } from "./dropPoint";
 import { dropWire, type DropTarget } from "./flowDrop";
@@ -39,7 +40,7 @@ interface Props {
   onClose: () => void;
 }
 
-const nodeTypes = { start: StartNode, line: LineNode, choices: ChoicesNode, compare: CompareNode, gate: GateNode };
+const nodeTypes = { start: StartNode, line: LineNode, choices: ChoicesNode, branch: BranchNode, compare: CompareNode, gate: GateNode };
 const edgeTypes = { routed: RoutedEdge };
 /** Where React Flow has measured every pin (relative to its block, so a drag doesn't change it). */
 const pinsKey = (s: ReactFlowState) => [...s.nodeLookup.values()]
@@ -133,6 +134,7 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
     for (const n of gone) if (n.id.startsWith("choices:")) { next = clearChoices(next, n.id.slice(8)); changed = true; }
     for (const n of gone) {
       if (n.id.startsWith("line:")) { next = removeLine(next, n.id.slice(5)); changed = true; }
+      else if (n.id.startsWith("branch:")) { next = removeBranch(next, n.id.slice(7)); changed = true; }
       else if (n.id.startsWith("cond:")) { next = removeNode(next, n.id.slice(5)); changed = true; }
     }
     for (const e of cut) {
@@ -168,15 +170,16 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
     <div className={styles.flowBody}>
       <div className={styles.flowToolbar}>
         <button disabled={flow.lines.length >= MAX_DIALOGUE_LINES} onClick={() => add(addLine(flow, centre()), (f) => `line:${f.lines[f.lines.length - 1].id}`)} title="A line a talk can open with. Drag from a block or a choice for the lines that follow">Add opening line</button>
-        <button disabled={fullNodes} onClick={() => addCond("compare")} title="A quest token test">Add comparator</button>
+        <button disabled={(flow.branches?.length ?? 0) >= MAX_DIALOGUE_BRANCHES} onClick={() => add(addBranch(flow, centre()), (f) => `branch:${f.branches![f.branches!.length - 1].id}`)} title="Compares quest tokens on the way from one line to the next, and goes on by Yes or No">Add branch</button>
+        <button disabled={fullNodes} onClick={() => addCond("compare")} title="A quest token test for a line's if pin">Add comparator</button>
         <button disabled={fullNodes} onClick={() => addCond("and")} title="Holds when every input holds">AND</button>
         <button disabled={fullNodes} onClick={() => addCond("or")} title="Holds when any input holds">OR</button>
         <button disabled={fullNodes} onClick={() => addCond("not")} title="Holds when no input holds (NOR with several)">NOT</button>
-        <button disabled={flow.lines.length === 0} onClick={onArrange} title="Lay the conversation out from left to right">Arrange</button>
+        <button disabled={flow.lines.length === 0 && !flow.branches} onClick={onArrange} title="Lay the conversation out from left to right">Arrange</button>
         <button onClick={() => rf.fitView({ duration: 200 })}>Fit view</button>
         {notice !== null
           ? <span role="status" className={styles.flowNotice}>{notice}</span>
-          : <span className={base.muted}>{flow.lines.length} lines, {flow.nodes.length} conditions · Delete removes the selected node or wire · Ctrl+Z undoes</span>}
+          : <span className={base.muted}>{flow.lines.length} lines, {flow.branches ? `${flow.branches.length} branches, ` : ""}{flow.nodes.length} conditions · Delete removes the selected node or wire · Ctrl+Z undoes</span>}
       </div>
       <div className={styles.flowMain}>
         <div className={styles.flowCanvas} ref={canvasRef}>

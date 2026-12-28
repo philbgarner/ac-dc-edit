@@ -3,6 +3,7 @@
  * (older charts), and Arrange, which lays the conversation out as a tree from left to right. Pure.
  */
 import type { DialogueFlow, DialogueLine } from "./dialogue";
+import type { DialogueBranch } from "./dialogueBranch";
 
 /** Column pitch, and the drawn block sizes (estimates; blocks are at most 280 wide in dialogue.module.css). */
 export const COL = 340;
@@ -10,18 +11,20 @@ export const BLOCK_W = 280;
 export const GAP = 16;
 export const LINE_H = 60;
 export const COND_H = 32;
+export const BRANCH_H = 76;
 export const choicesHeight = (n: number): number => 28 + 24 * n;
-export const startHeight = (openings: number): number => 28 + 24 * (openings + 1); // + the "new opening" row
+export const startHeight = (openings: number): number => 28 + 24 * (openings + 1); // + the "new opening" row, and one for a branch
 
 interface Box { x: number; y: number; w: number; h: number }
 
-/** Every drawn block: Start, the lines, the placed choices blocks and the condition nodes. */
+/** Every drawn block: Start, the lines, the placed choices blocks, the branches and the condition nodes. */
 function boxesOf(flow: DialogueFlow): Box[] {
-  const out: Box[] = [{ ...flow.start, w: BLOCK_W, h: startHeight(flow.lines.filter((l) => l.opening).length) }];
+  const out: Box[] = [{ ...flow.start, w: BLOCK_W, h: startHeight(flow.lines.filter((l) => l.opening).length + (flow.startBranch === undefined ? 0 : 1)) }];
   for (const l of flow.lines) {
     out.push({ x: l.x, y: l.y, w: BLOCK_W, h: LINE_H });
     if (l.choices.length > 0 && l.choicesAt) out.push({ ...l.choicesAt, w: BLOCK_W, h: choicesHeight(l.choices.length) });
   }
+  for (const b of flow.branches ?? []) out.push({ x: b.x, y: b.y, w: BLOCK_W, h: BRANCH_H });
   for (const n of flow.nodes) out.push({ x: n.x, y: n.y, w: BLOCK_W, h: COND_H });
   return out;
 }
@@ -95,34 +98,42 @@ export function arrange(flow: DialogueFlow): DialogueFlow {
 
   const byId = new Map(flow.lines.map((l) => [l.id, l] as const));
   const openings = flow.lines.filter((l) => l.opening);
+  const branches = new Map((flow.branches ?? []).map((b) => [b.id, b] as const));
+  const placedBranches = new Map<string, DialogueBranch>();
   const seen = new Set(openings.map((l) => l.id));
   const placed = new Map<string, DialogueLine>();
+  /** Put what a wire leads to, a line or a branch, unless it is placed already; returns the first free y below it. */
+  const follow = (id: string | null | undefined, depth: number, top: number): number => {
+    const line = id ? byId.get(id) : undefined;
+    const branch = id ? branches.get(id) : undefined;
+    if (!id || seen.has(id) || (!line && !branch)) return top;
+    seen.add(id);
+    if (line) return put(line, depth, top);
+    placedBranches.set(id, { ...branch!, x: firstX + depth * 2 * COL, y: top });
+    const below = follow(branch!.no, depth + 0.5, follow(branch!.yes, depth + 0.5, top));
+    return Math.max(top + BRANCH_H + 2 * GAP, below);
+  };
   /** Put `line` and everything new it leads to; returns the first free y below them. */
   const put = (line: DialogueLine, depth: number, top: number): number => {
     const x = firstX + depth * 2 * COL;
     const n = line.choicesOf === undefined ? line.choices.length : 0; // a shared choices block is drawn beside its own line
     placed.set(line.id, { ...line, x, y: top, choicesAt: n > 0 ? { x: x + COL, y: top } : null });
-    let childTop = top;
-    const next = line.next ? byId.get(line.next) : undefined;
-    if (next && !seen.has(next.id)) {
-      seen.add(next.id);
-      childTop = put(next, depth + 0.5, childTop); // where its choices block would be
-    }
-    for (const c of line.choices) {
-      const target = c.goto === null ? undefined : byId.get(c.goto);
-      if (!target || seen.has(target.id)) continue;
-      seen.add(target.id);
-      childTop = put(target, depth + 1, childTop);
-    }
+    let childTop = follow(line.next, depth + 0.5, top); // where its choices block would be
+    for (const c of line.choices) childTop = follow(c.goto, depth + 1, childTop);
     const ownHeight = Math.max(LINE_H, n > 0 ? choicesHeight(n) : 0);
     return Math.max(top + ownHeight + 2 * GAP, childTop);
   };
-  let top = 0;
+  let top = follow(flow.startBranch, 0, 0);
   for (const l of openings) top = put(l, 0, top);
   for (const l of flow.lines) {
     if (seen.has(l.id)) continue;
     seen.add(l.id);
     top = put(l, 0, top);
   }
-  return { ...flow, start: { x: 0, y: 0 }, nodes, lines: flow.lines.map((l) => placed.get(l.id) ?? l) };
+  for (const b of branches.values()) top = follow(b.id, 0, top);
+  return {
+    ...flow, start: { x: 0, y: 0 }, nodes,
+    ...(flow.branches ? { branches: flow.branches.map((b) => placedBranches.get(b.id) ?? b) } : {}),
+    lines: flow.lines.map((l) => placed.get(l.id) ?? l),
+  };
 }

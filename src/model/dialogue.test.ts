@@ -252,8 +252,8 @@ describe("Start and choices block fields", () => {
   });
   it("reachedFrom gives the starting lines and all they lead to", () => {
     const lines = normaliseDialogue([{ id: "a", choices: to("b", "gone") }, { id: "b", choices: to("a") }, { id: "c" }]).lines;
-    expect([...reachedFrom(lines, [lines[0]])].sort()).toEqual(["a", "b"]);
-    expect(reachedFrom(lines, []).size).toBe(0);
+    expect([...reachedFrom({ lines }, [lines[0]])].sort()).toEqual(["a", "b"]);
+    expect(reachedFrom({ lines }, []).size).toBe(0);
   });
 });
 

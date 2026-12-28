@@ -204,6 +204,7 @@ export function usedTokenKeys(levels: readonly Level[]): string[] {
           for (const text of [line.pages, ...line.choices.map((c) => c.label)]) for (const k of dialogueTextKeys(text)) keys.add(k);
           for (const c of line.choices) if (c.token) keys.add(c.token.key);
         }
+        for (const b of flow.branches ?? []) for (const text of [b.value, b.compare]) for (const k of dialogueTextKeys(text)) keys.add(k);
         continue;
       }
       if (o.kind !== "trap") continue;

@@ -1,15 +1,16 @@
 /**
  * The dialogue flow chart's side panel: the selected item's fields (a line's text and once flag; a
- * choices block's choices; a comparator's key, operator and value; a gate's kind; the Start priority list), then the
+ * choices block's choices; a branch's comparison and where it leads; a comparator's key, operator and value; a gate's kind; the Start priority list), then the
  * flow's problems. Every commit goes through the pure edits in model/dialogueEdit (one undo step each).
  */
 import { useId } from "react";
 import {
   CHOICE_ACTIONS, dialogueProblems, lineById, MAX_DIALOGUE_LINES, MAX_LINE_CHOICES, openingLines, type DialogueChoice, type DialogueFlow, type DialogueLine,
 } from "../../model/dialogue";
+import { branchLabel, opNeedsValue, type DialogueBranch } from "../../model/dialogueBranch";
 import { COMPARE_OP_SYMBOL, COMPARE_OPS, type DialogueCompareOp, type DialogueConditionNode } from "../../model/dialogueCondition";
 import {
-  addChoice, addLineFromChoice, addNextLine, choicesLines, clearChoices, disconnectChoice, disconnectNext, moveLine, removeChoice, removeLine, removeNode, setOpening, updateCondition, updateLine,
+  addChoice, addLineFromBranch, addLineFromChoice, addNextLine, choicesLines, clearChoices, disconnectBranch, disconnectChoice, disconnectNext, disconnectStartBranch, moveLine, removeBranch, removeChoice, removeLine, removeNode, setOpening, updateBranch, updateCondition, updateLine,
 } from "../../model/dialogueEdit";
 import { dialogueTextKeys } from "../../model/dialogueText";
 import { COL, freeSpot, LINE_H } from "../../model/dialogueLayout";
@@ -32,6 +33,15 @@ const GATE_HELP = {
 
 const TOKEN_HELP = "{key} shows a quest token. {gold >= 10 ? Rich! : Poor.} shows one of two texts: test a token (key, !key, = != < <= > >=).";
 
+/** How the panel names the line or branch `id`; undefined when there is none. */
+function stepTitle(flow: DialogueFlow, id: string | null | undefined): string | undefined {
+  if (!id) return undefined;
+  const line = lineById(flow.lines, id);
+  if (line) return lineTitle(line);
+  const branch = flow.branches?.find((b) => b.id === id);
+  return branch && `Branch: ${branchLabel(branch)}`;
+}
+
 type OnFlow = (f: DialogueFlow | null) => void;
 
 /** The tokens the texts use that nothing in the project sets: misspelt, or set by the game itself. */
@@ -53,9 +63,19 @@ function priorityButtons(flow: DialogueFlow, lineId: string, onChange: OnFlow) {
 
 function Priority({ flow, onChange }: { flow: DialogueFlow; onChange: OnFlow }) {
   const openings = openingLines(flow);
+  const branch = stepTitle(flow, flow.startBranch);
   return (
     <>
-      {openings.length === 0 && <div className={base.help}>No line on Start yet: use Add opening line.</div>}
+      {branch !== undefined && (
+        <>
+          <div className={base.row}>
+            <span className={base.grow}>{branch} <span className={base.muted}>{flow.startBranch}</span></span>
+            <ItemButtons mini remove={{ title: "Take off Start", onClick: () => onChange(disconnectStartBranch(flow)) }} />
+          </div>
+          <div className={base.help}>The branch is asked first. The opening lines play only when it leads to no line.</div>
+        </>
+      )}
+      {openings.length === 0 && branch === undefined && <div className={base.help}>No line on Start yet: use Add opening line.</div>}
       {openings.map((l, i) => (
         <div key={l.id} className={base.row}>
           <span className={base.grow}>{i + 1}. {lineTitle(l)} <span className={base.muted}>{l.id}</span></span>
@@ -71,7 +91,7 @@ function Priority({ flow, onChange }: { flow: DialogueFlow; onChange: OnFlow }) 
 }
 
 function LineFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; line: DialogueLine; onChange: OnFlow; setKeys: ReadonlySet<string> }) {
-  const next = line.next ? lineById(flow.lines, line.next) : undefined;
+  const next = stepTitle(flow, line.next);
   return (
     <>
       <div className={base.palGroup}>Line <span className={base.muted}>{line.id}</span></div>
@@ -88,8 +108,8 @@ function LineFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; lin
       {!line.opening && <div className={base.help}>Only another line or a choice leads here: its condition and Once are ignored.</div>}
       {line.choices.length === 0 && (
         <Row label="Leads to" title="The line that follows when the player goes on, without a choice">
-          <span className={base.grow}>{next ? lineTitle(next) : line.next ? "missing line" : "ends the talk"}</span>
-          {!next && <button disabled={flow.lines.length >= MAX_DIALOGUE_LINES} onClick={() => onChange(addNextLine(flow, line.id, freeSpot(flow, { x: line.x + COL, y: line.y }, LINE_H)))}>New line</button>}
+          <span className={base.grow}>{next !== undefined ? next : line.next ? "missing line" : "ends the talk"}</span>
+          {next === undefined && <button disabled={flow.lines.length >= MAX_DIALOGUE_LINES} onClick={() => onChange(addNextLine(flow, line.id, freeSpot(flow, { x: line.x + COL, y: line.y }, LINE_H)))}>New line</button>}
           {line.next && <button onClick={() => onChange(disconnectNext(flow, line.id))}>End talk</button>}
         </Row>
       )}
@@ -117,7 +137,7 @@ function ChoicesFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; 
       <div className={base.help}>{TOKEN_HELP}</div>
       <UnsetTokens texts={line.choices.map((c) => c.label)} setKeys={setKeys} />
       {line.choices.map((c, j) => {
-        const target = c.goto === null ? undefined : lineById(flow.lines, c.goto);
+        const target = stepTitle(flow, c.goto);
         return (
           <div key={j} className={base.fxEntry}>
             <Row label={`Choice ${j + 1}`} extra={<ItemButtons mini remove={{ title: "Remove this choice", onClick: () => onChange(removeChoice(flow, line.id, j)) }} />}>
@@ -160,10 +180,10 @@ function ChoicesFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; 
               </Row>
             )}
             <Row label="Leads to">
-              {target && <span className={base.grow}>{lineTitle(target)} <span className={base.muted}>{target.id}</span></span>}
+              {target !== undefined && <span className={base.grow}>{target} <span className={base.muted}>{c.goto}</span></span>}
               {c.goto === null && <span className={`${base.grow} ${base.muted}`}>ends talk</span>}
-              {c.goto !== null && !target && <span className={`${base.grow} ${base.warn}`}>missing line {c.goto}</span>}
-              {!target && <button disabled={flow.lines.length >= MAX_DIALOGUE_LINES} onClick={() => newLine(j)} title="Add the dialogue block this choice leads to">New line</button>}
+              {c.goto !== null && target === undefined && <span className={`${base.grow} ${base.warn}`}>missing line {c.goto}</span>}
+              {target === undefined && <button disabled={flow.lines.length >= MAX_DIALOGUE_LINES} onClick={() => newLine(j)} title="Add the dialogue block this choice leads to">New line</button>}
               {c.goto !== null && <button onClick={() => onChange(disconnectChoice(flow, line.id, j))} title="This choice ends the talk">End talk</button>}
             </Row>
           </div>
@@ -173,6 +193,52 @@ function ChoicesFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; 
       <div className={base.row}>
         <button disabled={line.choices.length >= MAX_LINE_CHOICES} onClick={() => onChange(addChoice(flow, line.id))}>Add choice</button>
         <button onClick={() => onChange(clearChoices(flow, line.id))}>Delete choices</button>
+      </div>
+    </>
+  );
+}
+
+/** A branch: what it compares, and where Yes and No lead. */
+function BranchFields({ flow, branch, onChange, setKeys }: { flow: DialogueFlow; branch: DialogueBranch; onChange: OnFlow; setKeys: ReadonlySet<string> }) {
+  const set = (patch: Partial<Pick<DialogueBranch, "value" | "op" | "compare">>) => onChange(updateBranch(flow, branch.id, patch));
+  const needsValue = opNeedsValue(branch.op);
+  return (
+    <>
+      <div className={base.palGroup}>Branch <span className={base.muted}>{branch.id}</span></div>
+      <Row label="Value" title="The value to check: a quest token in braces, or text with tokens in it">
+        <TextInput value={branch.value} placeholder="{token}" onChange={(v) => set({ value: v })} />
+      </Row>
+      <Row label="Operator">
+        <Select<DialogueCompareOp>
+          className={base.grow} value={branch.op} options={COMPARE_OPS.map((op) => ({ value: op, label: COMPARE_OP_SYMBOL[op] }))}
+          onChange={(op) => set({ op })}
+        />
+      </Row>
+      {needsValue && (
+        <Row label="Compare with" title="true / false, a number, text, or another quest token in braces">
+          <TextInput value={branch.compare} placeholder="true, 10, text or {token}" onChange={(v) => set({ compare: v })} />
+        </Row>
+      )}
+      <div className={base.help}>
+        Put a quest token&apos;s name in braces to use its value: {"{gold}"}. {needsValue
+          ? "A token that isn't set counts as empty. <, ≤, > and ≥ need a number on both sides, or the answer is No."
+          : "Is set: the value is not false, 0 or empty."}
+      </div>
+      <UnsetTokens texts={[branch.value, branch.compare]} setKeys={setKeys} />
+      {(["yes", "no"] as const).map((side) => {
+        const to = branch[side];
+        const target = stepTitle(flow, to);
+        const at = { x: branch.x + COL, y: branch.y };
+        return (
+          <Row key={side} label={side === "yes" ? "Yes" : "No"} title={side === "yes" ? "Where the talk goes on when the comparison holds" : "Where the talk goes on when it doesn't hold"}>
+            <span className={`${base.grow} ${to === null ? base.muted : target === undefined ? base.warn : ""}`}>{to === null ? "ends talk" : target ?? `missing line ${to}`}</span>
+            {target === undefined && <button disabled={flow.lines.length >= MAX_DIALOGUE_LINES} onClick={() => onChange(addLineFromBranch(flow, branch.id, side, freeSpot(flow, at, LINE_H)))}>New line</button>}
+            {to !== null && <button onClick={() => onChange(disconnectBranch(flow, branch.id, side))}>End talk</button>}
+          </Row>
+        );
+      })}
+      <div className={base.row}>
+        <button onClick={() => onChange(removeBranch(flow, branch.id))} title="Lines and choices leading to it end the talk instead">Delete branch</button>
       </div>
     </>
   );
@@ -239,10 +305,12 @@ export function DialogueSidePanel({ flow, selected, onChange, tokenKeys, setKeys
   const problems = dialogueProblems(flow);
   const line = selected?.startsWith("line:") ? flow.lines.find((l) => `line:${l.id}` === selected) : undefined;
   const choicesOf = selected?.startsWith("choices:") ? flow.lines.find((l) => l.choices.length > 0 && `choices:${l.id}` === selected) : undefined;
+  const branch = selected?.startsWith("branch:") ? flow.branches?.find((b) => `branch:${b.id}` === selected) : undefined;
   const node = selected?.startsWith("cond:") ? flow.nodes.find((n) => `cond:${n.id}` === selected) : undefined;
   let body;
   if (line) body = <LineFields key={line.id} flow={flow} line={line} onChange={onChange} setKeys={setKeys} />;
   else if (choicesOf) body = <ChoicesFields key={choicesOf.id} flow={flow} line={choicesOf} onChange={onChange} setKeys={setKeys} />;
+  else if (branch) body = <BranchFields key={branch.id} flow={flow} branch={branch} onChange={onChange} setKeys={setKeys} />;
   else if (node) body = <ConditionFields key={node.id} flow={flow} node={node} onChange={onChange} tokenKeys={tokenKeys} />;
   else if (selected === "start") body = <><div className={base.palGroup}>Start: the first of these whose condition holds plays</div><Priority flow={flow} onChange={onChange} /></>;
   else {
@@ -250,6 +318,7 @@ export function DialogueSidePanel({ flow, selected, onChange, tokenKeys, setKeys
       <div className={base.help}>
         <p>Click a node to edit it. Start lists the lines a talk can open with, in priority order: the first whose condition holds plays. Reorder with ▲ / ▼.</p>
         <p>Drag a dialogue block&apos;s output to empty space for its choices, or onto another block to go straight on to it without a choice. Several dialogue blocks can lead to the same choices block: drag each one&apos;s output onto it. Drag a choice to empty space for the next dialogue block, or onto a block to connect to it. Select a wire or node and press Delete to remove it: a block or choice without a wire ends the talk there.</p>
+        <p>To split the talk by a quest token, use Add branch: drag a dialogue block&apos;s output or a choice onto it (as many as you like), type the comparison, and drag its Yes and No outputs on. The player sees nothing of it.</p>
         <p>A line's &quot;if&quot; pin takes a condition. Add a comparator (a quest token test) and wire its pin to the line, or wire comparators into AND / OR / NOT gates and the gate into the line. A line with nothing wired there always matches. Gates work like the map&apos;s logic gates; NOT with several inputs is NOR. One condition node can feed several lines and gates.</p>
       </div>
     );

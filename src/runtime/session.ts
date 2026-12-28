@@ -110,7 +110,7 @@ import { createTrapFx, type TrapFxPlayer } from "./trapFx";
 import { clampTickMs, clockShouldRun, createActionQueue, createTurnClock } from "./clock";
 import { createEncounter, type InitiativeEntity, type InitiativeEntry, type InitiativeOptions } from "./encounter";
 import { createTokens, type TokenChange, type TokenOp, type TokenValue } from "./tokens";
-import { normaliseDialogue, pickLine, type DialogueLine } from "../model/dialogue";
+import { leadsTo, normaliseDialogue, pickLine, type DialogueFlow, type DialogueLine } from "../model/dialogue";
 import { answerChoice, nextLine, talkView, type TalkEndReason, type TalkVia, type TalkView } from "./talk";
 import { itemDisplayName } from "../model/quality";
 import { DAMAGE_TYPES, DEFAULT_MELEE_DAMAGE_TYPE, isDamageType, type DamageType, type Hit } from "../model/damage";
@@ -1778,7 +1778,7 @@ export function createSession(opts: SessionOptions): Session {
   /** Monster attack swings so far (hit or miss): a swing during a rest stops it. */
   let monsterSwings = 0;
   /** The open NPC talk (see openTalk), or null. Never saved: a restore, restart, level change or rebuild closes it. */
-  let talk: { cur: Current; view: TalkView; lines: DialogueLine[]; line: DialogueLine } | null = null;
+  let talk: { cur: Current; view: TalkView; flow: DialogueFlow; line: DialogueLine } | null = null;
   const encounter = createEncounter(opts.initiative ?? {}, rng);
   let tickMs = clampTickMs(opts.tickMs ?? DEFAULT_TICK_MS);
   /** Configuration, not state: not part of checkpoints. */
@@ -2163,16 +2163,16 @@ export function createSession(opts: SessionOptions): Session {
     const line = pickLine(flow, new Set(ns.seen), (k) => tokens.get(k));
     if (!line) { log("info", `${npcName(o)} has nothing to say.`); return true; }
     if (!leaveRest("talk")) return false;
-    showLine(cur, o, flow.lines, line, via);
+    showLine(cur, o, flow, line, via);
     return true;
   }
 
   /** Open (or move the open talk to) `line` of NPC `o`: mark it seen, log its first page, emit "talk". */
-  function showLine(cur: Current, o: PlacedObject, lines: DialogueLine[], line: DialogueLine, via: TalkVia): void {
+  function showLine(cur: Current, o: PlacedObject, flow: DialogueFlow, line: DialogueLine, via: TalkVia): void {
     const ns = cur.sim.npcState(o.id)!;
     cur.sim.markLineSeen(o.id, line.id);
-    const view = talkView({ id: o.id, name: npcName(o), x: ns.x, z: ns.z }, line, via, (k) => tokens.get(k), nextLine(lines, line) !== null);
-    talk = { cur, view, lines, line };
+    const view = talkView({ id: o.id, name: npcName(o), x: ns.x, z: ns.z }, line, via, (k) => tokens.get(k), nextLine(flow, line, (k) => tokens.get(k)) !== null);
+    talk = { cur, view, flow, line };
     log("info", `${view.name}: "${view.pages[0]}"`);
     events.emit("talk", { levelId: cur.level.id, turn, ...view, pages: [...view.pages], choices: view.choices.map((c) => ({ ...c })) });
     lookIn?.release();
@@ -2185,7 +2185,7 @@ export function createSession(opts: SessionOptions): Session {
     if (typeof index !== "number" || !Number.isInteger(index)) throw new Error(`Roguelike: answerTalk(index) needs an integer (got ${String(index)})`);
     if (!talk) return false;
     const t = talk;
-    const r = answerChoice(t.lines, t.line, index);
+    const r = answerChoice(t.line, index);
     if (!r) return false;
     const { action } = t.line.choices[index];
     events.emit("talkchoice", { levelId: t.cur.level.id, turn, npcId: t.view.npcId, lineId: t.line.id, ...r.choice, label: t.view.choices[index].label, token: r.choice.token ? { ...r.choice.token } : null });
@@ -2195,8 +2195,9 @@ export function createSession(opts: SessionOptions): Session {
     }
     // Unless a handler closed or replaced the talk: then it stays as it is now.
     if (talk === t) {
-      const o = r.next ? t.cur.level.objects.find((k) => k.id === t.view.npcId) : undefined;
-      if (r.next && o) showLine(t.cur, o, t.lines, r.next, "jump");
+      const next = leadsTo(t.flow, r.choice.goto, (k) => tokens.get(k));
+      const o = next ? t.cur.level.objects.find((k) => k.id === t.view.npcId) : undefined;
+      if (next && o) showLine(t.cur, o, t.flow, next, "jump");
       else closeTalk("choice");
     }
     if (action !== undefined && !destroyed) {
@@ -2209,9 +2210,9 @@ export function createSession(opts: SessionOptions): Session {
   function continueTalk(): boolean {
     if (!talk || talk.line.choices.length > 0) return false;
     const t = talk;
-    const next = nextLine(t.lines, t.line);
+    const next = nextLine(t.flow, t.line, (k) => tokens.get(k));
     const o = next ? t.cur.level.objects.find((k) => k.id === t.view.npcId) : undefined;
-    if (next && o) showLine(t.cur, o, t.lines, next, "jump");
+    if (next && o) showLine(t.cur, o, t.flow, next, "jump");
     else closeTalk("host");
     return true;
   }

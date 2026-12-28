@@ -58,19 +58,20 @@ pickups and disarming) until `answerTalk`, `continueTalk` or `endTalk` closes it
 
 Take choice `index` (0-based) of the open NPC line. Emits `talkchoice`, then applies the choice's token change
 (`tokenchange`, and the `quest` broadcast; a `set` with no value sets `true`, increment and decrement default to 1),
-then shows the line it jumps to (`talk` with `via: "jump"`; the jump ignores that line's condition and Once) or closes
-the talk (`talkend`, reason `"choice"`; also when the target line is missing). A choice with an Action then emits
-`talkaction`. If a handler closes or replaces the talk inside `talkchoice` or `tokenchange`, it stays as that handler
-left it. Returns `false` when no talk is open or `index` isn't one of the line's choices (a line with no choices: show
-its pages, then call `continueTalk()`). Throws a readable `Error` for a non-integer. No turn passes. Quest token
-triggers react to the choice's token change just after the talk closes, not while it goes on.
+then shows the line it leads to, through any branches, by the tokens as they are then (`talk` with `via: "jump"`; the
+jump ignores that line's condition and Once) or closes the talk (`talkend`, reason `"choice"`; also when the target line
+is missing). A choice with an Action then emits `talkaction`. If a handler closes or replaces the talk inside
+`talkchoice` or `tokenchange`, it stays as that handler left it. Returns `false` when no talk is open or `index` isn't
+one of the line's choices (a line with no choices: show its pages, then call `continueTalk()`). Throws a readable
+`Error` for a non-integer. No turn passes. Quest token triggers react to the choice's token change just after the talk
+closes, not while it goes on.
 
 ### `continueTalk()`
 
-Go on from an open NPC line that has no choices, after its last page: shows the line that follows it (`talk` with `via:
-"jump"`; that line's condition and Once are ignored), or closes the talk when none does (`talkend`, reason `"host"`).
-The talk's `continues` says which. No `talkchoice` is emitted and no turn passes. Returns `false` when no talk is open
-or the line has choices (use `answerTalk`).
+Go on from an open NPC line that has no choices, after its last page: shows the line that follows it, through any
+branches (`talk` with `via: "jump"`; that line's condition and Once are ignored), or closes the talk when none does
+(`talkend`, reason `"host"`). The talk's `continues` says which. No `talkchoice` is emitted and no turn passes. Returns
+`false` when no talk is open or the line has choices (use `answerTalk`).
 
 ### `endRest()`
 

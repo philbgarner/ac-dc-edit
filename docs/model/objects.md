@@ -41,8 +41,19 @@ interface DeathEffect {
 interface DialogueFlow {
   lines: DialogueLine[];  // every line, at most 64; the `opening` ones, in this order, are Start's pins: the first of those whose condition holds plays
   nodes: DialogueConditionNode[]; // the NPC's one set of condition nodes, shared by its lines and gates; at most 64
+  branches?: DialogueBranch[]; // comparisons between lines, at most 64; absent = none
+  startBranch?: string;   // the branch wired to Start: asked before the opening lines, which play when it leads to no line; absent = none
   start: { x: number; y: number }; // flow chart positions (whole numbers) of the Start node
   end: { x: number; y: number };   // kept for older editors, not drawn
+}
+interface DialogueBranch {
+  id: string;             // unique among the NPC's branches and lines ("b1", "b2"...): goto, next, yes and no name either
+  value: string;          // the text to check, at most 400 chars, with {tokens}; "" = not filled in yet: goes by No
+  op: DialogueCompareOp;
+  compare: string;        // what to compare it with, written the same way; always "" for set / unset
+  yes: string | null;     // the line or branch to go on to when the comparison holds; null = end the talk
+  no: string | null;      // and when it doesn't
+  x: number; y: number;   // flow chart position (whole numbers)
 }
 interface DialogueLine {
   id: string;             // stable, unique within the NPC ("l1", "l2"... the lowest unused number); choices jump by it
@@ -50,7 +61,7 @@ interface DialogueLine {
   pages: string;          // the text; blank lines split it into pages (at most 4000 chars); may hold {tokens}
   once: boolean;          // skipped by line picking once it has played
   choices: DialogueChoice[]; // at most 4
-  next?: string;          // the line that follows, with no choice to make; absent = the talk ends. Never beside choices
+  next?: string;          // the line (or branch) that follows, with no choice to make; absent = the talk ends. Never beside choices
   x: number; y: number;   // flow chart position (whole numbers)
   opening: boolean;       // on Start: a talk can open with this line; false = a line or choice leads to it. Missing in saved data = true
   choicesAt: { x: number; y: number } | null; // where its choices block sits (whole numbers); null = not placed yet, no choices, or choicesOf is set
@@ -75,7 +86,7 @@ interface DialogueGateNode {
 interface DialogueChoice {
   label: string;          // trimmed, 1..400 chars as written; may hold {tokens}
   token: { key: string; op: "set" | "clear" | "increment" | "decrement"; value: string | number | boolean | null } | null; // applied when chosen
-  goto: string | null;    // a line id to jump to (kept even if no line has it), or null = end the talk
+  goto: string | null;    // the id of a line to jump to, or of a branch to go through (kept even if nothing has it), or null = end the talk
   action?: string;        // for the game: "buy", "sell" or any other name (trimmed, 1..40 chars), sent as the `talkaction` event; missing = none
 }
 

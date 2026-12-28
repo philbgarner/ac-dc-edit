@@ -39,8 +39,11 @@ a side panel on the right. Talking to the NPC plays the **first line on Start wh
 - **Choices blocks**: one input pin, which several lines can share, and one output pin per choice. A choice that ends
   the talk shows "ends talk" and has no wire; one whose target line is gone shows "missing line" in orange. An action
   shows as "[buy]".
-- **Comparators** test one quest token, read "gold ≥ 10" or "met is set", and have one output pin. **AND / OR / NOT
-  gates** take any number of inputs (up to 16) and have one output pin.
+- **Branches** split the talk by quest tokens on the way from one block to the next: one input pin, which any number of
+  lines, choices and branches (and Start) can lead to, the comparison ("{gold} ≥ 10"), and a **Yes** and a **No**
+  output. The player sees nothing of a branch. A side without a wire shows "ends talk".
+- **Comparators** test one quest token for an **if** pin, read "gold ≥ 10" or "met is set", and have one output pin.
+  **AND / OR / NOT gates** take any number of inputs (up to 16) and have one output pin.
 
 Wires are drawn as square routes with corners and an arrowhead at the entry pin, going around the blocks where
 there is a way; they are worked out from where the blocks are and are not saved.
@@ -55,6 +58,10 @@ Dragging a wire builds the conversation:
 - **A choice** to empty space creates the next dialogue block there, connected and not on Start; dropped anywhere on a
   dialogue block (its own included) it connects to that block. Dragging a wired choice re-points it; the old target
   stays.
+- **A branch's Yes or No** connects like a choice: to a dialogue block, to another branch, or to empty space for a new
+  dialogue block. A line's output, a choice and **+ new opening** can each be dropped anywhere on a branch. A branch
+  wired to Start is asked before the opening lines: the talk opens with the line it leads to (that line's condition and
+  Once are ignored), and with the opening lines only when it leads to none.
 - **+ new opening** to empty space creates an opening line; dropped on a reply it puts that line on Start.
 - **A comparator or gate** connects by pin only: to an opening's **if** pin (replacing any earlier condition) or to a
   gate's input. One condition node can feed several lines and gates. An opening with nothing in its **if** pin always
@@ -72,10 +79,11 @@ talk, and the lines after it stay. A deleted choices block takes all its choices
 itself, but when several lines share it, deleting a wire takes just that line off. A deleted condition node leaves every
 gate and line it fed (those lines then always match). Start can't be deleted.
 
-The toolbar has **Add opening line** (up to 64 lines in a conversation), **Add comparator**, **AND**, **OR**, **NOT**
-(up to 64 condition nodes; the buttons are disabled at the caps; new blocks appear in the middle of the view),
-**Arrange** (lays the conversation out from left to right, as one undo step; it never runs by itself) and **Fit view**.
-Dragging blocks moves them (saved with the project); the view fits the chart each time the modal opens.
+The toolbar has **Add opening line** (up to 64 lines in a conversation), **Add branch** (up to 64), **Add comparator**,
+**AND**, **OR**, **NOT** (up to 64 condition nodes; the buttons are disabled at the caps; new blocks appear in the
+middle of the view), **Arrange** (lays the conversation out from left to right, as one undo step; it never runs by
+itself) and **Fit view**. Dragging blocks moves them (saved with the project); the view fits the chart each time the
+modal opens.
 
 **Older conversations**, where every line sat on Start, are tidied on load without changing what plays: a line leaves
 Start when an earlier line always plays before it (no condition, not Once) and a choice leads to it from a line that
@@ -96,6 +104,13 @@ Clicking a block edits it in the side panel:
   `talkaction`, so the game can open its shop, and the preview only names it in the log), ✕ to remove it, and **Leads
   to**: the target line, with **New line** when there is none (a way to add the next block without dragging) and **End
   talk** to unwire it. Then **Add choice** and **Delete choices**. The block goes with its last choice.
+- **Branch**: **Value**, **Operator** and **Compare with** (hidden for is set / is not set), then where **Yes** and
+  **No** lead, each with **New line** and **End talk**, and **Delete branch**. Both texts can hold quest tokens in
+  braces, as in a line's text: `{gold}` against `10`, or `{gold}` against `{price}`. They are filled in as the talk gets
+  there, after the token change of the choice that led to it, then read as a token value is typed: `true` / `false`, a
+  number, else text. So, unlike in a comparator, a token that holds the text "10" equals `10`, and one that isn't set
+  counts as empty text. `<`, `≤`, `>`, `≥` need a number on both sides; without them, or with a side left blank, the
+  talk goes on by No.
 - **Comparator**: **Key** (suggesting the project's token keys), **Operator** and **Value** (hidden for is set / is not
   set; typed like a token value: `true` / `false` are booleans, plain decimals numbers, anything else trimmed text;
   blank = none). The rules: `=` holds when the token equals the value exactly (so `10` matches the number 10, not the
@@ -134,12 +149,14 @@ Ctrl+Y work inside the modal, but the map's other shortcuts (Delete, copy, paste
 or ✕ closes it; it also closes when the preview starts or the NPC goes (deleted, or undone past its placement).
 
 Under the side panel the editor lists the problems, and blocks with a problem get an orange dashed outline: a line with
-no text; braces in a text or label that can't be read; a line or choice that leads to a missing line; lines that lead
-round in a circle with no choice on the way (the talk never ends by itself); a line that never plays (it isn't on Start
-and nothing on Start leads to it); no line on Start; a comparator with no token key, with no value, or with a number
-operator and a value that isn't a number; a gate with no inputs or in a loop (it never holds); and a condition node not
-connected to any line. Talking to an NPC with no line on Start whose condition holds logs "\<name> has nothing to say."
-(no talk opens, no turn passes).
+no text; braces in a text or label that can't be read; a line, choice or branch that leads to a missing line; a branch
+with a side left blank, no quest token in either, a number operator and a text that isn't a number, no wire out, or
+nothing on Start leading to it, or that can lead back to itself with no line on the way (the talk would end there);
+lines that lead round in a circle with no choice on the way (the talk never ends by itself); a line that never plays (it
+isn't on Start and nothing on Start leads to it); no line on Start; a comparator with no token key, with no value, or
+with a number operator and a value that isn't a number; a gate with no inputs or in a loop (it never holds); and a
+condition node not connected to any line. Talking to an NPC with no line on Start whose condition holds logs "\<name>
+has nothing to say." (no talk opens, no turn passes).
 
 **Talking.** In play the party talks by clicking the NPC (adjacent, or within the click range and in view), by
 interacting while facing it, or by walking into it. None of these takes a turn, and no talk can open during a fight

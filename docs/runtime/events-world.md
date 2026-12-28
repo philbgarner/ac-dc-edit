@@ -215,8 +215,8 @@ moves and no turn passes. The first page is also logged (`Bob: "Hello there."`).
 *Payload:* `npcId, lineId, index, label, token, goto`
 
 `answerTalk` took a choice: fires before the choice's `tokenchange` (and `quest` broadcast) and before the next `talk`
-or the `talkend`. `token` is `{ key, op, value }` (`value` `null` = the op's default) or `null`; `goto` the line id it
-jumps to, or `null`. `label` is the one that was shown.
+or the `talkend`. `token` is `{ key, op, value }` (`value` `null` = the op's default) or `null`; `goto` the id of the
+line it jumps to or the branch it goes through, or `null`. `label` is the one that was shown.
 
 ### `talkaction`
 

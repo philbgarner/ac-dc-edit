@@ -9,17 +9,23 @@ import {
   dependsOn, freeNodeId, MAX_CONDITION_NODES, MAX_GATE_INPUTS,
   type DialogueCompareOp, type DialogueConditionNode, type DialogueGateNode,
 } from "./dialogueCondition";
+import { freeBranchId, MAX_DIALOGUE_BRANCHES, opNeedsValue, type BranchSide, type DialogueBranch } from "./dialogueBranch";
 import type { TokenValue } from "../runtime/tokens";
 
-/** Where a wire ends: a line's enter or condition ("when") pin, a choices block's input, or a gate's input. */
-export type FlowEnd = { kind: "line"; lineId: string; pin: "enter" | "when" } | { kind: "choices"; lineId: string } | { kind: "gate"; nodeId: string };
-/** Where a wire starts: a line's choice, a line's output (to a choices block, or straight to the line that follows), Start's "new opening" pin, or a condition node's output. */
-export type FlowSource = { kind: "choice"; lineId: string; index: number } | { kind: "next"; lineId: string } | { kind: "start" } | { kind: "cond"; nodeId: string };
+/** Where a wire ends: a line's enter or condition ("when") pin, a choices block's input, a branch's input, or a gate's input. */
+export type FlowEnd = { kind: "line"; lineId: string; pin: "enter" | "when" } | { kind: "choices"; lineId: string } | { kind: "branch"; branchId: string } | { kind: "gate"; nodeId: string };
+/** Where a wire starts: a line's choice, a line's output (to a choices block, or straight to the line that follows), Start's "new opening" pin, a branch's Yes or No, or a condition node's output. */
+export type FlowSource = { kind: "choice"; lineId: string; index: number } | { kind: "next"; lineId: string } | { kind: "start" } | { kind: "branch"; branchId: string; side: BranchSide } | { kind: "cond"; nodeId: string };
 
 const mapLine = (flow: DialogueFlow, lineId: string, f: (l: DialogueLine) => DialogueLine): DialogueFlow =>
   ({ ...flow, lines: flow.lines.map((l) => (l.id === lineId ? f(l) : l)) });
 const mapNode = (flow: DialogueFlow, nodeId: string, f: (n: DialogueConditionNode) => DialogueConditionNode): DialogueFlow =>
   ({ ...flow, nodes: flow.nodes.map((n) => (n.id === nodeId ? f(n) : n)) });
+
+/** Every id a line or branch has: what a new one may not take, and what the talk can go on to. */
+const steps = (flow: DialogueFlow): { id: string }[] => [...flow.lines, ...(flow.branches ?? [])];
+const mapBranch = (flow: DialogueFlow, branchId: string, f: (b: DialogueBranch) => DialogueBranch): DialogueFlow =>
+  (flow.branches ? { ...flow, branches: flow.branches.map((b) => (b.id === branchId ? f(b) : b)) } : flow);
 
 /** The line whose choices block `line` is wired into: its own, or the one it shares. */
 export const choicesOwner = (line: DialogueLine): string => line.choicesOf ?? line.id;
@@ -72,24 +78,28 @@ const setGoto = (flow: DialogueFlow, lineId: string, index: number, goto: string
 
 /** Wire `from` to `to`, or null when that wire isn't allowed (missing items, wrong pin kinds, a condition into a line not on Start, a loop, a full gate). */
 export function connect(flow: DialogueFlow, from: FlowSource, to: FlowEnd): DialogueFlow | null {
+  /** The line or branch the talk goes on to; null for any other pin, or a missing item. */
+  const onTo = to.kind === "branch" ? to.branchId : to.kind === "line" && to.pin === "enter" ? to.lineId : null;
+  const step = onTo !== null && steps(flow).some((k) => k.id === onTo) ? onTo : null;
+  if (from.kind === "branch") {
+    if (step === null || step === from.branchId || !flow.branches?.some((b) => b.id === from.branchId)) return null;
+    return mapBranch(flow, from.branchId, (b) => ({ ...b, [from.side]: step }));
+  }
   if (from.kind === "choice") {
     const line = flow.lines.find((l) => l.id === from.lineId);
     if (!line || !Number.isInteger(from.index) || from.index < 0 || from.index >= line.choices.length) return null;
-    if (to.kind === "line" && to.pin === "enter") {
-      if (!flow.lines.some((l) => l.id === to.lineId)) return null;
-      return setGoto(flow, from.lineId, from.index, to.lineId);
-    }
-    return null;
+    return step === null ? null : setGoto(flow, from.lineId, from.index, step);
   }
+  if (from.kind === "start" && to.kind === "branch") return step === null || flow.startBranch === step ? null : { ...flow, startBranch: step };
   if (from.kind === "start") return to.kind === "line" && to.pin === "enter" ? setOpening(flow, to.lineId, true) : null;
   if (from.kind === "next") {
     // One output, one wire. A choices block that only this line uses isn't thrown away by re-pointing it (null).
     const line = flow.lines.find((l) => l.id === from.lineId);
-    const target = to.kind === "gate" ? undefined : flow.lines.find((l) => l.id === to.lineId);
-    if (!line || !target) return null;
+    const target = to.kind === "line" || to.kind === "choices" ? flow.lines.find((l) => l.id === to.lineId) : undefined;
+    if (!line || (!target && step === null)) return null;
     const free = line.choices.length > 0 ? disconnectChoices(flow, line.id) : flow;
     if (!free) return null;
-    if (to.kind === "line") return to.pin === "enter" && to.lineId !== line.id ? mapLine(free, line.id, (l) => ({ ...l, next: to.lineId })) : null;
+    if (to.kind !== "choices" || !target) return step !== null && step !== line.id ? mapLine(free, line.id, (l) => ({ ...l, next: step })) : null;
     if (target.choices.length === 0 || (line.choices.length > 0 && choicesOwner(target) === choicesOwner(line))) return null;
     // The block may have changed hands as this line left another one, never this one.
     return mapLine(free, line.id, (l) => ({ ...withoutNext(l), choices: target.choices, choicesOf: choicesOwner(target), choicesAt: null }));
@@ -125,6 +135,18 @@ export function disconnectNext(flow: DialogueFlow, lineId: string): DialogueFlow
   return mapLine(flow, lineId, withoutNext);
 }
 
+/** The talk ends when the branch goes this way. */
+export function disconnectBranch(flow: DialogueFlow, branchId: string, side: BranchSide): DialogueFlow {
+  return mapBranch(flow, branchId, (b) => ({ ...b, [side]: null }));
+}
+
+/** Take the branch off Start: talks open with the opening lines. */
+export function disconnectStartBranch(flow: DialogueFlow): DialogueFlow {
+  const out = { ...flow };
+  delete out.startBranch;
+  return out;
+}
+
 /** The line always matches. */
 export function disconnectWhen(flow: DialogueFlow, lineId: string): DialogueFlow {
   return mapLine(flow, lineId, (l) => ({ ...l, when: null }));
@@ -147,14 +169,21 @@ export function addLineFromChoice(flow: DialogueFlow, lineId: string, index: num
   if (flow.lines.length >= MAX_DIALOGUE_LINES) return null;
   const line = flow.lines.find((l) => l.id === lineId);
   if (!line || !Number.isInteger(index) || index < 0 || index >= line.choices.length) return null;
-  const added = newDialogueLine(flow.lines, at, false);
+  const added = newDialogueLine(steps(flow), at, false);
   return setGoto({ ...flow, lines: [...flow.lines, added] }, lineId, index, added.id);
+}
+
+/** A new blank line at `at`, not on Start, that the branch leads to by `side`; null when the branch is missing, or at the cap. */
+export function addLineFromBranch(flow: DialogueFlow, branchId: string, side: BranchSide, at: { x: number; y: number }): DialogueFlow | null {
+  if (flow.lines.length >= MAX_DIALOGUE_LINES) return null;
+  const added = newDialogueLine(steps(flow), at, false);
+  return connect({ ...flow, lines: [...flow.lines, added] }, { kind: "branch", branchId, side }, { kind: "line", lineId: added.id, pin: "enter" });
 }
 
 /** A new blank line at `at`, not on Start, that follows `lineId`; null when that is missing or has choices, or at the cap. */
 export function addNextLine(flow: DialogueFlow, lineId: string, at: { x: number; y: number }): DialogueFlow | null {
   if (flow.lines.length >= MAX_DIALOGUE_LINES) return null;
-  const added = newDialogueLine(flow.lines, at, false);
+  const added = newDialogueLine(steps(flow), at, false);
   return connect({ ...flow, lines: [...flow.lines, added] }, { kind: "next", lineId }, { kind: "line", lineId: added.id, pin: "enter" });
 }
 
@@ -180,16 +209,31 @@ export function clearChoices(flow: DialogueFlow, lineId: string): DialogueFlow {
   return mapChoices(flow, lineId, withoutChoices);
 }
 
-/** Drop a line (its choices block goes with it, unless other lines share that; lines after it stay); choices and lines that led to it end the talk instead. */
+/** Drop a line (its choices block goes with it, unless other lines share that; lines after it stay); whatever led to it ends the talk instead. */
 export function removeLine(flow: DialogueFlow, lineId: string): DialogueFlow {
   const kept = handOver(flow, lineId);
+  return unwire({ ...kept, lines: kept.lines.filter((l) => l.id !== lineId) }, lineId);
+}
+
+/** Cut every wire that goes on to `id`, a line or a branch. */
+function unwire(flow: DialogueFlow, id: string): DialogueFlow {
+  const cut = (to: string | null) => (to === id ? null : to);
   return {
-    ...kept,
-    lines: kept.lines
-      .filter((l) => l.id !== lineId)
-      .map((l) => (l.next === lineId ? withoutNext(l) : l))
-      .map((l) => (l.choices.some((c) => c.goto === lineId) ? { ...l, choices: l.choices.map((c) => (c.goto === lineId ? { ...c, goto: null } : c)) } : l)),
+    ...flow,
+    lines: flow.lines
+      .map((l) => (l.next === id ? withoutNext(l) : l))
+      .map((l) => (l.choices.some((c) => c.goto === id) ? { ...l, choices: l.choices.map((c) => (c.goto === id ? { ...c, goto: null } : c)) } : l)),
+    ...(flow.branches ? { branches: flow.branches.map((b) => (b.yes === id || b.no === id ? { ...b, yes: cut(b.yes), no: cut(b.no) } : b)) } : {}),
   };
+}
+
+/** Drop a branch; what it led to stays, and whatever led to it ends the talk instead. */
+export function removeBranch(flow: DialogueFlow, branchId: string): DialogueFlow {
+  const out = unwire(flow.startBranch === branchId ? disconnectStartBranch(flow) : flow, branchId);
+  const branches = out.branches?.filter((b) => b.id !== branchId) ?? [];
+  if (branches.length > 0) return { ...out, branches };
+  delete out.branches;
+  return out;
 }
 
 /** Drop a condition node; it leaves every gate's inputs, and lines it was wired into always match. */
@@ -203,7 +247,7 @@ export function removeNode(flow: DialogueFlow, nodeId: string): DialogueFlow {
   };
 }
 
-/** Move flow items (`start`, `line:<id>`, `choices:<id>`, `cond:<id>`) to rounded positions; unknown ids are ignored. */
+/** Move flow items (`start`, `line:<id>`, `choices:<id>`, `branch:<id>`, `cond:<id>`) to rounded positions; unknown ids are ignored. */
 export function moveItems(flow: DialogueFlow, moves: readonly { id: string; x: number; y: number }[]): DialogueFlow {
   const at = new Map<string, { x: number; y: number }>();
   for (const m of moves) if (Number.isFinite(m.x) && Number.isFinite(m.y)) at.set(m.id, { x: Math.round(m.x), y: Math.round(m.y) });
@@ -215,6 +259,7 @@ export function moveItems(flow: DialogueFlow, moves: readonly { id: string; x: n
       const c = l.choices.length > 0 ? at.get(`choices:${l.id}`) : undefined;
       return p || c ? { ...l, ...p, choicesAt: c ?? l.choicesAt } : l;
     }),
+    ...(flow.branches ? { branches: flow.branches.map((b) => { const p = at.get(`branch:${b.id}`); return p ? { ...b, ...p } : b; }) } : {}),
     nodes: flow.nodes.map((n) => { const p = at.get(`cond:${n.id}`); return p ? { ...n, ...p } : n; }),
   };
 }
@@ -234,7 +279,7 @@ export function moveLine(flow: DialogueFlow, lineId: string, d: -1 | 1): Dialogu
 /** Add a blank opening line (on Start) at `at` (last in priority); null at MAX_DIALOGUE_LINES. */
 export function addLine(flow: DialogueFlow, at: { x: number; y: number }): DialogueFlow | null {
   if (flow.lines.length >= MAX_DIALOGUE_LINES) return null;
-  return { ...flow, lines: [...flow.lines, newDialogueLine(flow.lines, at)] };
+  return { ...flow, lines: [...flow.lines, newDialogueLine(steps(flow), at)] };
 }
 
 /** Add a blank comparator or an input-less gate at `at`; null at MAX_CONDITION_NODES. */
@@ -246,6 +291,22 @@ export function addCondition(flow: DialogueFlow, kind: DialogueConditionNode["ki
     ? { id, kind, key: "", op: "set", value: null, ...pos }
     : { id, kind, inputs: [], ...pos };
   return { ...flow, nodes: [...flow.nodes, node] };
+}
+
+/** Add a blank branch at `at`; null at MAX_DIALOGUE_BRANCHES. */
+export function addBranch(flow: DialogueFlow, at: { x: number; y: number }): DialogueFlow | null {
+  const branches = flow.branches ?? [];
+  if (branches.length >= MAX_DIALOGUE_BRANCHES) return null;
+  const id = freeBranchId(new Set(steps(flow).map((k) => k.id)));
+  return { ...flow, branches: [...branches, { id, value: "", op: "eq", compare: "", yes: null, no: null, x: Math.round(at.x), y: Math.round(at.y) }] };
+}
+
+/** Change what a branch compares; is set and is not set clear `compare`. */
+export function updateBranch(flow: DialogueFlow, branchId: string, patch: Partial<Pick<DialogueBranch, "value" | "op" | "compare">>): DialogueFlow {
+  return mapBranch(flow, branchId, (b) => {
+    const next = { ...b, ...patch };
+    return { ...next, value: next.value.trim(), compare: opNeedsValue(next.op) ? next.compare.trim() : "" };
+  });
 }
 
 export function updateLine(flow: DialogueFlow, lineId: string, patch: Partial<Pick<DialogueLine, "pages" | "once" | "choices">>): DialogueFlow {
