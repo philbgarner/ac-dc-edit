@@ -137,8 +137,9 @@ spell it knows, default none), `castEvery` (turns, default 4), `fleesBelow` (per
 seven in section 7.5 "Shooting, casting and fleeing"), `smashesFurniture` (default off: breaks destructible furniture in
 its way, section 7.5), `ignoresWards` (default off: walks onto warding glyphs and attacks and engages a party standing
 on one, section 7.5 "Warding glyphs"), `hostile`, `dormant` (`no`/`absent`/`inert`, default `no`), `behaviour`
-(`static`/`guard`/`chase`/`wander`), `sightRange`, `speed`, `leash`, `engageRange`, `alertChannel`, `deathChannel`,
-`dropItemIds` (**Drops**, default none), `sway`, `swayHops`, `artFacing`, `notes`
+(`static`/`guard`/`chase`/`wander`), `sightRange`, `speed` (**Moves every**, turns, default 1), `attackEvery` (**Attacks
+every**, turns, default 1; section 7.5 "Cadence"), `leash`, `engageRange`, `alertChannel`, `deathChannel`, `dropItemIds`
+(**Drops**, default none), `sway`, `swayHops`, `artFacing`, `notes`
 
 Blocks movement. Rolls HP from `hitDice` when the level loads. Moves, spots the party and fights in melee according to
 `behaviour` (section 7.5). Traps and the party's attacks damage it, and at 0 HP it is removed from play. (The old

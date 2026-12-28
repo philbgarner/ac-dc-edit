@@ -122,6 +122,28 @@ describe("shooting", () => {
   });
 });
 
+describe("Attacks every", () => {
+  it("spaces its shots, and it stands its ground between them", () => {
+    const { step, at } = arena(12, [mon(2, 5, { ...archer, speed: 1, attackEvery: 3 })]);
+    expect(Array.from({ length: 8 }, () => shots(step(6, 5)).length)).toEqual([0, 1, 0, 0, 1, 0, 0, 1]);
+    expect(at()).toEqual([2, 5]);
+  });
+  it("a spell lands that many turns after its warning, and it stands still meanwhile", () => {
+    const { step, at } = arena(12, [mon(2, 5, { castItemId: "frost", speed: 1, attackEvery: 3 })]);
+    expect(Array.from({ length: 5 }, () => casts(step(7, 5)).join())).toEqual(["", "begin", "", "", "cast"]);
+    expect(at()).toEqual([2, 5]);
+  });
+  it("one that smashes furniture does so at its attack pace, not its walking pace", () => {
+    const crate: PlacedObject = { id: "c", kind: "decoration", x: 4, z: 1, props: { ...defaultProps(paramsFor("decoration")), blocksMove: true, destructible: true, hp: 99 } };
+    const smashes = (props: Record<string, unknown>) => {
+      const { step } = arena(["#########", "#.......#", "#########"], [mon(3, 1, { smashesFurniture: true, ...props }), crate]);
+      return Array.from({ length: 7 }, () => step(7, 1).filter((e) => e.kind === "furniture").length);
+    };
+    expect(smashes({ speed: 1, attackEvery: 3 })).toEqual([1, 0, 0, 1, 0, 0, 1]);
+    expect(smashes({ speed: 3, attackEvery: 1 })).toEqual([1, 1, 1, 1, 1, 1, 1]);
+  });
+});
+
 describe("keeping its distance", () => {
   it("steps back from a party 2 steps off, but not twice running, so a walker catches it", () => {
     const { step, at } = arena(["############", "#..........#", "############"], [mon(5, 1, { ...archer, keepsDistance: true })]);

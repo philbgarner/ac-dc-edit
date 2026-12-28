@@ -32,6 +32,8 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   `poison`/`charm` particle presets (`src/runtime/trapFx.test.ts`);
 - damage, healing and charges from the host: `dealDamage`, `heal` and `setCharges` in a session, on the party, monsters
   and furniture, in handlers and while paused (`src/runtime/hostDamage.session.test.ts`);
+- monsters' separate move and attack waits (`src/traps/simulate.test.ts`, `src/traps/monsterMind.test.ts`) and the
+  loading of older ones (`src/model/ops.test.ts`);
 - monsters that shoot, keep their distance, cast and flee: in the simulator, with proof that monsters without the
   settings play the same (`src/traps/monsterMind.test.ts`), and what the host hears
   (`src/runtime/monsterMind.session.test.ts`);

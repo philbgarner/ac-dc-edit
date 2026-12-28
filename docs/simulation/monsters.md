@@ -9,8 +9,14 @@ true` while it is so), `sim.monsterAt(cell)` finds the living, released (not dor
 targeted); `sim.occupantAt(cell)` finds the living monster holding a cell (what blocks movement: an inert dormant
 monster counts, an absent one doesn't); and `sim.engaged()` lists the engaged monsters.
 
-- **Cadence.** A monster acts once every `speed` turns (1 = every turn). Turns are the player's actions, and in realtime
-  also the idle ticks, so a `speed: 1` chaser keeps pace with a walking player; use 2 or more for slow monsters.
+- **Cadence.** Steps and attacks each have their own wait. A monster steps at most once every `speed` turns (**Moves
+  every**) and attacks at most once every `attackEvery` turns (**Attacks every**), 1 = every turn, and does only one of
+  the two in a turn. Turns are the player's actions, and in realtime also the idle ticks, so a `speed: 1` chaser keeps
+  pace with a walking player, and with `attackEvery: 3` it still leaves them two turns between blows. Attacks are blows,
+  shots, smashing furniture, and beginning and landing a spell. The first blow doesn't wait: a monster that walked up
+  can hit on the next turn. Between blows it stays beside the party, or follows them if they leave. Without an
+  `attackEvery` it attacks as often as it moves; loading a project or level writes that in for a `speed` above 1, from
+  when one setting (**Acts every**) did for both. The waits are in `snapshot()`.
 - **Behaviours.**
   - `static`: never acts. It can still be hurt and killed. This is what older projects load as.
   - `guard`: never moves; attacks a party standing next to it.
@@ -46,16 +52,17 @@ monster counts, an absent one doesn't); and `sim.engaged()` lists the engaged mo
   on (except with `engageRange` 0, which shoots without ever starting one).
   - **Shots** (`rangedDamage`). At a party it isn't beside, within `rangedRange` cells (the larger of the x and z
     distances): the d20 of a blow (section 7.5b), its own dice and damage type, and `ranged: true` on the `combat`
-    event. It stands still, with its attack sprite if it has one, and a `shot:<type>` effect flies.
+    event. It stands still, also while it waits for its next shot (`attackEvery`), with its attack sprite if it has one,
+    and a `shot:<type>` effect flies.
   - **Keeps its distance** (`keepsDistance`). With the party within 2 steps, but not beside it, it steps to the
     neighbouring cell farthest from the party on foot, inside its leash. Never twice running, so the party can catch it.
   - **Spells** (`castItemId`, `castEvery`). The Damage or Heal spell of any catalogue item, with its dice, damage type
     and range; other effects do nothing (the Dungeon window warns). It uses no charges, a `radius` changes nothing, and
     the monster doesn't drop the item. A damage spell begins with the party in range, a healing one below half its HP
     with the party in sight or a fight on. That is the warning (a `cast` event with `phase: "begin"`); on its next
-    action the spell lands without a roll, unless the party is out of its sight or range (`"lost"`) then. Hurting the
-    monster doesn't stop it; its death or a charm does. The next may begin `castEvery` turns after it landed or was
-    lost.
+    attack (`attackEvery` turns later; it stands still until then) the spell lands without a roll, unless the party is
+    out of its sight or range (`"lost"`) then. Hurting the monster doesn't stop it; its death or a charm does. The next
+    may begin `castEvery` turns after it landed or was lost.
   - **Fleeing** (`fleesBelow`). Once it has spotted the party and is below that share of its HP, it steps away from a
     party it sees, inside its leash, and loses every third step. Cornered beside the party it fights, or begins a spell
     that is ready. Out of sight it breaks off and stays where it is until its HP is up again.

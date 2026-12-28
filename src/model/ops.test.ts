@@ -304,6 +304,14 @@ describe("serialization", () => {
     expect(back.levels[0].objects.map((o) => o.props.behaviour)).toEqual(["static", "chase"]);
   });
 
+  it("a monster saved with one Acts every attacks as often as it moves; its own Attacks every is kept", () => {
+    const p = createProject();
+    const mon = (id: string, x: number, props: Record<string, unknown>) => ({ id, kind: "monster" as const, x, z: 1, props: { type: "goblin", behaviour: "chase", ...props } });
+    p.levels[0].objects.push(mon("slow", 1, { speed: 3 }), mon("set", 2, { speed: 3, attackEvery: 1 }), mon("plain", 3, { speed: 1 }));
+    const back = projectFromJson(projectToJson(p));
+    expect(back.levels[0].objects.map((o) => [o.props.speed, o.props.attackEvery])).toEqual([[3, 3], [3, 1], [1, undefined]]);
+  });
+
   it("upgrades v1 single-texture tables and brushes to layer stacks", () => {
     const p = createProject();
     const json = JSON.parse(projectToJson(p));

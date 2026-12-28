@@ -117,8 +117,9 @@
   the party loses. Monsters that join later get no opening strike. Non-engaged monsters keep acting at their own cadence
   after the engaged ones.
 - **Time in combat.** Every gameplay timer in the simulator counts turns (trap timers, link delays, re-arm, gas and
-  flame durations, monster `speed`), so when the session stops its idle clock for combat they all freeze between actions
-  and advance exactly one turn per action. A trap mid-way through a multi-turn effect simply waits for the next turn.
+  flame durations, monster `speed` and `attackEvery`), so when the session stops its idle clock for combat they all
+  freeze between actions and advance exactly one turn per action. A trap mid-way through a multi-turn effect simply
+  waits for the next turn.
 - **Projectiles hit instantly.** Darts and statue projectiles resolve their damage in the step that fires them; the
   particles that fly are cosmetic. Visual-only animations (particle bursts, monster glides, item tosses, idle sway and
   the attack lunge) finish in real time, because they're short and change nothing. Multi-frame trap animations must key

@@ -736,7 +736,28 @@ describe("monster AI and melee", () => {
     expect(close.filter((e) => e.combat?.by === "monster").length).toBe(4);
   });
 
-  it("monsters act every `speed` turns", () => {
+  it("attackEvery spaces its blows, and it still follows every turn", () => {
+    const sim = createSimulator(corridor([monster("g", 6, 5, { behaviour: "chase", speed: 1, attackEvery: 3 })]), makeRng(1));
+    const blows = (evs: SimEvent[][]) => evs.map((t) => t.filter((e) => e.combat?.by === "monster").length);
+    // Turn 1 it walks up; it hits on 2, 5 and 8, and waits beside the party in between.
+    expect(blows(standStill(sim, { x: 4, z: 5 }, 8, { party: hero({ ac: 30 }) }))).toEqual([0, 1, 0, 0, 1, 0, 0, 1]);
+    expect(posOf(sim, "g")).toEqual({ x: 5, z: 5 });
+    // The party backs off after a blow: it keeps pace at once, but holds its next blow.
+    expect(blows(standStill(sim, { x: 3, z: 5 }, 3, { party: hero({ ac: 30 }) }, 9))).toEqual([0, 0, 1]);
+    expect(posOf(sim, "g")).toEqual({ x: 4, z: 5 });
+  });
+
+  it("a slow mover can hit every turn, and one without attackEvery hits as often as it moves", () => {
+    const run = (props: Record<string, unknown>) => {
+      const sim = createSimulator(corridor([monster("g", 7, 5, { behaviour: "chase", speed: 3, ...props })]), makeRng(1));
+      return standStill(sim, { x: 4, z: 5 }, 8, { party: hero({ ac: 30 }) }).map((t) => t.filter((e) => e.combat?.by === "monster").length);
+    };
+    // Steps on turns 1 and 4.
+    expect(run({ attackEvery: 1 })).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+    expect(run({})).toEqual([0, 0, 0, 0, 1, 0, 0, 1]);
+  });
+
+  it("monsters move every `speed` turns", () => {
     const sim = createSimulator(corridor([monster("g", 10, 5, { behaviour: "chase", speed: 2 })]), makeRng(1));
     standStill(sim, { x: 2, z: 5 }, 4);
     expect(posOf(sim, "g")).toEqual({ x: 8, z: 5 }); // turns 1 and 3

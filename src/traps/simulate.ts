@@ -17,7 +17,7 @@ import { coinSprite, type CoinLook } from "../model/coins";
 import { adHocItem, coinSlots, coinTier, deriveValue, gemTier, itemIdsOf, itemLookOf, placedItemGold, withCleanLook } from "../model/items";
 import type { SpriteEffect } from "../model/spriteEffects";
 import { articleFor, itemDisplayName, qualityValue, rollQuality, valueTierOf, type QualityId } from "../model/quality";
-import { displayOf, dormantOf, getTrapType, isBladeTrap, isDestructible, isNpc, isShrine, isSign, npcLeashOf, npcMovementOf, npcName, npcRoomOf, npcSpeedOf, isTriggerType, MONSTER_BEHAVIOURS, questTokenOf, SIGN_CHANNEL, signReadOn, trapDamageType, type LevelCellValue, type MonsterBehaviour, type TrapTypeDef } from "./registry";
+import { displayOf, dormantOf, getTrapType, isBladeTrap, isDestructible, isNpc, monsterAttackEvery, monsterMoveEvery, isShrine, isSign, npcLeashOf, npcMovementOf, npcName, npcRoomOf, npcSpeedOf, isTriggerType, MONSTER_BEHAVIOURS, questTokenOf, SIGN_CHANNEL, signReadOn, trapDamageType, type LevelCellValue, type MonsterBehaviour, type TrapTypeDef } from "./registry";
 import type { TokenOp, TokenValue } from "../runtime/tokens";
 import { parseDice, rollDice, rollDie, type Rng } from "./dice";
 import { FACING_STEP, footprintCells, mountWallCell, onOpenSide, targetCells } from "./target";
@@ -1106,15 +1106,18 @@ export interface NpcState {
   gone?: true;
 }
 
-/** Per-monster AI memory: where it started, where it last saw the party, when it next acts. */
+/** Per-monster AI memory: where it started, where it last saw the party, when it may next move and attack. */
 export interface MonsterBrain {
   home: CellRef;
   lastSeen: CellRef | null;
   returning: boolean;
-  nextAct: number;
+  /** The turn it may take its next step. */
+  nextMove: number;
+  /** The turn it may next hit, shoot, smash or work on a spell. */
+  nextAttack: number;
   /** The turn it may begin its next spell. Absent = now. */
   castReady?: number;
-  /** Its last action was a step back: the next one isn't. */
+  /** Its last step was a step back: when it may next step, it doesn't step back again. */
   steppedBack?: boolean;
   /** Steps it has fled since it last stumbled. */
   fled?: number;
@@ -1425,7 +1428,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     const b = str(m.props.behaviour, "static");
     const behaviour = ((MONSTER_BEHAVIOURS as readonly string[]).includes(b) ? b : "static") as MonsterBehaviour;
     S.monsters.set(m.id, { hp, maxHp: hp, dead: false, x: m.x, z: m.z, behaviour, hostile: bool(m.props.hostile, true), alerted: false, engaged: false, dormant: dormantOf(m) !== "no", poisoned: 0, charmed: false });
-    S.brains.set(m.id, { home: { x: m.x, z: m.z }, lastSeen: null, returning: false, nextAct: 0 });
+    S.brains.set(m.id, { home: { x: m.x, z: m.z }, lastSeen: null, returning: false, nextMove: 0, nextAttack: 0 });
   }
   /** NPCs on this level, in placement order (the order they step in). */
   const npcObjs = level.objects.filter(isNpc);
@@ -1449,7 +1452,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
         monsterObjs.push(o);
         spawns.push(o);
         S.monsters.set(id, { hp: 1, maxHp: 1, dead: false, x: cell.x, z: cell.z, behaviour: "chase", hostile: true, alerted: false, engaged: false, dormant: false, poisoned: 0, charmed: false });
-        S.brains.set(id, { home: { ...cell }, lastSeen: null, returning: false, nextAct: 0 });
+        S.brains.set(id, { home: { ...cell }, lastSeen: null, returning: false, nextMove: 0, nextAttack: 0 });
       }
     }
     Object.assign(S, restoredState(S, opts.from, level, isPieceId, opts.ignoreIds));
@@ -2167,13 +2170,19 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
         if (ms.dead) { monsterDied(m); continue; }
       }
       // Dormant monsters never act (or smash) until a link releases them.
-      if (!active(ms) || ms.behaviour === "static" || S.turn < brain.nextAct) continue;
-      brain.nextAct = S.turn + Math.max(1, num(m.props.speed, 1));
+      if (!active(ms) || ms.behaviour === "static") continue;
+      // Steps and attacks each have their own wait, but it does at most one of them a turn.
+      const mayMove = S.turn >= brain.nextMove;
+      const mayAttack = S.turn >= brain.nextAttack;
+      if (!mayMove && !mayAttack) continue;
+      const spendMove = () => { brain.nextMove = S.turn + monsterMoveEvery(m); };
+      const spendAttack = () => { brain.nextAttack = S.turn + monsterAttackEvery(m); };
       // Charmed: it follows the party (whatever its behaviour, ignoring sight, leash and home), never
       // attacks or engages, and stops beside them. No furniture smashing.
       if (ms.charmed) {
         const here = posOf(m);
-        if (manhattan(here, player) <= 1) continue;
+        if (!mayMove || manhattan(here, player) <= 1) continue;
+        spendMove();
         const to = stepToward(here, player, (c: CellRef) =>
           !blockedAt(c.x, c.z) && walkable(c.x, c.z) && !same(c, player) && !reserved.some((r) => same(r, c)) && !occupantAt(c) && monsterMayStep(m, c, here));
         if (!to) continue;
@@ -2222,13 +2231,13 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
         updateEngaged(to, canSee(to));
       };
       /**
-       * What it does besides walking up and hitting (see monsterMind). Returns "acted" when that was its action, "hold"
+       * What it does besides walking up and hitting (see monsterMind). Returns "acted" when that was its turn, "hold"
        * when it runs and has nowhere to go (it fights beside the party, else stays put), else undefined.
        */
       const extraAction = (mind: MonsterMind): "acted" | "hold" | undefined => {
         const { cast, shot } = mind;
         const wasBack = brain.steppedBack === true;
-        delete brain.steppedBack;
+        if (mayMove) delete brain.steppedBack;
         // Walking home it ignores a party that isn't beside it, as it does when it can only hit.
         const minds = sees && (adjacent || (!brain.returning && inTerritory && withinLeash(here)));
         const atRange = minds && !shielded(m) && !party.down;
@@ -2241,9 +2250,12 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
           updateEngaged(here, sees);
           return was || !ms.engaged;
         };
+        // It stands still while it casts.
+        if (ms.casting && cast && !mayAttack) return "acted";
         if (ms.casting) {
           delete ms.casting;
           if (cast) {
+            spendAttack();
             brain.castReady = S.turn + cast.every;
             const lands = cast.spell.effect === "heal" || (atRange && near(cast.range));
             if (lands) monsterCasts(m, cast, player);
@@ -2260,7 +2272,8 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
           hold = true;
           brain.returning = false;
           brain.lastSeen = sees ? { ...player } : null;
-          if (sees) {
+          if (sees && mayMove) {
+            spendMove();
             const fled = (brain.fled ?? 0) + 1;
             const to = fled < FLEE_STUMBLE ? stepAway(here, player, (c) => free(c) && (withinLeash(c) || !withinLeash(here))) : null;
             brain.fled = fled < FLEE_STUMBLE ? fled : 0;
@@ -2273,27 +2286,33 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
           delete ms.fleeing;
           delete brain.fled;
         }
-        if (cast && S.turn >= (brain.castReady ?? 0)) {
+        if (cast && mayAttack && S.turn >= (brain.castReady ?? 0)) {
           const wants = cast.spell.effect === "heal" ? (sees || ms.engaged) && ms.hp < ms.maxHp * HEAL_BELOW : atRange && near(cast.range);
           if (wants) {
             if (atRange && !ready()) return "acted";
+            spendAttack();
             ms.casting = true;
             emit({ kind: "cast", sourceId: m.id, cast: { id: m.id, phase: "begin", spell: cast.name, itemId: cast.itemId, effect: cast.spell.effect === "heal" ? "heal" : "damage" }, text: `${capital(theName(m))} begins to cast ${cast.name}!` });
             return "acted";
           }
         }
         if (atRange && !adjacent) {
-          if (mind.keepsDistance && !wasBack && !hold && ms.behaviour !== "guard" && manhattan(here, player) <= TOO_CLOSE) {
+          if (mind.keepsDistance && mayMove && !wasBack && !hold && ms.behaviour !== "guard" && manhattan(here, player) <= TOO_CLOSE) {
             const to = stepAway(here, player, (c) => free(c) && withinLeash(c));
             if (to) {
               brain.lastSeen = { ...player };
               brain.steppedBack = true;
+              spendMove();
               moveTo(to, "steps back");
               return "acted";
             }
           }
           if (shot && near(shot.range)) {
-            if (ready()) monsterAttack(m, party, { ...shot, player });
+            // Between shots it stands its ground rather than walk up.
+            if (ready() && mayAttack) {
+              spendAttack();
+              monsterAttack(m, party, { ...shot, player });
+            }
             return "acted";
           }
         }
@@ -2309,8 +2328,11 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
         brain.lastSeen = { ...player };
         brain.returning = false;
         updateEngaged(here, sees);
-        // A party standing on a warding glyph can't be attacked: the monster waits beside them.
-        if (!shielded(m)) monsterAttack(m, party);
+        // A party standing on a warding glyph can't be attacked: the monster waits beside them, as it does between blows.
+        if (mayAttack && !shielded(m)) {
+          spendAttack();
+          monsterAttack(m, party);
+        }
         continue;
       }
       if (ms.behaviour === "guard") {
@@ -2331,6 +2353,11 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       const toGoal = smashes
         ? (c: CellRef) => free(c) || (!solidAt(c.x, c.z) && !same(c, player) && !occupantAt(c) && !reserved.some((r) => same(r, c)) && !!smashableAt(c) && monsterMayStep(m, c, here))
         : free;
+      // Not its turn to step. One that smashes looks for furniture in its way all the same: that is an attack.
+      if (!mayMove && !(smashes && (brain.lastSeen || brain.returning || ms.behaviour === "chase"))) {
+        updateEngaged(here, sees);
+        continue;
+      }
       let to: CellRef | null = null;
       if (brain.lastSeen) to = stepToward(here, brain.lastSeen, toGoal);
       else if (brain.returning || (ms.behaviour === "chase" && !same(here, brain.home))) to = stepToward(here, brain.home, toGoal);
@@ -2342,13 +2369,20 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       }
       // Stuck short of where it last saw the party, and can't see them now: lose interest.
       if (!to && brain.lastSeen && !sees) brain.lastSeen = null;
-      if (!to) {
+      const piece = to && smashes ? smashableAt(to) : undefined;
+      // A turn it could have stepped in counts, also if it stood still.
+      if (mayMove && !piece) spendMove();
+      if (!to || (!piece && !mayMove)) {
         updateEngaged(here, sees);
         continue;
       }
       // The step is onto furniture in the way: it smashes it (its Attack damage, no to-hit roll) and stays put.
-      const piece = smashes ? smashableAt(to) : undefined;
       if (piece) {
+        if (!mayAttack) {
+          updateEngaged(here, sees);
+          continue;
+        }
+        spendAttack();
         smashed = true;
         hurtFurniture(m, piece, capital(theName(m)), { amount: Math.max(1, rollDice(str(m.props.damage, "1d4"), rng)), type: damageTypeOf(m.props.damageType, DEFAULT_MELEE_DAMAGE_TYPE) }, " smashes it");
         updateEngaged(here, sees);
@@ -3107,7 +3141,8 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     // Out somewhere else (its placed cell was taken): that is now home, so it doesn't walk back to it.
     brain.home = { ...cell };
     // Its first action is next turn, so it can't act (or attack) on the turn it appears.
-    brain.nextAct = Math.max(brain.nextAct, S.turn + 1);
+    brain.nextMove = Math.max(brain.nextMove, S.turn + 1);
+    brain.nextAttack = Math.max(brain.nextAttack, S.turn + 1);
     emit({ kind: "state", sourceId, text: `${capital(theName(m))} is released!`, released: { id: m.id, x: cell.x, z: cell.z, from } });
   }
 
@@ -3746,7 +3781,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
       const o = spawnOf(template, id, cell);
       const hp = Math.max(1, rollDice(str(o.props.hitDice, "1d8"), rng));
       S.monsters.set(id, { hp, maxHp: hp, dead: false, x: cell.x, z: cell.z, behaviour: "chase", hostile: true, alerted: false, engaged: false, dormant: false, poisoned: 0, charmed: false });
-      S.brains.set(id, { home: { ...cell }, lastSeen: { x: party.x, z: party.z }, returning: false, nextAct: turn + 1 });
+      S.brains.set(id, { home: { ...cell }, lastSeen: { x: party.x, z: party.z }, returning: false, nextMove: turn + 1, nextAttack: turn + 1 });
       monsterObjs.push(o);
       spawns.push(o);
       monsterById.set(id, o);

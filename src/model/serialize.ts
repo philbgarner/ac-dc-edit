@@ -236,6 +236,10 @@ function migrateObject(saved: PlacedObject): PlacedObject {
     void fallsTo;
     o = { ...o, props };
   }
+  // A monster's one "Acts every" became "Moves every" (the same `speed`) and "Attacks every": a slow one stays slow at both.
+  if (o.kind === "monster" && o.props.attackEvery === undefined && typeof o.props.speed === "number" && o.props.speed > 1) {
+    o = { ...o, props: { ...o.props, attackEvery: o.props.speed } };
+  }
   // Monsters placed before monster AI keep standing still (new placements default to "chase").
   if (o.kind === "monster" && o.props.behaviour === undefined) return { ...o, props: { ...o.props, behaviour: "static" } };
   // The scything blade became the Giant Axe Blade. Its saved default display ("floor") is dropped

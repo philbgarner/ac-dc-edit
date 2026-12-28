@@ -936,6 +936,16 @@ export function npcSpeedOf(o: Pick<PlacedObject, "props">): number {
   const v = o.props.speed;
   return finiteNum(v) ? Math.max(1, Math.min(10, Math.floor(v))) : 2;
 }
+/** Turns from one step of a monster to its next (`props.speed`, at least 1). */
+export function monsterMoveEvery(o: Pick<PlacedObject, "props">): number {
+  const v = o.props.speed;
+  return finiteNum(v) ? Math.max(1, v) : 1;
+}
+/** Turns from one attack of a monster to its next (`props.attackEvery`). Missing = as often as it moves, as before there was one. */
+export function monsterAttackEvery(o: Pick<PlacedObject, "props">): number {
+  const v = o.props.attackEvery;
+  return finiteNum(v) ? Math.max(1, v) : monsterMoveEvery(o);
+}
 /** Trimmed `props.name`, else "NPC". */
 export function npcName(o: Pick<PlacedObject, "props">): string {
   const n = o.props.name;
@@ -989,7 +999,8 @@ export const OBJECT_PARAMS: Record<"playerStart" | "stairs" | "decoration" | "mo
     { key: "dormant", label: "Dormant", type: "enum", options: DORMANCIES, default: "no", help: "Waits until a link reaches it (e.g. from a destructible egg). absent: not there at all (not drawn, doesn't block). inert: drawn and blocks its cell, but can't act, be hurt or be fought. Once released it behaves as set below" },
     { key: "behaviour", label: "Behaviour", type: "enum", options: MONSTER_BEHAVIOURS, default: "chase", help: "static: never acts · guard: attacks when you're next to it · chase: hunts you once it sees you · wander: roams until it sees you" },
     { key: "sightRange", label: "Sight range", type: "int", min: 0, max: 20, default: 6, help: "Cells it can see you from (walls and closed doors block sight)" },
-    { key: "speed", label: "Acts every (turns)", type: "int", min: 1, max: 10, default: 1, help: "1 = every turn; 2+ for slow monsters" },
+    { key: "speed", label: "Moves every (turns)", type: "int", min: 1, max: 10, default: 1, help: "Turns from one step to the next: 1 = keeps pace with a walking party; 2+ for slow monsters" },
+    { key: "attackEvery", label: "Attacks every (turns)", type: "int", min: 1, max: 10, default: 1, help: "Turns from one attack to the next (blows, shots, smashing furniture, and each half of a spell: beginning it and landing it). 1 = every turn; 2+ leaves the party time to respond. It never moves and attacks in the same turn" },
     { key: "leash", label: "Leash (cells)", type: "int", min: 0, max: 50, default: 8, help: "Gives up and walks home beyond this far from its start (0 = never)" },
     { key: "engageRange", label: "Engage range", type: "int", min: 0, max: 20, default: 1, help: "Starts combat (turn-based in Auto mode) when it can see you this close, inside its leash territory. 1 = when it reaches you (melee); more for ranged monsters; 0 = never starts a fight (but still joins one when attacked)" },
     { key: "alertChannel", label: "Broadcast on sighting", type: "text", default: "", help: "Channel sent the first time it spots you (e.g. a boss sting)" },

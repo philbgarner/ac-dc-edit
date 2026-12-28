@@ -108,6 +108,9 @@ Death effects are stored in a monster's `props.deathEffect` (section 3) the same
 on load (project and level file import; a bad value is dropped or fixed rather than failing the load). Older projects
 have none, so every monster is removed at once as before; an older editor keeps the key and ignores it.
 
+A monster's `props.attackEvery` (section 7.5 "Cadence") is optional, with no version bump: on load a monster without it
+whose `speed` is above 1 gets the same number, so it stays slow at both. An older editor ignores it.
+
 NPCs (`kind: "npc"`, section 5) are additive too: older projects have none and load exactly as before, and no version
 bump. Their props read with defaults when missing (movement `tether`, leash 3, room 0, speed 2, dialogue none), and
 `props.dialogue` is cleaned on load (project and level file import) by `cleanNpcDialogue` / `normaliseDialogue` (section
