@@ -274,3 +274,12 @@ describe("what monsters and tides give", () => {
     expect(said(lv)).toEqual([]);
   });
 });
+
+describe("voices", () => {
+  it("warns of a line whose recording the project doesn't have", () => {
+    const lv = hall({ startsLocked: false });
+    put(lv, "npc", "npc", 1, 0, { dialogue: { lines: [{ id: "l1", pages: "Hi", voice: "hi.ogg" }, { id: "l2", pages: "Oh", voice: "oh.ogg" }] } });
+    const voices = checkProject({ ...project(lv), sounds: [{ name: "hi.ogg", data: "data:audio/ogg;base64,AA==" }] }).filter((p) => p.message.includes("voice"));
+    expect(voices).toEqual([{ severity: "warning", levelId: "hall", objectId: "npc", message: 'The project doesn\'t have the voice of line l2 ("oh.ogg"). Fine if your game has the file.' }]);
+  });
+});

@@ -17,7 +17,12 @@ export function sfxUrl(sound: string, base = EDITOR_SFX_BASE): string {
 }
 
 /** Play a sound; resolves false (instead of throwing) if it can't be loaded or played. */
-export async function playSfx(sound: string, volume = 1, base = EDITOR_SFX_BASE): Promise<boolean> {
+export function playSfx(sound: string, volume = 1, base = EDITOR_SFX_BASE): Promise<boolean> {
+  return startSfx(sound, volume, base).started;
+}
+
+/** playSfx for a sound that may have to stop early, such as a spoken line. Stopped before it started, it counts as played. */
+export function startSfx(sound: string, volume = 1, base = EDITOR_SFX_BASE): { started: Promise<boolean>; stop(): void } {
   const url = sfxUrl(sound, base);
   let el = cache.get(url);
   if (!el) {
@@ -27,11 +32,16 @@ export async function playSfx(sound: string, volume = 1, base = EDITOR_SFX_BASE)
   }
   const a = el.cloneNode() as HTMLAudioElement;
   a.volume = Math.max(0, Math.min(1, volume));
-  try {
-    await a.play();
-    return true;
-  } catch {
-    cache.delete(url); // let a fixed file be retried
-    return false;
-  }
+  let stopped = false;
+  const play = async () => {
+    try {
+      await a.play();
+      return true;
+    } catch {
+      if (stopped) return true;
+      cache.delete(url); // let a fixed file be retried
+      return false;
+    }
+  };
+  return { started: play(), stop: () => { stopped = true; a.pause(); } };
 }

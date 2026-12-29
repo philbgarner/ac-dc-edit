@@ -210,6 +210,12 @@ describe("updateLine and updateCondition", () => {
     const out = updateLine(sample(), "c", { pages: "New", once: true, choices: [choice("Ok")] });
     expect(out.lines[2]).toMatchObject({ pages: "New", once: true, choices: [choice("Ok")] });
   });
+  it("sets a trimmed voice, keeps it through other edits, and takes a blank one off", () => {
+    const voiced = updateLine(sample(), "c", { voice: " Bob/hi.ogg " });
+    expect(voiced.lines[2].voice).toBe("Bob/hi.ogg");
+    expect(updateLine(voiced, "c", { pages: "New" }).lines[2].voice).toBe("Bob/hi.ogg");
+    expect(updateLine(voiced, "c", { voice: "  " }).lines[2]).not.toHaveProperty("voice");
+  });
   it("comparator patches; op set or unset clears the value", () => {
     let f: DialogueFlow = sample();
     f = updateCondition(f, "x", { key: " gold ", op: "ge", value: 10 });

@@ -211,7 +211,7 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
             <MiniMap pannable zoomable />
           </ReactFlow>
         </div>
-        <DialogueSidePanel flow={flow} selected={selected} onChange={commit} tokenKeys={usedTokenKeys(store.project.levels)} setKeys={setTokenKeys(store.project.levels)} />
+        <DialogueSidePanel flow={flow} selected={selected} onChange={commit} tokenKeys={usedTokenKeys(store.project.levels)} setKeys={setTokenKeys(store.project.levels)} store={store} />
       </div>
     </div>
   );

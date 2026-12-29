@@ -59,6 +59,7 @@ interface DialogueLine {
   id: string;             // stable, unique within the NPC ("l1", "l2"... the lowest unused number); choices jump by it
   when: string | null;    // the id of the condition node wired into the line's condition ("if") pin; null = always
   pages: string;          // the text; blank lines split it into pages (at most 4000 chars); may hold {tokens}
+  voice?: string;         // the line's recording: a name in Project.sounds (trimmed, 1..400 chars); missing = none
   once: boolean;          // skipped by line picking once it has played
   choices: DialogueChoice[]; // at most 4
   next?: string;          // the line (or branch) that follows, with no choice to make; absent = the talk ends. Never beside choices

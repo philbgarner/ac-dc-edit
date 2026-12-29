@@ -10,10 +10,11 @@ handed (section 11.3):
 | `<title>.game.json` | The game: every level, the items and the settings (below) |
 | `textures.png`, `textures.json` | The whole texture pack, in the format of **Export pack** (section 9.4) |
 | `textures.height.png` | The pack's heights, only when a tile has one (section 9.5) |
-| `sky1_north.png` … | The images of the skies the levels show: `sky<n>_` and `north`, `east`, `south`, `west`, `up` or `down` |
+| `sky1_north.png` … | The images of the skies the levels show: `sky<n>_` and a direction |
+| `sounds/` | The project's sounds that a line or trap plays |
 
 The texture files are left out when the pack is empty. The built-in placeholder sprites and ASCII glyphs aren't in it
-(they are part of the runtime script), and neither are sound files.
+(they are part of the runtime script).
 
 The game JSON is implemented in `src/export/exportGame.ts`.
 

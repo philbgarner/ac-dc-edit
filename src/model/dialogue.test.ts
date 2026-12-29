@@ -10,6 +10,14 @@ const line = (over: Partial<DialogueLine> = {}): DialogueLine => ({ id: "l1", wh
 const flowOf = (lines: DialogueLine[], nodes: DialogueConditionNode[] = []): DialogueFlow => ({ ...emptyDialogueFlow(), lines, nodes });
 const tok = (t: Record<string, TokenValue>) => (k: string) => (Object.prototype.hasOwnProperty.call(t, k) ? t[k] : undefined);
 
+describe("normaliseDialogue: a line's voice", () => {
+  it("keeps it trimmed, and drops one that is blank or no text", () => {
+    const { lines } = normaliseDialogue({ lines: [{ pages: "Hi", voice: " Bob/hi.ogg " }, { pages: "Hi", voice: "  " }, { pages: "Hi", voice: 3 }, { pages: "Hi" }] });
+    expect(lines[0].voice).toBe("Bob/hi.ogg");
+    for (const l of lines.slice(1)) expect(l).not.toHaveProperty("voice");
+  });
+});
+
 describe("normaliseDialogue: the old array form", () => {
   it("skips non-object lines and choices; auto positions; default start and end", () => {
     const out = normaliseDialogue([1, "x", null, [], { pages: "Hi", choices: [2, null, { label: "Ok" }] }, { pages: "Two" }]);

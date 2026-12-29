@@ -309,9 +309,16 @@ export function updateBranch(flow: DialogueFlow, branchId: string, patch: Partia
   });
 }
 
-export function updateLine(flow: DialogueFlow, lineId: string, patch: Partial<Pick<DialogueLine, "pages" | "once" | "choices">>): DialogueFlow {
+/** Patch a line's own fields and its choices; a blank `voice` takes the recording off. */
+export function updateLine(flow: DialogueFlow, lineId: string, patch: Partial<Pick<DialogueLine, "pages" | "voice" | "once" | "choices">>): DialogueFlow {
   const { choices, ...own } = patch;
-  const next = mapLine(flow, lineId, (l) => ({ ...l, ...own }));
+  const next = mapLine(flow, lineId, (l) => {
+    const out = { ...l, ...own };
+    const voice = out.voice?.trim();
+    if (voice) out.voice = voice;
+    else delete out.voice;
+    return out;
+  });
   return choices ? mapChoices(next, lineId, (l) => ({ ...l, choices })) : next;
 }
 

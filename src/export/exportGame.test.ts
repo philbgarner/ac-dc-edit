@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyBrush, cellIndex, createProject, defaultBrush, rectCells } from "../model/ops";
-import { exportGame, GAME_EXPORT_VERSION, skyFilesFor, usesAsciiSprites, playerStartSpriteOf } from "./exportGame";
+import { exportGame, GAME_EXPORT_VERSION, skyFilesFor, soundFilesFor, usesAsciiSprites, playerStartSpriteOf } from "./exportGame";
 import { ASCII_CREDIT } from "../engine/asciiGlyphs";
 import { parseGameExport } from "../runtime/bundle";
 import { PALETTE } from "../palette";
@@ -233,5 +233,17 @@ describe("exportGame skies (v11)", () => {
     expect(game).not.toHaveProperty("skies");
     for (const k of ["skyId", "skyWalls"]) expect(game.levels[0].Roguelike).not.toHaveProperty(k);
     expect(skyFilesFor(p, game).size).toBe(0);
+  });
+});
+
+describe("sounds in the export", () => {
+  it("gives the files the levels play, and leaves the others and the data URLs out of the game", async () => {
+    const p = createProject();
+    p.sounds = [{ name: "hi.ogg", data: "data:audio/ogg;base64,AQI=" }, { name: "unused.ogg", data: "data:audio/ogg;base64,AA==" }];
+    p.levels[0].objects.push({ id: "n", kind: "npc", x: 1, z: 1, props: { dialogue: { lines: [{ id: "l1", pages: "Hi", voice: "hi.ogg" }, { id: "l2", pages: "Oh", voice: "gone.ogg" }] } } });
+    expect([...soundFilesFor(p)].map(([n, b]) => [n, ...b])).toEqual([["hi.ogg", 1, 2]]);
+    const json = JSON.stringify(await exportGame(p));
+    expect(json).not.toContain("data:audio");
+    expect(json).toContain('"voice":"hi.ogg"');
   });
 });

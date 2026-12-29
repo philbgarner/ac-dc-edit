@@ -93,11 +93,14 @@ the first edit. The exact rule is in section 3, `props.dialogue`.
 Clicking a block edits it in the side panel:
 - **Start**: the opening lines, with ▲ / ▼ and ✕ (**Take off Start**).
 - **Line**: **Text** (blank lines split it into pages, which the host pages through; quest tokens in braces are filled
-  in, see below) and **Once** ("Only once (skipped after it has played)"; the NPC remembers the lines it has played,
-  saved in checkpoints; hidden for a reply unless it is set). Without choices, **Leads to** shows the line that follows,
-  with **New line** when there is none and **End talk** to unwire it. Then **Add choices** when it has none, **Take off
-  Start** or **Put on Start** (which makes it last in priority), **Delete line**, and ▲ / ▼ for an opening. A line taken
-  off Start keeps its condition and Once, but a jump ignores both (and marks the line played).
+  in, see below), **Voice** (a recording of the line, one for all its pages: **Choose file…** adds a sound file to the
+  project, up to 4 MB, and the list picks one that is there. **Export for game** puts it in the zip. The preview plays
+  it; in a game the runtime names it in `talk` and the page plays it) and **Once** ("Only once (skipped after it has
+  played)"; the NPC remembers the lines it has played, saved in checkpoints; hidden for a reply unless it is set).
+  Without choices, **Leads to** shows the line that follows, with **New line** when there is none and **End talk** to
+  unwire it. Then **Add choices** when it has none, **Take off Start** or **Put on Start** (which makes it last in
+  priority), **Delete line**, and ▲ / ▼ for an opening. A line taken off Start keeps its condition and Once, but a jump
+  ignores both (and marks the line played).
 - **Choices** (up to 4): for each a **Label**, an optional **Token** change (None, set, increment, decrement, clear,
   with a key and, except for clear, a value; a blank value means `true` for set and 1 for increment/decrement), an
   optional **Action** for the game (None, Buy, Sell, or Other with a name of your own; the runtime sends it as

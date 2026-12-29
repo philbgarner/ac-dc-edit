@@ -6,6 +6,7 @@
  * Only rock, locked doors and illusory walls that never open are in the way.
  */
 import type { CellRef, Level, Link, PlacedObject, Project } from "./types";
+import { soundData } from "./sound";
 import { itemIdsOf } from "./items";
 import { normaliseDialogue } from "./dialogue";
 import { destinationOf, EXIT_LABELS, exitsOf, playerStartOf, travelKind, type Exit } from "./dungeonLinks";
@@ -213,7 +214,7 @@ function doorProblem(project: Pick<Project, "levels" | "items">, level: Level, d
 }
 
 /** Every problem: those of the project first, then level by level. */
-export function checkProject(project: Pick<Project, "levels" | "items">): Problem[] {
+export function checkProject(project: Pick<Project, "levels" | "items" | "sounds">): Problem[] {
   const { levels } = project;
   const out: Problem[] = [];
   const start = playerStartOf(levels);
@@ -248,6 +249,11 @@ export function checkProject(project: Pick<Project, "levels" | "items">): Proble
         if (!item) add("warning", "Casts from an item that isn't in the catalogue. Fine if your game adds it.", o.id);
         else if (!item.spell) add("warning", `Casts nothing: "${item.name}" has no spell.`, o.id);
         else if (!monsterCanCast(item.spell)) add("warning", `Casts nothing: monsters can't use the spell of "${item.name}" (only Damage and Heal).`, o.id);
+      }
+
+      if (o.kind === "npc") {
+        const missing = normaliseDialogue(o.props.dialogue).lines.filter((l) => l.voice && soundData(project.sounds, l.voice) === undefined);
+        if (missing.length) add("warning", `The project doesn't have the voice of ${missing.map((l) => `line ${l.id} ("${l.voice}")`).join(", ")}. Fine if your game has the file.`, o.id);
       }
 
       const kind = travelKind(o);

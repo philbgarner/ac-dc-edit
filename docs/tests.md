@@ -90,6 +90,8 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   corners, falloff), a light's settings and the link actions (`src/model/lights.test.ts`), light state, links and
   snapshots in the simulator (`src/traps/lights.test.ts`), and `setLight`, `getLights`, the `light` event, pushing,
   destruction and checkpoints in a session (`src/runtime/lights.session.test.ts`). `scripts/fxcheck` checks the picture.
+- sounds: names, data URLs and namesakes (`src/model/sound.test.ts`), the autosave's separate record, project file,
+  export and zip round trips, the store's edits and the project check (the test files of those modules);
 - skies: clean-up, file names and matching (`src/model/sky.test.ts`), the autosave's separate record
   (`src/model/persistence.test.ts`), save, level file, export and zip round trips (`src/model/serialize.test.ts`,
   `src/model/levelFile.test.ts`, `src/export/exportGame.test.ts`, `src/export/gameZip.test.ts`,

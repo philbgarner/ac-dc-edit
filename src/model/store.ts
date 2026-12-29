@@ -32,6 +32,7 @@ import { TOP_NONE, topHeightAt } from "./cellTops";
 import { isDefaultCoinLook, normaliseCoinLook, type CoinLook } from "./coins";
 import { normaliseMaxStep } from "./maxStep";
 import { normaliseRain, type RainSettings } from "./rain";
+import { isSoundFileName, MAX_SOUND_BYTES, MAX_SOUNDS, soundBytes, withSound, type SoundDef } from "./sound";
 import { MAX_SKIES, normaliseSkyWalls, SKY_CEIL, type SkyDef } from "./sky";
 import { clampAmbient, isPlacedLight } from "./lights";
 import { pruneRoomGraph, type GeneratedLevel } from "./roomGraph";
@@ -1353,6 +1354,34 @@ export class EditorStore {
   removeSky(id: string): void {
     const skies = this.project.skies ?? [];
     if (skies.some((s) => s.id === id)) this.setSkies(skies.filter((s) => s.id !== id));
+  }
+
+  // ── Sounds ─────────────────────────────────────────────────────────────────────
+
+  /** Always a new array, see Project.sounds. Not undoable, like the skies. */
+  private setSounds(sounds: SoundDef[]): void {
+    if (sounds.length) this.project.sounds = sounds;
+    else delete this.project.sounds;
+    this.changed();
+  }
+
+  /** Add a sound file; returns its name in the project (see withSound), or "" with a status message when it can't be added. */
+  addSound(file: SoundDef, replace: boolean): string {
+    const refuse = (why: string) => { this.setStatus(why); return ""; };
+    if (!isSoundFileName(file.name)) return refuse(`"${file.name}" isn't a sound file name the project can use`);
+    const { length } = soundBytes(file.data);
+    if (length === 0) return refuse(`${file.name} is empty`);
+    if (length > MAX_SOUND_BYTES) return refuse(`${file.name} is too big: a sound can be ${MAX_SOUND_BYTES / 1024 / 1024} MB at most`);
+    const { sounds, name } = withSound(this.project.sounds ?? [], file, replace);
+    if (sounds.length > MAX_SOUNDS) return refuse(`A project holds at most ${MAX_SOUNDS} sounds`);
+    this.setSounds(sounds);
+    return name;
+  }
+
+  /** Delete a sound file. Lines and traps that name it play nothing. */
+  removeSound(name: string): void {
+    const sounds = this.project.sounds ?? [];
+    if (sounds.some((s) => s.name === name)) this.setSounds(sounds.filter((s) => s.name !== name));
   }
 
   // ── Level colour palette ───────────────────────────────────────────────────────

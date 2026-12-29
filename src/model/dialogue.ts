@@ -21,6 +21,7 @@ export const MAX_CHOICE_ACTION = 40;
 /** The actions the editor offers by name; any other text is as good. */
 export const CHOICE_ACTIONS: readonly string[] = ["buy", "sell"];
 export const MAX_PAGES_TEXT = 4000;
+export const MAX_LINE_VOICE = 400;
 /** Caps old condition text before it is converted to nodes (the migration only). */
 export const MAX_CONDITION_TEXT = 500;
 const TOKEN_OP_LIST: readonly TokenOp[] = ["set", "clear", "increment", "decrement"];
@@ -44,6 +45,8 @@ export interface DialogueLine {
   when: string | null;
   /** The text; blank lines split it into pages. Quest tokens in braces are filled in when it is said (dialogueText.ts). */
   pages: string;
+  /** The recording of this line: the name of one of the project's sounds (sound.ts). The "talk" event carries it, and the game plays it. */
+  voice?: string;
   /** Skipped by line picking once it has played. */
   once: boolean;
   choices: DialogueChoice[];
@@ -134,6 +137,7 @@ function cleanLines(rawLines: readonly unknown[]): { lines: DialogueLine[]; raws
         if (n) choices.push(n);
       }
     }
+    const voice = typeof v.voice === "string" ? v.voice.trim().slice(0, MAX_LINE_VOICE) : "";
     const next = choices.length === 0 && typeof v.next === "string" ? v.next.trim() : "";
     kept.push({
       id: explicit,
@@ -141,6 +145,7 @@ function cleanLines(rawLines: readonly unknown[]): { lines: DialogueLine[]; raws
       line: {
         when: null,
         pages: typeof v.pages === "string" ? v.pages.slice(0, MAX_PAGES_TEXT) : "",
+        ...(voice ? { voice } : {}),
         once: v.once === true,
         choices,
         ...(next ? { next } : {}),

@@ -17,6 +17,8 @@ export interface TalkView {
   /** The line's pages (at least one: "…" for a line with no text). */
   pages: string[];
   choices: TalkChoiceView[];
+  /** The recording of the line, for the host to play: its name, for Game.soundUrl(). Absent when it has none. */
+  voice?: string;
   /** Another line follows this one, which has no choices: after its last page call continueTalk(), not endTalk(). */
   continues: boolean;
   /** Where the NPC stands. */
@@ -37,6 +39,7 @@ export function talkView(
     npcId: npc.id, name: npc.name, lineId: line.id,
     pages: pages.length ? pages : ["…"],
     choices: line.choices.map((c, index) => ({ index, label: fillDialogueText(c.label, getToken).trim() || "…" })),
+    ...(line.voice ? { voice: line.voice } : {}),
     continues, x: npc.x, z: npc.z, via,
   };
 }

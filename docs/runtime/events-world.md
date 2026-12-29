@@ -200,7 +200,7 @@ its blocked cell). The raw `sim` event is a `move`, like a monster's. Not logged
 
 ### `talk`
 
-*Payload:* `npcId, name, lineId, pages, choices, continues, x, z, via`
+*Payload:* `npcId, name, lineId, pages, choices, voice?, continues, x, z, via`
 
 An NPC talk opened (`via` `"click"`, `"interact"` or `"bump"`), or a choice or `continueTalk()` went on to another line
 (`via: "jump"`). `pages` is the line's text split on blank lines (at least one page: `"…"` for a line with no text),
@@ -208,7 +208,9 @@ An NPC talk opened (`via` `"click"`, `"interact"` or `"bump"`), or a choice or `
 line then follows, false when the talk ends), both with their quest tokens filled in as they are now ("Quest tokens in
 the text", 5b), and `x`/`z` where the NPC stands. The host pages through `pages` and calls `answerTalk(i)`,
 `continueTalk()` or `endTalk()`. While a talk is open the clock stops (even mid-rest), actions are refused, nothing
-moves and no turn passes. The first page is also logged (`Bob: "Hello there."`). The payload type is `TalkEvent`.
+moves and no turn passes. The first page is also logged (`Bob: "Hello there."`). `voice` names the line's
+recording, absent when it has none. The runtime doesn't play it: play `game.soundUrl(voice)` here, and stop it at the
+next `talk` or `talkend`. The payload type is `TalkEvent`.
 
 ### `talkchoice`
 

@@ -1,9 +1,13 @@
 /**
- * The dialogue flow chart's side panel: the selected item's fields (a line's text and once flag; a
+ * The dialogue flow chart's side panel: the selected item's fields (a line's text, voice and once flag; a
  * choices block's choices; a branch's comparison and where it leads; a comparator's key, operator and value; a gate's kind; the Start priority list), then the
  * flow's problems. Every commit goes through the pure edits in model/dialogueEdit (one undo step each).
  */
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
+import { startSfx } from "../../audio/sfx";
+import { pickFiles } from "../../model/persistence";
+import { SOUND_ACCEPT, soundData, soundDataUrl, soundUses } from "../../model/sound";
+import type { EditorStore } from "../../model/store";
 import {
   CHOICE_ACTIONS, dialogueProblems, lineById, MAX_DIALOGUE_LINES, MAX_LINE_CHOICES, openingLines, type DialogueChoice, type DialogueFlow, type DialogueLine,
 } from "../../model/dialogue";
@@ -90,7 +94,65 @@ function Priority({ flow, onChange }: { flow: DialogueFlow; onChange: OnFlow }) 
   );
 }
 
-function LineFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; line: DialogueLine; onChange: OnFlow; setKeys: ReadonlySet<string> }) {
+/** The recording of a line: one of the project's sounds, or a file to add to them. */
+function VoiceField({ flow, line, onChange, store }: { flow: DialogueFlow; line: DialogueLine; onChange: OnFlow; store: EditorStore }) {
+  const playing = useRef<ReturnType<typeof startSfx> | null>(null);
+  useEffect(() => () => playing.current?.stop(), []);
+  // The file is read while the dialogue can go on changing: the edit is made to what is there then.
+  const latest = useRef({ flow, onChange });
+  useEffect(() => { latest.current = { flow, onChange }; });
+
+  const sounds = store.project.sounds ?? [];
+  const { voice } = line;
+  const data = voice && soundData(sounds, voice);
+  const set = (name: string) => latest.current.onChange(updateLine(latest.current.flow, line.id, { voice: name }));
+  const uses = (name: string) => soundUses(store.project.levels).filter((s) => s === name).length;
+
+  const choose = async () => {
+    const [file] = await pickFiles(SOUND_ACCEPT, false);
+    if (!file) return;
+    try {
+      const added = { name: file.name, data: soundDataUrl(file.name, new Uint8Array(await file.arrayBuffer())) };
+      const now = lineById(latest.current.flow.lines, line.id);
+      if (!now) return;
+      // A new take of this line's own recording takes its place; one that something else plays stays.
+      const name = store.addSound(added, uses(file.name) <= (now.voice === file.name ? 1 : 0));
+      if (name) set(name);
+    } catch (e) {
+      store.setStatus(`The sound wasn't added: ${(e as Error).message}`);
+    }
+  };
+  const play = () => {
+    playing.current?.stop();
+    if (!data) return;
+    playing.current = startSfx(data);
+    void playing.current.started.then((ok) => { if (!ok) store.setStatus(`${voice} can't be played in this browser`); });
+  };
+  const remove = () => {
+    if (!voice || !window.confirm(`Delete the sound "${voice}" from the project? ${uses(voice)} line(s) or trap(s) use it and will play nothing. This can't be undone.`)) return;
+    playing.current?.stop();
+    store.removeSound(voice);
+    set("");
+  };
+  return (
+    <>
+      <Row label="Voice" title="A recording of this line, which plays when the line opens. It is kept in the project, and Export for game puts it in the zip">
+        <Select
+          className={base.grow} value={voice ?? ""}
+          options={[{ value: "", label: "None" }, ...(voice && !data ? [{ value: voice, label: `${voice} (missing)` }] : []), ...sounds.map((s) => ({ value: s.name, label: s.name }))]}
+          onChange={set}
+        />
+      </Row>
+      <div className={base.row}>
+        <button onClick={() => void choose()} title="Add a sound file to the project and use it for this line">Choose file…</button>
+        {data && <button onClick={play}>Play</button>}
+        {data && <button onClick={remove} title="Delete the file from the project">Delete file</button>}
+      </div>
+    </>
+  );
+}
+
+function LineFields({ flow, line, onChange, setKeys, store }: { flow: DialogueFlow; line: DialogueLine; onChange: OnFlow; setKeys: ReadonlySet<string>; store: EditorStore }) {
   const next = stepTitle(flow, line.next);
   return (
     <>
@@ -100,6 +162,7 @@ function LineFields({ flow, line, onChange, setKeys }: { flow: DialogueFlow; lin
       </Row>
       <div className={base.help}>A blank line starts a new page. {TOKEN_HELP}</div>
       <UnsetTokens texts={[line.pages]} setKeys={setKeys} />
+      <VoiceField flow={flow} line={line} onChange={onChange} store={store} />
       {(line.opening || line.once) && (
         <Row label="Once">
           <Checkbox className={base.grow} checked={line.once} onChange={(on) => onChange(updateLine(flow, line.id, { once: on }))} label="Only once (skipped after it has played)" />
@@ -294,7 +357,8 @@ function ConditionFields({ flow, node, onChange, tokenKeys }: { flow: DialogueFl
   );
 }
 
-export function DialogueSidePanel({ flow, selected, onChange, tokenKeys, setKeys }: {
+export function DialogueSidePanel({ flow, selected, onChange, tokenKeys, setKeys, store }: {
+  store: EditorStore;
   flow: DialogueFlow;
   selected: string | null;
   onChange: OnFlow;
@@ -308,7 +372,7 @@ export function DialogueSidePanel({ flow, selected, onChange, tokenKeys, setKeys
   const branch = selected?.startsWith("branch:") ? flow.branches?.find((b) => `branch:${b.id}` === selected) : undefined;
   const node = selected?.startsWith("cond:") ? flow.nodes.find((n) => `cond:${n.id}` === selected) : undefined;
   let body;
-  if (line) body = <LineFields key={line.id} flow={flow} line={line} onChange={onChange} setKeys={setKeys} />;
+  if (line) body = <LineFields key={line.id} flow={flow} line={line} onChange={onChange} setKeys={setKeys} store={store} />;
   else if (choicesOf) body = <ChoicesFields key={choicesOf.id} flow={flow} line={choicesOf} onChange={onChange} setKeys={setKeys} />;
   else if (branch) body = <BranchFields key={branch.id} flow={flow} branch={branch} onChange={onChange} setKeys={setKeys} />;
   else if (node) body = <ConditionFields key={node.id} flow={flow} node={node} onChange={onChange} tokenKeys={tokenKeys} />;

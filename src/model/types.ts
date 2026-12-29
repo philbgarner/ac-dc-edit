@@ -4,6 +4,7 @@ import type { DamageType } from "./damage";
 import type { RotationChoice } from "./cellRotation";
 import type { FluidLook, FluidTypeDef } from "./fluids";
 import type { SkyDef } from "./sky";
+import type { SoundDef } from "./sound";
 import type { SpriteEffect } from "./spriteEffects";
 
 /** 4: item use effects. 5: the item-atlas catalogue replaces every non-atlas item (see migrateToAtlasItems). 13: per-cell texture rotation layers (floorRot, wallRot, ceilRot; absent = 0). The topTile / topRot layers, LevelDefaultTextures.topTile and GraphicsSettings.drawTops are optional additions with no version bump (absent = None / 0 / on). GraphicsSettings.bumpAmount is optional (absent = 1), no version bump. Level.graph is optional with no version bump (absent = not generated). 15: open sky cells (ceilH -128), skies, Level.skyId and skyWalls (all optional; an older build would draw a sky cell as a very tall shaft). */
@@ -505,6 +506,8 @@ export interface Project {
    * on every change, never mutated: the autosave writes the images only when the array is a new one.
    */
   skies?: SkyDef[];
+  /** The recordings the levels can play, at most 512 (see src/model/sound.ts). Replaced as a whole on every change, like the skies. */
+  sounds?: SoundDef[];
   /**
    * The texture pack the project is made with. The pack itself is stored apart, in the browser. The name
    * finds it again where it has another id (exported and imported on another machine). Absent = not known.

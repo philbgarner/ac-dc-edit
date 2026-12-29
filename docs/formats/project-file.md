@@ -14,6 +14,7 @@ interface SerializedProject {
   brushes: Brush[];
   items?: ItemDef[];     // v3; absent in v2 files (loads as [])
   skies?: SkyDef[];      // v15; the images are PNG data URLs, so a detailed sky adds 0.5 to 1 MB
+  sounds?: SoundDef[];   // optional, no version bump; { name, data }: the file name and an audio data URL
   startLevelId: string;
   levels: Array<Omit<Level, "cells"> & {
     cells: Record<LayerKey, string>; // base64; floorRot/wallRot/ceilRot added in project 13 (absent = zeros); topTile/topRot/water/topH optional, no version bump (absent = zeros)

@@ -24,7 +24,8 @@ import type { ItemDef } from "../model/types";
 import { createAtlasBundle, rotatedNamesNeeded } from "../engine/placeholderAtlas";
 import { HeightLoadError, type HeightSource } from "../engine/normalAtlas";
 import type { TileRoles } from "../pixelEditor/types";
-import { playSfx } from "../audio/sfx";
+import { playSfx, sfxUrl } from "../audio/sfx";
+import { soundType } from "../model/sound";
 import { levelsFromExport, parseGameExport, partySpriteOf, partyStatsOfBundle, removedObjectIds, startLocation } from "./bundle";
 import { partyDefOf, validateParty } from "./party";
 import type { DamageType } from "../model/damage";
@@ -221,6 +222,11 @@ export interface Game extends Omit<Session, "setPaletteCheck"> {
   readonly bundle: GameExport;
   /** The item catalogue (bundle.items with the `items` option's); look up sprites/names by an entry's `defId`. */
   readonly items: readonly ItemDef[];
+  /**
+   * Where to load a sound from, by its name in the editor (a "talk" event's `voice`, a broadcast's `sound`): the file in the
+   * export zip, as a blob: URL that lasts until destroy(), else the name under `sfxBase`. A URL comes back as it is.
+   */
+  soundUrl(name: string): string;
   /** destroy() also removes the runtime's canvas (a `canvas` you passed in stays). */
   destroy(): void;
 }
@@ -237,8 +243,8 @@ async function fetchJson(url: string): Promise<unknown> {
 /** What load() plays: an export zip or game JSON, as a URL, a Blob or File, or bytes; or the parsed game JSON. */
 export type GameSource = string | Blob | ArrayBuffer | Uint8Array | GameExport;
 
-/** The game in `source` and, from a zip, its textures and sky images (by file name). Zip or JSON is told by the content, not the name. */
-async function readSource(source: GameSource): Promise<{ game: unknown; pack: PackFiles | null; images?: ReadonlyMap<string, Uint8Array> }> {
+/** The game in `source` and, from a zip, its textures, sky images and sounds (by file name). Zip or JSON is told by the content, not the name. */
+async function readSource(source: GameSource): Promise<{ game: unknown; pack: PackFiles | null; images?: ReadonlyMap<string, Uint8Array>; sounds?: ReadonlyMap<string, Uint8Array> }> {
   let bytes: Uint8Array;
   if (typeof source === "string") {
     const res = await fetch(source);
@@ -419,6 +425,15 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
 
   const sfxBase = options.sfxBase ?? "sfx/";
   const volume = options.volume ?? 1;
+  const soundUrls = new Map<string, string>();
+  const soundUrl = (sound: string): string => {
+    const name = sound.trim();
+    const bytes = read.sounds?.get(name);
+    if (!bytes) return sfxUrl(name, sfxBase);
+    let url = soundUrls.get(name);
+    if (!url) soundUrls.set(name, url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: soundType(name) })));
+    return url;
+  };
   const session = createSession({
     container,
     canvas: hostCanvas,
@@ -449,7 +464,7 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     floatingColours: { damage: bundle.gameplay.floatingDamageColour, heal: bundle.gameplay.floatingHealColour, neutral: bundle.gameplay.floatingNeutralColour },
     paletteCheck,
     partySprite: partySpriteOf(bundle),
-    playSound: options.sound === false ? undefined : (s) => playSfx(s, volume, sfxBase),
+    playSound: options.sound === false ? undefined : (s) => playSfx(soundUrl(s), volume, ""),
   });
   // Before the host's handlers, so the canvas is sized when they run.
   session.on("levelchange", fit);
@@ -461,6 +476,8 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
   const teardown = () => {
     observer?.disconnect();
     session.destroy();
+    for (const url of soundUrls.values()) URL.revokeObjectURL(url);
+    soundUrls.clear();
   };
   try {
     await session.ready;
@@ -470,5 +487,5 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
   }
   // setPaletteCheck is the editor preview's (internal); hosts set the check with load()'s options.
   const { setPaletteCheck: _internal, ...api } = session;
-  return { ...api, bundle, items, destroy: teardown };
+  return { ...api, bundle, items, soundUrl, destroy: teardown };
 }

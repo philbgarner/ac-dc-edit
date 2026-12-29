@@ -4,7 +4,7 @@
 
 `source` is the **Export for game** zip, or the game JSON on its own:
 
-- **Zip:** the game and its textures load together; `texturePack` isn't needed.
+- **Zip:** the game, its textures and its sounds load together; `texturePack` isn't needed.
 - **JSON:** only the game. If it uses a texture pack, put the pack's files where the page can fetch them and pass
   `texturePack`; without it those sprites are missing.
 
@@ -70,7 +70,7 @@ in it and doesn't use this. A non-string rejects `load`, and so does an image th
 
 *Default:* `"sfx/"`
 
-Base that bare sound names resolve against. URLs are used as they are.
+Base that bare sound names resolve against, for sounds that aren't in the export zip. URLs are used as they are.
 
 ### `sound` / `volume`
 

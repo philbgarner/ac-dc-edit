@@ -1,17 +1,22 @@
 import type { Project } from "./types";
 import { deserializeProject, projectToJson, type SerializedProject } from "./serialize";
-import type { SkyDef } from "./sky";
 
 const DB_NAME = "Roguelike-dc-edit";
 const DB_VERSION = 1;
 const STORE = "projects";
 const AUTOSAVE_KEY = "autosave";
-/** The skies' images are large and rarely change, so they stay out of the autosave JSON, which is rewritten after every edit. */
-const AUTOSAVE_SKIES_KEY = "autosaveSkies";
-/** Which write the stored skies came from. Another tab of the editor writes the same records, with its own project's skies. */
-const AUTOSAVE_SKIES_TAG_KEY = "autosaveSkiesTag";
-/** The skies this tab wrote last (null = none yet), compared by reference: see Project.skies. */
-let savedSkies: { skies: SkyDef[] | undefined; tag: string } | null = null;
+/**
+ * The skies' images and the sounds are large and rarely change, so they stay out of the autosave JSON, which is rewritten
+ * after every edit. `tag` is the key of which write the stored list came from: another tab of the editor writes the same
+ * records, with its own project's.
+ */
+const LARGE = [
+  { field: "skies", key: "autosaveSkies", tag: "autosaveSkiesTag" },
+  { field: "sounds", key: "autosaveSounds", tag: "autosaveSoundsTag" },
+] as const;
+type LargeField = (typeof LARGE)[number]["field"];
+/** The lists this tab wrote last (none yet at first), compared by reference: see Project.skies. */
+const written = new Map<LargeField, { list: Project[LargeField]; tag: string }>();
 
 // A single shared connection, reused across calls (same pattern as ac-dc-edit's
 // persistence.ts) — opening one per debounced autosave piles up connections.
@@ -44,23 +49,29 @@ function openDb(): Promise<IDBDatabase> {
 
 export async function saveAutosave(project: Project): Promise<void> {
   const db = await openDb();
-  const { skies, ...rest } = project;
+  const { skies, sounds, ...rest } = project;
+  const lists = { skies, sounds };
   const json = projectToJson(rest);
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).put(json, AUTOSAVE_KEY);
-    const same = savedSkies?.skies === skies ? savedSkies : null;
-    const tag = same?.tag ?? `${Date.now()}-${Math.random()}`;
-    const putSkies = () => {
-      tx.objectStore(STORE).put(skies ?? [], AUTOSAVE_SKIES_KEY);
-      tx.objectStore(STORE).put(tag, AUTOSAVE_SKIES_TAG_KEY);
-    };
-    if (same) {
-      const stored = tx.objectStore(STORE).get(AUTOSAVE_SKIES_TAG_KEY);
-      stored.onsuccess = () => { if (stored.result !== tag) putSkies(); };
-    } else putSkies();
+    const now = LARGE.map(({ field, key, tag: tagKey }) => {
+      const list = lists[field];
+      const before = written.get(field);
+      const same = before && before.list === list ? before : null;
+      const tag = same?.tag ?? `${Date.now()}-${Math.random()}`;
+      const put = () => {
+        tx.objectStore(STORE).put(list ?? [], key);
+        tx.objectStore(STORE).put(tag, tagKey);
+      };
+      if (same) {
+        const stored = tx.objectStore(STORE).get(tagKey);
+        stored.onsuccess = () => { if (stored.result !== tag) put(); };
+      } else put();
+      return { field, list, tag };
+    });
     tx.oncomplete = () => {
-      savedSkies = { skies, tag };
+      for (const { field, list, tag } of now) written.set(field, { list, tag });
       resolve();
     };
     tx.onerror = () => reject(tx.error);
@@ -69,17 +80,21 @@ export async function saveAutosave(project: Project): Promise<void> {
 
 export async function loadAutosave(): Promise<Project | null> {
   const db = await openDb();
-  const [json, skies] = await new Promise<[string | undefined, unknown]>((resolve, reject) => {
+  const [json, ...lists] = await new Promise<[string | undefined, ...unknown[]]>((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
     const project = tx.objectStore(STORE).get(AUTOSAVE_KEY);
-    const images = tx.objectStore(STORE).get(AUTOSAVE_SKIES_KEY);
-    tx.oncomplete = () => resolve([project.result as string | undefined, images.result]);
+    const large = LARGE.map(({ key }) => tx.objectStore(STORE).get(key));
+    tx.oncomplete = () => resolve([project.result as string | undefined, ...large.map((r): unknown => r.result)]);
     tx.onerror = () => reject(tx.error);
   });
   if (!json) return null;
-  // The skies go back in first, so each level's skyId is checked against them.
+  // They go back in first, so each level's skyId is checked against the skies.
   const data = JSON.parse(json) as SerializedProject;
-  return deserializeProject(Array.isArray(skies) && skies.length ? { ...data, skies: skies as SkyDef[] } : data);
+  LARGE.forEach(({ field }, i) => {
+    const list = lists[i];
+    if (Array.isArray(list) && list.length) Object.assign(data, { [field]: list });
+  });
+  return deserializeProject(data);
 }
 
 export function downloadText(filename: string, text: string, mime = "application/json"): void {

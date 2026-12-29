@@ -51,7 +51,7 @@ describe("autosave", () => {
     await saveAutosave(p);
     await saveAutosave(p);
     expect(idb.data.get("autosave")).not.toContain("data:image");
-    expect(idb.puts).toEqual(["autosave", "autosaveSkies", "autosaveSkiesTag", "autosave"]);
+    expect(idb.puts).toEqual(["autosave", "autosaveSkies", "autosaveSkiesTag", "autosaveSounds", "autosaveSoundsTag", "autosave"]);
     const back = await loadAutosave();
     expect(back!.skies).toEqual(p.skies);
     expect(back!.levels[0].skyId).toBe("a");
@@ -75,11 +75,28 @@ describe("autosave", () => {
     expect(back!.levels[0].skyId).toBe("a");
   });
 
+  it("does the same with the sounds, apart from the skies", async () => {
+    const { saveAutosave, loadAutosave } = await import("./persistence");
+    const p = withSky();
+    await saveAutosave(p);
+    p.sounds = [{ name: "hi.ogg", data: "data:audio/ogg;base64,AA==" }];
+    idb.puts.length = 0;
+    await saveAutosave(p);
+    expect(idb.puts).toEqual(["autosave", "autosaveSounds", "autosaveSoundsTag"]);
+    expect(idb.data.get("autosave")).not.toContain("data:audio");
+    const back = await loadAutosave();
+    expect(back!.sounds).toEqual(p.sounds);
+    expect(back!.skies).toEqual(p.skies);
+  });
+
   it("an autosave from before skies loads with none", async () => {
     const { saveAutosave, loadAutosave } = await import("./persistence");
     await saveAutosave(createProject());
     idb.data.delete("autosaveSkies");
-    expect(await loadAutosave()).not.toHaveProperty("skies");
+    idb.data.delete("autosaveSounds");
+    const back = await loadAutosave();
+    expect(back).not.toHaveProperty("skies");
+    expect(back).not.toHaveProperty("sounds");
   });
 
   it("is null when nothing was saved", async () => {

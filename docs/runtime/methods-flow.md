@@ -102,7 +102,20 @@ game.on("monsterreleased", ({ name }) => {           // the NPC and the dormant 
 ### `getTalk()`
 
 The open NPC line as the last `talk` event carried it (`TalkView`, a copy:
-`npcId, name, lineId, pages, choices, continues, x, z, via`), or `null`.
+`npcId, name, lineId, pages, choices, voice?, continues, x, z, via`), or `null`.
+
+### `soundUrl(name)`
+
+Where to load a sound from, by its name in the editor: a `talk` event's `voice` or a `broadcast`'s `sound`. A file in
+the export zip gives a `blob:` URL, the same one each time, that lasts until `destroy()`; it has no file extension, so
+tell a player that wants one. Any other name resolves against `sfxBase`, and a URL comes back as it is.
+
+```js
+let voice = null;
+const hush = () => { voice?.pause(); voice = null; };
+game.on("talk", (e) => { hush(); if (e.voice) (voice = new Audio(game.soundUrl(e.voice))).play(); });
+game.on("talkend", hush);
+```
 
 ### `pause()` / `resume()`
 

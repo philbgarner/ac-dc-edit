@@ -1271,3 +1271,12 @@ describe("max step", () => {
     expect(projectFromJson(JSON.stringify(raw)).levels[0]).not.toHaveProperty("maxStep");
   });
 });
+
+describe("sounds in a project file", () => {
+  it("round-trip, and are absent from an older file", () => {
+    const p = createProject();
+    expect(deserializeProject(JSON.parse(projectToJson(p)))).not.toHaveProperty("sounds");
+    p.sounds = [{ name: "hi.ogg", data: "data:audio/ogg;base64,AQI=" }];
+    expect(deserializeProject(JSON.parse(projectToJson(p))).sounds).toEqual(p.sounds);
+  });
+});

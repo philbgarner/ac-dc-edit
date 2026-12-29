@@ -14,6 +14,10 @@ describe("talkView", () => {
       npcId: "n", name: "Bob", lineId: "l1", pages: ["One", "Two"], choices: [{ index: 0, label: "A" }, { index: 1, label: "B" }], continues: false, x: 3, z: 4, via: "click",
     });
   });
+  it("carries the line's recording, and no voice key without one", () => {
+    expect(talkView(npc, line({ voice: "Bob/hi.ogg" }), "click", none).voice).toBe("Bob/hi.ogg");
+    expect(talkView(npc, line(), "click", none)).not.toHaveProperty("voice");
+  });
   it("empty text shows one page \"…\"", () => {
     expect(talkView(npc, line({ pages: "  " }), "bump", none).pages).toEqual(["…"]);
   });

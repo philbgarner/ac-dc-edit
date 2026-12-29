@@ -17,13 +17,13 @@ describe("game zip", () => {
     const bytes = buildGameZip("my_game", game, pack);
     expect(isZip(bytes)).toBe(true);
     expect(Object.keys(unzipSync(bytes)).sort()).toEqual(["my_game.game.json", "textures.height.png", "textures.json", "textures.png"]);
-    expect(readGameZip(bytes)).toEqual({ game, pack, images: new Map() });
+    expect(readGameZip(bytes)).toEqual({ game, pack, images: new Map(), sounds: new Map() });
   });
 
   it("without a texture pack holds only the game", () => {
     const bytes = buildGameZip("g", game, null);
     expect(Object.keys(unzipSync(bytes))).toEqual(["g.game.json"]);
-    expect(readGameZip(bytes)).toEqual({ game, pack: null, images: new Map() });
+    expect(readGameZip(bytes)).toEqual({ game, pack: null, images: new Map(), sounds: new Map() });
   });
 
   it("a pack named like the game can't collide with it", () => {
@@ -60,6 +60,19 @@ describe("game zip", () => {
     it("a missing one is named; a face that is a path is ignored", () => {
       expect(() => zip({ "g.json": json(sky), "sky1_px.png": png })).toThrow("The zip needs sky1_nz.png, a sky image");
       expect(zip({ "g.json": json({ ...game, skies: [{ id: "s", faces: { px: "../x.png" } }] }) }).images.size).toBe(0);
+    });
+  });
+
+  describe("sounds", () => {
+    const sounds = new Map([["Oh, hello.ogg", png], ["alarm.wav", heightPng]]);
+    it("go in a folder of their own and come back by name", () => {
+      const bytes = buildGameZip("g", game, null, undefined, sounds);
+      expect(Object.keys(unzipSync(bytes)).sort()).toEqual(["g.game.json", "sounds/Oh, hello.ogg", "sounds/alarm.wav"]);
+      expect(readGameZip(bytes).sounds).toEqual(sounds);
+    });
+    it("are found anywhere in the zip, the sounds folder beside the game first; macOS extras aren't", () => {
+      const read = zip({ "d/g.json": json(game), "d/sounds/a.ogg": png, "z/a.ogg": heightPng, "b.mp3": heightPng, "__MACOSX/d/sounds/._c.ogg": png });
+      expect(read.sounds).toEqual(new Map([["a.ogg", png], ["b.mp3", heightPng]]));
     });
   });
 

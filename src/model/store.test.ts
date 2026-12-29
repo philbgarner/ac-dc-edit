@@ -1686,3 +1686,24 @@ describe("level max step", () => {
     expect(level.maxStep).toBe(0);
   });
 });
+
+describe("sounds in the store", () => {
+  const file = (name: string, data = "AQI=") => ({ name, data: `data:audio/ogg;base64,${data}` });
+  it("adds a new list each time, replaces or numbers a namesake, and deletes", () => {
+    const store = new EditorStore();
+    expect(store.addSound(file("hi.ogg"), false)).toBe("hi.ogg");
+    const first = store.project.sounds;
+    expect(store.addSound(file("hi.ogg", "AwQ="), false)).toBe("hi-2.ogg");
+    expect(store.project.sounds).not.toBe(first);
+    expect(store.addSound(file("hi.ogg", "BQY="), true)).toBe("hi.ogg");
+    expect(store.project.sounds).toEqual([file("hi.ogg", "BQY="), file("hi-2.ogg", "AwQ=")]);
+    store.removeSound("hi.ogg");
+    store.removeSound("hi-2.ogg");
+    expect(store.project).not.toHaveProperty("sounds");
+  });
+  it("refuses an empty file, one that is too big, and a name that isn't a sound's", () => {
+    const store = new EditorStore();
+    for (const f of [file("a.ogg", ""), file("a.ogg", "A".repeat(6 * 1024 * 1024)), file("d/a.ogg"), file("a.txt")]) expect(store.addSound(f, false)).toBe("");
+    expect(store.project).not.toHaveProperty("sounds");
+  });
+});

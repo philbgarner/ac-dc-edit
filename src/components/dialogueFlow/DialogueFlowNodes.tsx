@@ -67,6 +67,7 @@ export function LineNode({ data, selected }: NodeProps<Node<LineNodeData>>) {
           </>
         )}
         <span className={styles.flowHead}>{data.priority !== null && `#${data.priority} `}{line.id}</span>
+        {line.voice && <span className={styles.flowBadge} title={line.voice}>Voice</span>}
         {line.once && <span className={styles.flowBadge}>Once</span>}
       </div>
       <div className={styles.flowRow}>

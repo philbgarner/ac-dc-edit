@@ -20,6 +20,7 @@ import { clampHurtThreshold } from "../model/partySprite";
 import { normaliseDeathEffect, type DeathEffect } from "../model/deathEffects";
 import { cleanTint } from "../model/tint";
 import { normaliseEffects, type SpriteEffect } from "../model/spriteEffects";
+import { soundBytes, soundUses } from "../model/sound";
 import { levelSky, pngDataUrlBytes, SKY_FACES, skyFileName, type SkyDef } from "../model/sky";
 import { partyStatsOf } from "../traps/registry";
 import { applyPreviewRules, CEILING_HEIGHT, doorRecordsFor, firstPersonView, objectsToPlacements, OFFSET_FACTOR, surfacePaintFor, TILE_SIZE, writeLevelToOutputs } from "../engine/liveLevel";
@@ -246,6 +247,12 @@ export function skyFilesFor(project: Project, game: GameExport): Map<string, Uin
     }
   }
   return out;
+}
+
+/** The project's sounds that its levels play, as file name → bytes. */
+export function soundFilesFor(project: Pick<Project, "levels" | "sounds">): Map<string, Uint8Array> {
+  const used = new Set(soundUses(project.levels));
+  return new Map((project.sounds ?? []).filter((s) => used.has(s.name)).map((s) => [s.name, soundBytes(s.data)]));
 }
 
 export async function exportGame(project: Project, atlas?: AtlasBundle): Promise<GameExport> {

@@ -13,7 +13,8 @@ import { effectiveMode, levelDepth } from "../../model/ops";
 import { effectiveFluids } from "../../model/fluids";
 import { equipSlotOf } from "../../model/gear";
 import { SIGN_CHANNEL, startingPartyStats } from "../../traps/registry";
-import { playSfx } from "../../audio/sfx";
+import { playSfx, startSfx } from "../../audio/sfx";
+import { soundData } from "../../model/sound";
 import DebugPane from "./DebugPane";
 import Splitter from "./Splitter";
 import type { Selection } from "./EntitySections";
@@ -165,7 +166,7 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
       floatingNumbers: store.project.gameplay.floatingNumbers,
       floatingColours: { damage: store.project.gameplay.floatingDamageColour, heal: store.project.gameplay.floatingHealColour, neutral: store.project.gameplay.floatingNeutralColour },
       pausedKeys: "step",
-      playSound: (sound) => playSfx(sound),
+      playSound: (sound) => playSfx(soundData(store.project.sounds, sound) ?? sound),
       paletteCheck: resolvePaletteCheck(paletteCheckRef.current.on, paletteCheckRef.current.tolerance),
       partySprite: partySpriteConfigOf(store.project.levels.flatMap((l) => l.objects).find((o) => o.kind === "playerStart")?.props),
     });
@@ -222,8 +223,20 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
     // A game would end here; the preview shows the ending as it does a sign's text, and plays on.
     session.on("ending", (e) => dispatchSign({ type: "read", text: [e.name || "The end", e.message].filter(Boolean).join("\n\n"), now: performance.now() }));
     // An NPC talk: the overlay shows its pages, then its choices (the sign text makes way).
-    session.on("talk", (e) => { dispatchSign({ type: "clear" }); dispatchTalk({ type: "open", view: e }); });
-    session.on("talkend", () => dispatchTalk({ type: "close" }));
+    let voice: ReturnType<typeof startSfx> | null = null;
+    const hush = () => { voice?.stop(); voice = null; };
+    session.on("talk", (e) => {
+      dispatchSign({ type: "clear" });
+      dispatchTalk({ type: "open", view: e });
+      hush();
+      const file = e.voice;
+      if (!file) return;
+      voice = startSfx(soundData(store.project.sounds, file) ?? file);
+      void voice.started.then((ok) => {
+        if (!ok) setLog((prev) => [...prev, { id: lineId.current++, kind: "info" as const, text: `Voice "${file}" couldn't be played (not among the project's sounds?)` }].slice(-LOG_LINES));
+      });
+    });
+    session.on("talkend", () => { hush(); dispatchTalk({ type: "close" }); });
     // A game would open its shop here.
     session.on("talkaction", (e) => {
       setLog((prev) => [...prev, { id: lineId.current++, kind: "info" as const, text: `${e.name}: action "${e.action}" goes to the game` }].slice(-LOG_LINES));
@@ -264,6 +277,7 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
     session.on("damage", (e) => triggerShake(shakeFor(Math.max(e.amount, e.lost), e.lethal)));
     session.ready.catch((e: Error) => store.setStatus(`Preview failed: ${e.message}`));
     return () => {
+      hush();
       session.destroy();
       sessionRef.current = null;
       setSession(null);

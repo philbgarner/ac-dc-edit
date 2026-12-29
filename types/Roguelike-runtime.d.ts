@@ -346,6 +346,11 @@ export interface Game {
   /** Get the party up from a rest, without a `restinterrupt` event. False when it isn't resting. */
   endRest(): boolean
   getTalk(): TalkView | null
+  /**
+   * Where to load a sound from, by its name in the editor (a `talk` event's `voice`, a broadcast's `sound`): the file in the
+   * export zip, as a blob: URL that lasts until destroy(), else the name under `sfxBase`.
+   */
+  soundUrl(name: string): string
 
   /** The traps the party could try to disarm now. */
   disarmable(): DisarmableTrap[]
@@ -691,6 +696,8 @@ export interface TalkView {
   lineId: string
   pages: string[]
   choices: { index: number; label: string }[]
+  /** The recording of the line, for you to play: give it to soundUrl(). */
+  voice?: string
   /** Another line follows this one, which has no choices: call continueTalk() after its last page. */
   continues: boolean
   x: number

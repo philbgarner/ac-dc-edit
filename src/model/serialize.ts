@@ -15,6 +15,7 @@ import { normaliseEffects } from "./spriteEffects";
 import { canHaveDeathEffect, normaliseDeathEffect } from "./deathEffects";
 import { normaliseDialogue } from "./dialogue";
 import { normaliseLevelGraph } from "./roomGraph";
+import { normaliseSounds } from "./sound";
 import { levelSky, normaliseSkies, normaliseSkyWalls } from "./sky";
 import { DEFAULT_DROPPED_FURNITURE, displayOf, getTrapType, isBladeTrap, isCheckpoint, MAGICAL_DEFAULT_TYPES, OLD_AXE_FRAME_DEFAULTS, REMOVED_TRAP_TYPES } from "../traps/registry";
 import { isWallMounted } from "../traps/target";
@@ -425,19 +426,22 @@ export function deserializeProject(data: SerializedProject): Project {
   if (data.format !== "Roguelike-project") throw new Error("Not a Roguelike project file");
   if (data.version > PROJECT_VERSION)
     throw new Error(`Project version ${data.version} is newer than this editor (${PROJECT_VERSION})`);
-  const { format: _format, fluids: rawFluids, coins: rawCoins, skies: rawSkies, texturePack: rawPack, ...rest } = data;
+  const { format: _format, fluids: rawFluids, coins: rawCoins, skies: rawSkies, sounds: rawSounds, texturePack: rawPack, ...rest } = data;
   // Fluid types (optional, unversioned): cleaned; absent when they equal the built-in table.
   const fluids = normaliseFluids(rawFluids);
   // Coin sprites (optional, unversioned): cleaned; absent when they equal the default.
   const coins = normaliseCoinLook(rawCoins);
   // Skies (optional): cleaned; absent when none is left.
   const skies = normaliseSkies(rawSkies);
+  // Sounds (optional, unversioned): cleaned; absent when none is left.
+  const sounds = normaliseSounds(rawSounds);
   const texturePack = normalisePackRef(rawPack);
   const project: Project = {
     ...rest,
     ...(isDefaultFluids(fluids) ? {} : { fluids }),
     ...(isDefaultCoinLook(coins) ? {} : { coins }),
     ...(skies ? { skies } : {}),
+    ...(sounds ? { sounds } : {}),
     ...(texturePack ? { texturePack } : {}),
     version: PROJECT_VERSION,
     graphics: { ...DEFAULT_GRAPHICS, ...rest.graphics },
