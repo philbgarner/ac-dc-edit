@@ -993,6 +993,26 @@ export function syncBillboardAtlas(scene: THREE.Object3D, texture: THREE.Texture
 }
 
 /**
+ * Take the floor paint off doors and surface sprites (TODO(atomic-core >= next release): drop once
+ * makeAtlasMaterial leaves the overlay blank). atomic-core starts every atlas material with the floor's
+ * overlay, and only gives the level's own surfaces their real one. A door or decal keeps it, so with a
+ * default floor texture or painted floors that floor was drawn over the door or sprite. Those materials
+ * also never get the level's size: that is how they are told apart. Safe to call repeatedly.
+ */
+export function syncDetachedOverlays(scene: THREE.Object3D, blank: THREE.Texture): void {
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      const u = (m as THREE.ShaderMaterial).uniforms;
+      if (!u?.uOverlayLookup || !u.uDungeonSize) continue;
+      const size = u.uDungeonSize.value as THREE.Vector2;
+      if (size.x === 1 && size.y === 1) u.uOverlayLookup.value = blank;
+    }
+  });
+}
+
+/**
  * Make each door's invisible pick plane two-sided and click-through while the door is open.
  * atomic-core's plane is a FrontSide material, so three culls rays from its back and the click lands
  * on the floor or wall behind the door. Matches pick meshes by door id (`userData.entity.id`);
@@ -2157,6 +2177,17 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     syncBillboardAtlas(renderer.scene, billboardAtlas);
   };
   renderer.setObjects = (objects) => { setObjects(objects); syncBillboards(); };
+  // Doors and surface sprites are drawn without the floor's paint (see syncDetachedOverlays).
+  const noOverlay = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
+  noOverlay.needsUpdate = true;
+  const setDoors = renderer.setDoors.bind(renderer);
+  renderer.setDoors = (doors) => { setDoors(doors); syncDetachedOverlays(renderer.scene, noOverlay); };
+  const addLayer = renderer.addLayer.bind(renderer);
+  renderer.addLayer = (spec) => {
+    const handle = addLayer(spec);
+    syncDetachedOverlays(renderer.scene, noOverlay);
+    return handle;
+  };
   // The renderer only snaps its camera into place (and builds geometry) on a
   // 'turn' event, and generate()'s own turn fired before it existed — replay one.
   await game.events.emit("turn", { turn: 0 });
@@ -3569,6 +3600,7 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
       renderer.destroy();
       skyTexture?.dispose();
       billboardAtlas.dispose();
+      noOverlay.dispose();
       game.destroy();
     },
   };

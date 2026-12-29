@@ -12,7 +12,7 @@ import { defaultDeathEffect, normaliseDeathEffect } from "../model/deathEffects"
 import { defaultEffect } from "../model/spriteEffects";
 import type { ObjectPlacement } from "atomic-core";
 import { baseTint, itemLook, placedItemEffects, placedItemTint, setPlacementTint, retilePlacement, uprightSignature, usablePartySprite as usableParty, type PinnedPlacement } from "./liveLevel";
-import { applyPreviewRules, firstPersonView, hasScale, scaleOf, withoutObjects, ceilingOffsetY, facingToYaw, pinnedYaw, revealHidden, samePaint, CEILING_CELLS, decalFaces, doorHasOpenSprite, doorPaneTile, doorRecordsFor, doorStateChanged, doorYaw, syncBillboardAtlas, syncBillboardPicks, syncDoorPicks, groundOffsetY, PARTY_SPRITE_ID, partyFlashBlank, partyPose, usablePartySprite, objectsToPlacements, middleOffsetY, setCellBlocked, setIllusion, sinkPitFloors, slideVector, slotFace, surfacePaintFor, surfaceRotation, writeLevelToOutputs } from "./liveLevel";
+import { applyPreviewRules, firstPersonView, hasScale, scaleOf, withoutObjects, ceilingOffsetY, facingToYaw, pinnedYaw, revealHidden, samePaint, CEILING_CELLS, decalFaces, doorHasOpenSprite, doorPaneTile, doorRecordsFor, doorStateChanged, doorYaw, syncBillboardAtlas, syncBillboardPicks, syncDetachedOverlays, syncDoorPicks, groundOffsetY, PARTY_SPRITE_ID, partyFlashBlank, partyPose, usablePartySprite, objectsToPlacements, middleOffsetY, setCellBlocked, setIllusion, sinkPitFloors, slideVector, slotFace, surfacePaintFor, surfaceRotation, writeLevelToOutputs } from "./liveLevel";
 import { DEFAULT_BACKGROUND, PALETTE } from "../palette";
 import { capCells } from "atomic-core";
 import { CAP_CEILING_HEIGHT, CAP_STEP, capY } from "../model/cellTops";
@@ -1289,6 +1289,21 @@ describe("syncBillboardAtlas", () => {
     syncBillboardAtlas(scene, mine);
     expect((billboard.material as THREE.ShaderMaterial).uniforms.uAtlas.value).toBe(mine);
     expect((wall.material as THREE.ShaderMaterial).uniforms.uAtlas.value).toBe(old);
+  });
+});
+
+describe("syncDetachedOverlays", () => {
+  it("takes the floor's paint off doors and decals, not off the level's own surfaces (the door-shows-the-floor bug)", () => {
+    const floorPaint = new THREE.Texture(), blank = new THREE.Texture();
+    const mesh = (uniforms: Record<string, THREE.IUniform>) => new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms }));
+    const door = mesh({ uOverlayLookup: { value: floorPaint }, uDungeonSize: { value: new THREE.Vector2(1, 1) } });
+    const floor = mesh({ uOverlayLookup: { value: floorPaint }, uDungeonSize: { value: new THREE.Vector2(64, 64) } });
+    const plain = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial());
+    const scene = new THREE.Group();
+    scene.add(door, floor, plain);
+    syncDetachedOverlays(scene, blank);
+    expect((door.material as THREE.ShaderMaterial).uniforms.uOverlayLookup.value).toBe(blank);
+    expect((floor.material as THREE.ShaderMaterial).uniforms.uOverlayLookup.value).toBe(floorPaint);
   });
 });
 
