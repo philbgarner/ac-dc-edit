@@ -834,6 +834,16 @@ describe("the sea", () => {
     expect([...w.field.mass]).toEqual(pool);
   });
 
+  it("painted water levels before a sea is put over it, so none runs off as the sea goes out", () => {
+    const l = terrain([[0, -2, -2, -2, 0]]);
+    const w = world(l);
+    w.fill(new Uint8Array([0, 21, 0, 0, 0])); // the pool, all on one cell
+    w.restFill();
+    w.setSea(seaAt(1), true);
+    for (let t = 0; t < 12; t++) turnOf(w, null);
+    expect([...w.field.mass].map((m) => Math.round(m * 7))).toEqual([0, 7, 7, 7, 0]);
+  });
+
   it("a sea lower than the pool doesn't draw it down", () => {
     const w = tidePool();
     w.setSea({ ...seaAt(0), surface: -10 }, true);

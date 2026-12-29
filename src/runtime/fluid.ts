@@ -26,6 +26,8 @@ export const FLUID_SECONDS_PER_TURN = 1;
 export const FLOOD_DEPTH = MAX_MASS;
 /** Below this largest per-cell change in a turn the world counts as settled. */
 const SETTLE_EPSILON = 1e-4;
+/** The most turns restFill() runs. */
+const REST_STEPS = 100;
 
 export { cleanDrowns, DEFAULT_DROWNS, HOST_FLUID_SOURCE };
 
@@ -180,6 +182,11 @@ export interface FluidWorld {
    * (`CellLayers.water`; 0 = left as it is). It stands as given until the next step(). Returns the cells filled.
    */
   fill(levels: Uint8Array): number;
+  /**
+   * Let water from fill() that hasn't had a turn yet flow out and level. For a sea that is put over it at once
+   * on arrival: dry floor beside it would count as the sea's, and the water would run off there as the sea goes out.
+   */
+  restFill(): void;
   /** Set a type's drowning dice ("" = doesn't drown; source HOST_FLUID_SOURCE), as add()'s `drowns` does. */
   setDrowns(type: string, dice: string): void;
   /** Empty the cells within `radius` of (x, z), or every cell with no cell, fluid under the sea too; the sea stays. Returns the cells emptied. */
@@ -261,6 +268,8 @@ export function createFluidWorld(opts: {
   /** Open drains' caps from the last applyTaps(): cell index to the most mass a flowing type may hold there. */
   const caps = new Map<number, number>();
   let settled = true;
+  /** fill() poured water that no step has moved yet. */
+  let fresh = false;
   let sea: SeaState | null = null;
   /** 1 = covered by the sea (`seaCells` of them). */
   const seaMask = new Uint8Array(width * height);
@@ -569,6 +578,7 @@ export function createFluidWorld(opts: {
       return v;
     },
     step() {
+      fresh = false;
       if (!world.active) { clearFalls(); return false; }
       // The sea is a sink while the sim runs: empty and far below, so fluid runs in and none comes back.
       const floor = seaCells ? field.floorElevation.slice() : null;
@@ -695,6 +705,11 @@ export function createFluidWorld(opts: {
       if (n) { field.version++; settled = false; clearFalls(); }
       return n;
     },
+    restFill() {
+      if (!fresh || sea) return;
+      for (let i = 0; i < REST_STEPS && world.step(); i++);
+      clearFalls();
+    },
     fill(levels) {
       let n = 0;
       for (let i = 0; i < field.mass.length && i < levels.length; i++) {
@@ -703,6 +718,7 @@ export function createFluidWorld(opts: {
         field.mass[i] = levels[i] * FLUID_LEVEL;
         n++;
       }
+      if (n) fresh = true;
       if (n) { field.version++; settled = false; clearFalls(); }
       return n;
     },
@@ -790,6 +806,7 @@ export function createFluidWorld(opts: {
       field.fastAccumulator = save.acc[1];
       field.version++;
       settled = save.settled && !dropped;
+      fresh = false;
       seaMask.fill(0);
       underMass.fill(0);
       underType.fill(0);

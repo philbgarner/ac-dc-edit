@@ -77,10 +77,10 @@ interface Brush {
 - **Starting water.** **Water** (`dig` and `floor` modes) sets how much water stands on the cells when the game starts,
   in drawn levels over each cell's own floor: 7 = one floor step, deep enough to drown in; 0 = dry; at most 252. The map
   shows it (section 4.2) and the status line reads "water 7". In play it stands as painted until the first turn, then
-  runs downhill and levels out like any other water. It is always the fluid type `water`, and drowns for `1d6` until a
-  Water source or `setDrowning` sets other dice. A `wall` brush, and filling with rock, take it away. It is poured once,
-  the first time the level is shown: a pool that was drained stays dry on a revisit or a restored checkpoint, and a
-  restart fills it.
+  runs downhill and levels out like any other water. Under a sea on arrival it levels out first, so the sea leaves it
+  all behind (section 6.4, `sea`). It is always the fluid type `water`, and drowns for `1d6` until a Water source or
+  `setDrowning` sets other dice. A `wall` brush, and filling with rock, take it away. It is poured once, the first time
+  the level is shown: a pool that was drained stays dry on a revisit or a restored checkpoint, and a restart fills it.
 - **Texture rotation.** The Floor and Ceiling rotations (`dig` and `floor` modes) turn the open cells' textures; the
   Wall rotation turns the cells a `wall` brush fills, or for `dig` and `floor` brushes the solid cells bordering the
   painted ones (also when the wall texture is **keep**). Each is 0°, 90°, 180° or 270° clockwise as seen looking at the

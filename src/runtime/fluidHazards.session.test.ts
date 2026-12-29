@@ -284,6 +284,18 @@ describe("starting water", () => {
     s.destroy();
   });
 
+  it("under a sea put there on arrival, all of it is left when the sea has gone", async () => {
+    const l = pool(14);
+    for (let z = 1; z <= 3; z++) for (let x = 1; x <= 5; x++) l.cells.floorH[z * 7 + x] = -4;
+    const { s, fake } = await setup([l]);
+    s.setSea({ height: 1, levelsPerTurn: 0, drowns: "" });
+    expect(s.getFluidAt(5, 3)).toMatchObject({ level: 35 });
+    s.setSea(null);
+    for (let i = 0; i < 15; i++) await s.act("wait");
+    expect(lastField(fake.calls.setFluid).mass.reduce((a, m) => a + m, 0)).toBeCloseTo(6, 2);
+    s.destroy();
+  });
+
   it("setDrowning turns its drowning off, for a game with rules of its own", async () => {
     const l = room();
     for (let z = 1; z <= 3; z++) for (let x = 1; x <= 5; x++) l.cells.water[z * 7 + x] = 7;

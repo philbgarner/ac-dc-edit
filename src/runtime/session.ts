@@ -3257,7 +3257,9 @@ export function createSession(opts: SessionOptions): Session {
     const arrivalSea = seaSeen.has(level.id) && !tideWentOn ? null : seaTarget(cur);
     if (arrivalSea) {
       seaSeen.add(level.id);
-      fluidWorldFor(cur).setSea(arrivalSea, true);
+      const w = fluidWorldFor(cur);
+      w.restFill();
+      w.setSea(arrivalSea, true);
     }
     // Fluid already on this level (a revisit, rebuild or restore): shown at once, on the terrain as built now.
     const fluidWorld = fluidByLevel.get(level.id);
@@ -5727,6 +5729,7 @@ export function createSession(opts: SessionOptions): Session {
       const before = w.sea;
       const t = fluidTerrain(cur);
       const solidChanged = w.setSolid(t.solid, t.elevation);
+      w.restFill();
       const moved = w.setSea(target, false);
       if (moved || solidChanged) showFluid(cur, w, solidChanged, Math.min(tickMs, 350));
       if (!moved) return;
