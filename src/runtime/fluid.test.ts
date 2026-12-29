@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createLevel } from "../model/ops";
 import type { CellRef, Level } from "../model/types";
 import { FALL_FROM_W, fluidLevel } from "atomic-core";
-import { createFluidWorld, drainCapLevels, FLOOD_DEPTH, FLUID_LEVEL, fluidElevation, fluidSolidMask, type FluidWorldType } from "./fluid";
+import { createFluidWorld, drainCapLevels, FLOOD_DEPTH, FLUID_LEVEL, fluidElevation, fluidSolidMask, type FluidWorld, type FluidWorldType } from "./fluid";
 import { parseFluidSave } from "./fluidSave";
 import type { SeaTarget } from "./sea";
 
@@ -798,7 +798,7 @@ describe("the sea", () => {
     expect([...w.field.mass]).toEqual([0, 0, 0, 0, 0, 0, 2, 0]);
   });
 
-  it("swallows another fluid type too, and washes away what it covers, sand as well", () => {
+  it("covers another fluid too, which is there again when it has gone", () => {
     const w = world(terrain([[2, -1, -1, 1]]));
     pour(w, "sand", [{ x: 1, z: 0 }]);
     pour(w, "acid", [{ x: 0, z: 0 }]);
@@ -807,7 +807,52 @@ describe("the sea", () => {
     for (let t = 0; t < 10; t++) { w.applyTaps([]); w.step(); }
     expect([...w.field.mass]).toEqual([0, 1, 1, 0]);
     w.setSea(null, true);
-    expect(w.wetCells()).toBe(0); // the sand is gone for good
+    expect([...w.field.mass]).toEqual([0, 1, 0, 0]); // the acid ran into the sea; the sand lay under it
+    expect(w.levelAt(1, 0)).toEqual({ type: "sand", level: 7 });
+  });
+
+  /** A basin two steps deep at x 1..3 holding a pool one step deep, with a shore at 0. */
+  const tidePool = () => {
+    const w = world(terrain([[0, -2, -2, -2, 0]]));
+    w.fill(new Uint8Array([0, 7, 7, 7, 0]));
+    return w;
+  };
+  const pool = [0, 1, 1, 1, 0];
+  const turnOf = (w: FluidWorld, sea: Parameters<FluidWorld["setSea"]>[0]) => { w.setSea(sea, false); w.applyTaps([]); w.step(); };
+
+  it("a pool stays behind when the sea goes out, turn by turn or at once, tide after tide", () => {
+    const w = tidePool();
+    for (let tide = 0; tide < 3; tide++) {
+      for (let t = 0; t < 8; t++) turnOf(w, seaAt(1, { levelsPerTurn: 5 }));
+      expect([...w.field.mass]).toEqual([1, 3, 3, 3, 1]);
+      for (let t = 0; t < 12; t++) turnOf(w, null);
+      expect(w.sea).toBeNull();
+      expect([...w.field.mass]).toEqual(pool);
+    }
+    w.setSea(seaAt(1), true);
+    w.setSea(null, true);
+    expect([...w.field.mass]).toEqual(pool);
+  });
+
+  it("a sea lower than the pool doesn't draw it down", () => {
+    const w = tidePool();
+    w.setSea({ ...seaAt(0), surface: -10 }, true);
+    expect([...w.field.mass]).toEqual(pool);
+    expect(w.inSea(2, 0)).toBe(false);
+  });
+
+  it("the pool under a sea is saved and comes back after a load, and remove() takes it", () => {
+    const w = tidePool();
+    w.setSea(seaAt(1), true);
+    const save = w.encode()!;
+    const back = world(terrain([[0, -2, -2, -2, 0]]));
+    back.load(parseFluidSave(JSON.parse(JSON.stringify(save)), 5, 1, "test"));
+    expect([...back.field.mass]).toEqual([1, 3, 3, 3, 1]);
+    back.setSea(null, true);
+    expect([...back.field.mass]).toEqual(pool);
+    w.remove();
+    w.setSea(null, true);
+    expect(w.wetCells()).toBe(0);
   });
 
   it("foams where a river really falls into it, not at a shore level with it", () => {

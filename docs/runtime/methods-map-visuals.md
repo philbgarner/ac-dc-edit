@@ -158,12 +158,20 @@ message lists the ids), a cell out of bounds or not whole numbers, a solid cell 
 an amount that isn't a finite number above 0 and at most 100, a bad radius, bad dice, a non-object `opts`, or no level
 loaded. Example: `game.addFluid(4, 6, "water", 1, { radius: 2 })`.
 
+### `setDrowning(type, dice)`
+
+Set the drowning dice of the project fluid `type` on the current level: dice such as `"2d4"`, or `""` so that it doesn't
+drown the party, for a game with rules of its own. It covers starting water, Water sources and `addFluid`, but a source
+that pours that fluid sets its own dice again, and a sea has its own (`setSea`). Without it, fluid drowns at `1d6`. Call
+it on every `levelchange`: a checkpoint keeps it only with a level that holds fluid. Throws a readable `Error` for an
+unknown type, bad dice or no level loaded. Example: `game.setDrowning("water", "")`.
+
 ### `removeFluid(x?, z?, radius?)`
 
 Empty the cells within `radius` (0 to 8, default 0) of `x, z` on the current level, or the whole level with no
-arguments. A sea stays (use `setSea(null)`). Returns the number of cells emptied (cells with visible fluid); fires
-`fluidchange` (`"host"`) when that is more than 0. Throws for a cell out of bounds, only one coordinate, a bad radius,
-or no level loaded.
+arguments. A sea stays (use `setSea(null)`), but the cells' own fluid under it goes. Returns the number of cells emptied
+(cells with visible fluid); fires `fluidchange` (`"host"`) when that is more than 0. Throws for a cell out of bounds,
+only one coordinate, a bad radius, or no level loaded.
 
 ### `setSea(sea)`
 

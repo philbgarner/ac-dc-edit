@@ -108,11 +108,12 @@ one with the highest high water counts. The host reads the tide with `getTide` (
 `tidechange` (section 11.6a).
 
 It drowns the party only when the water is over the camera: 28 levels (four floor steps) for the default eye height,
-more for a camera raised with `graphics.cameraOffsetY`. Contact damage (acid) applies at any depth. Any fluid on a cell
-it reaches, sand and mud too, is washed away for good, and fluid that runs into it is gone without raising it. Sources,
-drains, `addFluid` and `removeFluid` do nothing in its cells. Water plates and rolling furniture react to it as to other
-fluid; monsters aren't hurt. The host can take over with `setSea` (section 11.5f), and `seachange` (section 11.6a)
-follows it.
+more for a camera raised with `graphics.cameraOffsetY`. Contact damage (acid) applies at any depth. A cell's own fluid
+stays under the sea and is there again when the sea has gone down to it, so a pool in a basin is left behind by the
+tide; fluid standing higher than the sea keeps it off its cell. Fluid that runs into the sea is gone without raising it.
+Sources, drains and `addFluid` do nothing in its cells; `removeFluid` takes the fluid under it. Water plates and rolling
+furniture react to it as to other fluid; monsters aren't hurt. The host can take over with `setSea` (section 11.5f), and
+`seachange` (section 11.6a) follows it.
 
 Shown in the preview and, as it stands on the game's first turn, on the editor's map (section 4.2).
 

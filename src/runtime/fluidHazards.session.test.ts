@@ -284,6 +284,22 @@ describe("starting water", () => {
     s.destroy();
   });
 
+  it("setDrowning turns its drowning off, for a game with rules of its own", async () => {
+    const l = room();
+    for (let z = 1; z <= 3; z++) for (let x = 1; x <= 5; x++) l.cells.water[z * 7 + x] = 7;
+    const { s, on } = await setup([l]);
+    const drown = on("drowning");
+    s.setDrowning("water", "");
+    await s.act("wait");
+    expect(drown).toHaveLength(0);
+    s.setDrowning("water", "2");
+    await s.act("wait");
+    expect(drown.map((d) => d.amount)).toEqual([2]);
+    expect(() => s.setDrowning("lava", "")).toThrow(/setDrowning.*water, sand, mud, acid/);
+    expect(() => s.setDrowning("water", "lots")).toThrow(/setDrowning.*dice/);
+    s.destroy();
+  });
+
   it("is poured once: water taken away stays away on a restore, and a restart brings it back", async () => {
     const { s } = await setup([pool(7)], { start: { x: 5, z: 1 } });
     s.removeFluid();

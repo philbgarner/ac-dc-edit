@@ -487,6 +487,11 @@ export interface Game {
   getTide(): TideInfo | null
   /** Pour fluid on a cell: `amount` in levels (7 = one floor step). Returns how much went in. */
   addFluid(x: number, z: number, type: string, amount?: number, opts?: { radius?: number; drowns?: string }): number
+  /**
+   * Set the drowning dice of a fluid type on the current level, such as `"2d4"`, or `""` so that it doesn't drown. A
+   * Water source that pours it sets them again, and a sea has its own. Call it on every `levelchange`.
+   */
+  setDrowning(type: string, dice: string): void
   /** Dry the cells within `radius` of a cell, or the whole level. Returns how many. */
   removeFluid(x?: number, z?: number, radius?: number): number
   getFluidAt(x: number, z: number): FluidAt | null

@@ -39,7 +39,7 @@ export interface FluidSave {
   /** The core field's unspent sim time: [levelling accumulator, fast accumulator] in seconds. Absent = [0, 0]. */
   acc?: [number, number];
   /**
-   * The level's sea as it stands (version 6); the cells it covers are saved dry. `surface` in whole
+   * The level's sea as it stands (version 6); the cells it covers are saved with their own fluid, which it hides. `surface` in whole
    * levels (7 per floor step) from floor height 0. Absent = none.
    */
   sea?: { type: string; surface: number; levelsPerTurn: number; drowns: string; sourceId: string; falling: boolean };

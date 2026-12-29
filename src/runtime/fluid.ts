@@ -121,7 +121,8 @@ export interface FluidWorld {
   readonly seaMask: Uint8Array;
   /**
    * Move the sea one turn towards `target` (see moveSea; a type that doesn't flow is water) and refill
-   * the cells it covers, washing away any fluid there. Returns whether its surface, type or presence changed.
+   * the cells it covers. A cell's own fluid stays under the sea, out of play, and is there again when the
+   * sea has gone down to it; fluid standing higher than the sea keeps it off its cell. Returns whether its surface, type or presence changed.
    */
   setSea(target: SeaTarget | null, snap: boolean): boolean;
   /** Whether the sea covers this cell now. */
@@ -179,7 +180,9 @@ export interface FluidWorld {
    * (`CellLayers.water`; 0 = left as it is). It stands as given until the next step(). Returns the cells filled.
    */
   fill(levels: Uint8Array): number;
-  /** Empty the cells within `radius` of (x, z), or every cell with no cell; the sea stays. Returns the cells emptied. */
+  /** Set a type's drowning dice ("" = doesn't drown; source HOST_FLUID_SOURCE), as add()'s `drowns` does. */
+  setDrowns(type: string, dice: string): void;
+  /** Empty the cells within `radius` of (x, z), or every cell with no cell, fluid under the sea too; the sea stays. Returns the cells emptied. */
   remove(x?: number, z?: number, radius?: number): number;
   /** A type's drowning dice ("" = doesn't drown) and the source that set them ({ "1d6", "fluid" } when none did). */
   drownsFor(type: string): { dice: string; sourceId: string };
@@ -262,6 +265,9 @@ export function createFluidWorld(opts: {
   /** 1 = covered by the sea (`seaCells` of them). */
   const seaMask = new Uint8Array(width * height);
   let seaCells = 0;
+  /** The cells' own fluid under the sea (see fillSea); 0 on cells it doesn't cover. */
+  const underMass = new Float32Array(width * height);
+  const underType = new Uint8Array(width * height);
   const viewUnder = opts.viewUnder ?? viewUnderLevels(EYE_HEIGHT_CELLS);
   const scratchMass = new Float32Array(width * height);
   const scratchType = new Uint8Array(width * height);
@@ -300,20 +306,34 @@ export function createFluidWorld(opts: {
   /** See takeSeaShift. */
   let seaShift = false;
 
-  /** Fill every cell the sea covers to its surface, whatever it held, and dry the cells it has left. */
+  /**
+   * Fill every cell the sea covers to its surface, putting the cell's own fluid aside, and give the cells it
+   * has left theirs back. Fluid at least a level deep whose top is above the sea's holds it off (a pool in a
+   * basin as the tide goes out); less than that is a film, which the sea takes. Fluid put aside on a cell
+   * that is solid now is lost.
+   */
   function fillSea() {
     const id = sea ? typeId(sea.type) : 0;
     seaCells = 0;
     for (let i = 0; i < seaMask.length; i++) {
-      const depth = sea && !field.isSolid[i] ? seaDepth(sea.surface, field.floorElevation[i]) : 0;
+      const own = seaMask[i] ? underMass[i] : field.cellType[i] ? field.mass[i] : 0;
+      const stands = own >= FLUID_LEVEL - 1e-4;
+      const above = stands && !!sea && Math.round((field.floorElevation[i] + own) * FLUID_LEVELS_PER_STEP) > sea.surface;
+      const depth = sea && !above && !field.isSolid[i] ? seaDepth(sea.surface, field.floorElevation[i]) : 0;
       if (depth > 0) {
+        if (!seaMask[i]) {
+          underMass[i] = stands ? own : 0;
+          underType[i] = stands ? field.cellType[i] : 0;
+        }
         field.cellType[i] = id;
         field.mass[i] = depth;
         seaMask[i] = 1;
         seaCells++;
       } else if (seaMask[i]) {
-        field.cellType[i] = 0;
-        field.mass[i] = 0;
+        field.cellType[i] = field.isSolid[i] ? 0 : underType[i];
+        field.mass[i] = field.isSolid[i] ? 0 : underMass[i];
+        underMass[i] = 0;
+        underType[i] = 0;
         seaMask[i] = 0;
       }
     }
@@ -689,6 +709,8 @@ export function createFluidWorld(opts: {
     remove(x, z, radius = 0) {
       let n = 0;
       const empty = (i: number) => {
+        underMass[i] = 0;
+        underType[i] = 0;
         if (seaMask[i] || (!field.cellType[i] && !(field.mass[i] > 0))) return;
         if (field.cellType[i] && field.mass[i] > FLUID_VISIBLE_THRESHOLD) n++;
         field.cellType[i] = 0;
@@ -701,6 +723,9 @@ export function createFluidWorld(opts: {
       settled = false;
       clearFalls();
       return n;
+    },
+    setDrowns(type, dice) {
+      drowns.set(typeId(type), { dice: cleanDrowns(dice), sourceId: HOST_FLUID_SOURCE });
     },
     drownsFor(type) {
       return drowns.get(typeId(type)) ?? { dice: DEFAULT_DROWNS, sourceId: HOST_FLUID_SOURCE };
@@ -727,9 +752,11 @@ export function createFluidWorld(opts: {
       const cells = new Uint8Array(field.mass.length);
       const mass = new Float32Array(field.mass.length);
       for (let i = 0; i < cells.length; i++) {
-        if (seaMask[i] || !field.cellType[i] || !(field.mass[i] > 0)) continue; // the sea is saved as its surface
-        cells[i] = field.cellType[i];
-        mass[i] = field.mass[i];
+        // The sea is saved as its surface, and a cell under it with its own fluid.
+        const type = seaMask[i] ? underType[i] : field.cellType[i], m = seaMask[i] ? underMass[i] : field.mass[i];
+        if (!type || !(m > 0)) continue;
+        cells[i] = type;
+        mass[i] = m;
       }
       const name = (id: number) => types[id - 1]?.id ?? "water";
       return {
@@ -764,6 +791,8 @@ export function createFluidWorld(opts: {
       field.version++;
       settled = save.settled && !dropped;
       seaMask.fill(0);
+      underMass.fill(0);
+      underType.fill(0);
       sea = save.sea ? { ...save.sea, type: seaType(save.sea.type) } : null;
       fillSea();
       clearFalls();

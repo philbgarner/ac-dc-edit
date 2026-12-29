@@ -1314,6 +1314,12 @@ export interface Session {
    */
   addFluid(x: number, z: number, type: string, amount?: number, opts?: AddFluidOptions): number;
   /**
+   * Set the drowning dice of fluid type `type` on the current level, such as "2d4", or "" so that it doesn't
+   * drown (for a game with rules of its own). A Water source that pours the type sets them again; a sea has
+   * its own. A level never told otherwise uses "1d6". Throws for an unknown type, bad dice or no level loaded.
+   */
+  setDrowning(type: string, dice: string): void;
+  /**
    * Empty the cells within `radius` (0..8, default 0) of (x, z), or the whole current level
    * with no arguments. Returns the cells emptied; fires "fluidchange"
    * ("host") when any were. Throws for a cell out of bounds, only one coordinate, a bad radius, or
@@ -5684,6 +5690,15 @@ export function createSession(opts: SessionOptions): Session {
       if (n || solidChanged) showFluid(cur, w, solidChanged, Math.min(tickMs, 350));
       if (n) emitFluidChange(cur, "host");
       return n;
+    },
+    setDrowning(type, dice) {
+      const sig = "setDrowning(type, dice)";
+      const cur = requireFluidLevel(sig);
+      if (typeof type !== "string" || !fluidTypes.some((t) => t.id === type))
+        throw new Error(`Roguelike: ${sig} needs type to be one of this game's fluid ids (${fluidTypes.map((t) => t.id).join(", ")}) (got ${String(type)})`);
+      if (typeof dice !== "string" || (dice.trim() !== "" && !isValidDice(dice.trim())))
+        throw new Error(`Roguelike: ${sig} needs dice like "2d4" or "" (got ${String(dice)})`);
+      fluidWorldFor(cur).setDrowns(type, dice.trim());
     },
     removeFluid(x, z, radius) {
       const sig = "removeFluid(x?, z?, radius?)";
