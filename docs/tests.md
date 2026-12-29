@@ -59,9 +59,9 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   `fluidchange`, the host fluid API and fluid in checkpoints (`src/runtime/fluidHazards.session.test.ts`), the sea's
   choice, movement and host input (`src/runtime/sea.test.ts`), the sea in a session: arrival, links, tides, `setSea`,
   `seachange` and checkpoints (`src/runtime/sea.session.test.ts`) and the core look mapping and easing
-  (`src/engine/fluidLook.test.ts`), the sea on the editor's map (`src/engine/editorSea.test.ts`). The voxel surface
-  itself (foam included) needs WebGL: it is checked by `scripts/fxcheck` (bands, flow frames, foam frames and pause, and
-  a source's stream) and by eye.
+  (`src/engine/fluidLook.test.ts`), the water and sea on the editor's map (`src/engine/editorSea.test.ts`). The voxel
+  surface itself (foam included) needs WebGL: it is checked by `scripts/fxcheck` (bands, flow frames, foam frames and
+  pause, and a source's stream) and by eye.
 - rain: its settings (`src/model/rain.test.ts`), where the drops go (`src/engine/rain.test.ts`) and `setRain`
   (`src/runtime/rain.session.test.ts`). The shader is checked by eye.
 - hiding the walls at the edge of the map (`src/engine/outerWalls.test.ts`).

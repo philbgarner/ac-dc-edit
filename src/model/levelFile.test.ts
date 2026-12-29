@@ -242,6 +242,18 @@ describe("cell tops", () => {
     expect(out.level.defaultTextures).toEqual({ topTile: null });
   });
 
+  it("starting water goes through a level file; a file without the layer loads dry", () => {
+    const src = proj();
+    src.levels[0].cells.water[3] = 21;
+    const dst = createProject();
+    dst.levels = [createLevel("Other", 8, 8)];
+    const file = through(src, "a");
+    expect(applyLevelImport(dst, file, planLevelImport(dst, file, new Set())).level.cells.water[3]).toBe(21);
+    const json = JSON.parse(levelFileToJson(exportLevelFile(src, "a")));
+    delete json.level.cells.water;
+    expect(levelFileFromJson(JSON.stringify(json)).level.cells.water.every((v) => v === 0)).toBe(true);
+  });
+
   it("a file without the layers loads zeros (inherit)", () => {
     const json = JSON.parse(levelFileToJson(exportLevelFile(proj(), "a")));
     for (const k of ["topTile", "topRot"]) delete json.level.cells[k];

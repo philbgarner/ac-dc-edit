@@ -506,6 +506,34 @@ describe("brush textures", () => {
   });
 });
 
+describe("starting water", () => {
+  const at = [{ x: 1, z: 1 }];
+  const paint = (l: Level, over: Partial<Brush>) => applyBrush(l, at, dig(over));
+
+  it("dig and floor brushes write it on open cells, unticked leaves it alone, and it undoes", () => {
+    const l = createLevel("L", 4, 4), i = cellIndex(l, 1, 1);
+    paint(l, { mode: "floor", water: { enabled: true, value: 7 } });
+    expect(l.cells.water[i]).toBe(0); // still rock
+    const patch = paint(l, { water: { enabled: true, value: 14 } })!;
+    expect(l.cells.water[i]).toBe(14);
+    paint(l, { mode: "floor", floorH: { enabled: true, value: -2 } });
+    expect(l.cells.water[i]).toBe(14);
+    applyCellPatch(l, patch, "undo");
+    expect(l.cells.water[i]).toBe(0);
+  });
+
+  it("filling with rock takes it away, and a depth is kept to a whole number a cell can hold", () => {
+    const l = createLevel("L", 4, 4), i = cellIndex(l, 1, 1);
+    paint(l, { water: { enabled: true, value: 9999 } });
+    expect(l.cells.water[i]).toBe(252);
+    paint(l, { mode: "wall" });
+    expect(l.cells.water[i]).toBe(0);
+    paint(l, { water: { enabled: true, value: 5 } });
+    fillSolid(l, at);
+    expect(l.cells.water[i]).toBe(0);
+  });
+});
+
 describe("top textures", () => {
   const area = [{ x: 1, z: 1 }, { x: 2, z: 1 }];
   const topBrush = (mode: Brush["mode"], value: string[] | null = ["moss"]) =>

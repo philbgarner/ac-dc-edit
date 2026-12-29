@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { EditorStore } from "../../model/store";
+import { FLUID_LEVELS_PER_STEP, MAX_START_WATER } from "../../model/fluids";
 import { MAX_HEIGHT_STEPS, SKY_CEIL } from "../../model/sky";
 import type { Brush, BrushMode } from "../../model/types";
 import { MAX_TEXTURE_LAYERS } from "../../model/ops";
@@ -112,6 +113,7 @@ const SURFACE_ROT_TITLE = "Turns the texture clockwise as seen looking at it. Ra
 
 export default function BrushPanel({ store, atlas }: { store: EditorStore; atlas: AtlasBundle | null }) {
   const b = store.brush;
+  const water = b.water ?? { enabled: false, value: FLUID_LEVELS_PER_STEP };
   const openSky = b.ceilH.enabled && b.ceilH.value === SKY_CEIL;
   const rooms = Object.values(store.level.rooms);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -153,7 +155,7 @@ export default function BrushPanel({ store, atlas }: { store: EditorStore; atlas
         </Row>
         {!wallMode && (
           <>
-            <div className={base.palGroup}>Heights</div>
+            <div className={base.palGroup}>Heights and water</div>
             <div className={styles.brushHeights}>
               <span title="Floor height. Signed steps; + raises the floor; 6 steps = one cell. Unticked = leave it alone">
                 <Checkbox label="Floor" checked={b.floorH.enabled} onChange={(on) => store.updateBrush({ floorH: { ...b.floorH, enabled: on } })} />
@@ -168,6 +170,12 @@ export default function BrushPanel({ store, atlas }: { store: EditorStore; atlas
               label="Open sky" checked={openSky} title="No ceiling: the level's sky (Level tab) shows above the painted cells. Unticked = a normal ceiling"
               onChange={(on) => store.updateBrush({ ceilH: { enabled: true, value: on ? SKY_CEIL : 0 } })}
             />
+            <div className={styles.brushHeights}>
+              <span title={`Water on the cell when the game starts, in levels over its floor: ${FLUID_LEVELS_PER_STEP} = one floor step, deep enough to drown in. 0 = dry. It flows downhill from the first turn on. Unticked = leave it alone`}>
+                <Checkbox label="Water" checked={water.enabled} onChange={(on) => store.updateBrush({ water: { ...water, enabled: on } })} />
+                <IntInput value={water.value} unset={!water.enabled} min={0} max={MAX_START_WATER} onChange={(value) => store.updateBrush({ water: { enabled: true, value } })} />
+              </span>
+            </div>
           </>
         )}
         <div className={base.palGroup}>Textures and rotation</div>

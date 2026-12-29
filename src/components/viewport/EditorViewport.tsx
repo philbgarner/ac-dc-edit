@@ -186,8 +186,8 @@ export default function EditorViewport({ store, atlas, uiFont }: Props) {
         synced.chips = store.chipRev;
         live.syncObjects(drawn(lv));
       }
-      // The sea the level starts with (a chip-hidden one isn't drawn), on the terrain as last rebuilt.
-      const hasSea = lv.objects.some((o) => o.trapType === "sea");
+      // The painted water and the sea the level starts with (a chip-hidden sea isn't drawn), on the terrain as last rebuilt.
+      const hasSea = lv.objects.some((o) => o.trapType === "sea") || lv.cells.water.some((v) => v > 0);
       const sea = hasSea ? `${synced.cells}|${synced.objects}|${synced.chips}|${JSON.stringify([store.project.fluids, lv.fluidLooks])}` : "";
       if (sea !== synced.sea) {
         synced.sea = sea;

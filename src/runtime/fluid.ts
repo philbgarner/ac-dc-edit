@@ -174,6 +174,11 @@ export interface FluidWorld {
    * becomes the type's drowning dice (source HOST_FLUID_SOURCE). Wakes the world. Returns the cells changed.
    */
   add(x: number, z: number, type: string, amount: number, radius?: number, drowns?: string): number;
+  /**
+   * The level's starting water: fill each open cell outside the sea to its depth in drawn levels
+   * (`CellLayers.water`; 0 = left as it is). It stands as given until the next step(). Returns the cells filled.
+   */
+  fill(levels: Uint8Array): number;
   /** Empty the cells within `radius` of (x, z), or every cell with no cell; the sea stays. Returns the cells emptied. */
   remove(x?: number, z?: number, radius?: number): number;
   /** A type's drowning dice ("" = doesn't drown) and the source that set them ({ "1d6", "fluid" } when none did). */
@@ -667,6 +672,17 @@ export function createFluidWorld(opts: {
         field.mass[i] = base + here;
         n++;
       });
+      if (n) { field.version++; settled = false; clearFalls(); }
+      return n;
+    },
+    fill(levels) {
+      let n = 0;
+      for (let i = 0; i < field.mass.length && i < levels.length; i++) {
+        if (!levels[i] || field.isSolid[i] || seaMask[i]) continue;
+        field.cellType[i] = water;
+        field.mass[i] = levels[i] * FLUID_LEVEL;
+        n++;
+      }
       if (n) { field.version++; settled = false; clearFalls(); }
       return n;
     },

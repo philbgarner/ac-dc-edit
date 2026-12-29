@@ -459,7 +459,7 @@ export default function App() {
     const i = h.z * lv.width + h.x;
     const solid = lv.cells.solid[i];
     const room = lv.cells.roomId[i];
-    return `(${h.x}, ${h.z}) ${solid ? "rock" : "floor"}${room ? ` · room ${room} ${lv.rooms[room]?.name ?? ""}` : ""}${solid ? "" : ` · floor ${lv.cells.floorH[i]} ceil ${lv.cells.ceilH[i] === SKY_CEIL ? "sky" : lv.cells.ceilH[i]}`}${topStatus(lv, store.project.tiles, i)}${rotationStatus(lv, i)}`;
+    return `(${h.x}, ${h.z}) ${solid ? "rock" : "floor"}${room ? ` · room ${room} ${lv.rooms[room]?.name ?? ""}` : ""}${solid ? "" : ` · floor ${lv.cells.floorH[i]} ceil ${lv.cells.ceilH[i] === SKY_CEIL ? "sky" : lv.cells.ceilH[i]}${lv.cells.water[i] ? ` · water ${lv.cells.water[i]}` : ""}`}${topStatus(lv, store.project.tiles, i)}${rotationStatus(lv, i)}`;
   })();
 
   return (

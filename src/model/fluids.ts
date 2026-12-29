@@ -89,6 +89,12 @@ export const FLUID_LEVELS_PER_STEP = 7;
  * (Dwarf Fortress's 7/7), the depth a Water source fills its cell to.
  */
 export const DROWN_LEVEL = FLUID_LEVELS_PER_STEP;
+/** The most water a cell can start with, in drawn levels: 36 floor steps (six cells' height), the highest whole step a byte holds. */
+export const MAX_START_WATER = 36 * FLUID_LEVELS_PER_STEP;
+/** A starting water depth cleaned: a whole number clamped to 0..MAX_START_WATER; not a finite number = 0. */
+export function cleanStartWater(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(MAX_START_WATER, Math.round(v))) : 0;
+}
 /** Floor steps in one cell's height (the ceiling's default height over a floor at 0). */
 const STEPS_PER_CELL = 6;
 /**

@@ -439,7 +439,7 @@ export interface LiveLevel {
    */
   setFluid(field: FluidField, opts: { types: readonly FluidTypeDef[]; looks?: Record<string, Partial<FluidLook>>; solidChanged?: boolean; easeMs?: number; falls?: ArrayLike<number> | null; pours?: readonly VoxelPour[] | null; sea?: SeaSheet | null }): void;
   /**
-   * Edit mode: draw the sea `level` starts with (editorSea; none = nothing drawn) as setFluid's surface,
+   * Edit mode: draw the water and the sea `level` starts with (editorSea; none = nothing drawn) as setFluid's surface,
    * with its band frames animated, in the straight-down and the tilted view. Call it after any edit:
    * the surface is only rebuilt when it would look different. The preview ignores it (see setFluid).
    */

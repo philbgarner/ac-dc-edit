@@ -9,7 +9,7 @@ import { applyAtlasThrown, ATLAS_THROW, atlasCatalogue, healingPotionEmpty, ITEM
 import { DEFAULT_GRAPHICS, defaultBrush, gameplayWithDefaults, isLevelDepth, normaliseBackground, normaliseDefaultTextures } from "./ops";
 import { clampAmbient } from "./lights";
 import { normalisePalette } from "../palette";
-import { isDefaultFluids, normaliseFluidLooks, normaliseFluids } from "./fluids";
+import { cleanStartWater, isDefaultFluids, normaliseFluidLooks, normaliseFluids } from "./fluids";
 import { normaliseEffects } from "./spriteEffects";
 import { canHaveDeathEffect, normaliseDeathEffect } from "./deathEffects";
 import { normaliseDialogue } from "./dialogue";
@@ -74,6 +74,7 @@ export function decodeCells(enc: Partial<Record<keyof CellLayers, string>>, widt
     // 0 = inherit, 255 = None, else a stack index; kept raw.
     topTile: raw("topTile"),
     topRot: raw("topRot").map((v) => v & 3),
+    water: raw("water").map(cleanStartWater),
   };
 }
 
@@ -450,6 +451,8 @@ export function deserializeProject(data: SerializedProject): Project {
       for (const k of ["floorRot", "wallRot", "ceilRot", "topRot"] as const) brush[k] = rotationToggle(brush[k]);
       // Top texture (unversioned): absent in older brushes = disabled; null = None.
       brush.topTile = topToggle(brush.topTile);
+      // Starting water (unversioned): absent in older brushes = disabled.
+      brush.water = { enabled: brush.water?.enabled === true, value: cleanStartWater(brush.water?.value) };
       return brush;
     }),
     levels: data.levels.map((l) => {

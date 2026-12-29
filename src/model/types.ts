@@ -40,9 +40,15 @@ export interface CellLayers {
   topTile: Uint8Array;
   /** Clockwise quarter turns 0–3 of the top texture (seen from above). */
   topRot: Uint8Array;
+  /**
+   * Water standing on the open cell when the game starts, in drawn levels over its floor (7 = one floor
+   * step; 0 = dry; at most MAX_START_WATER in src/model/fluids.ts). It flows from the first turn on.
+   * Absent in older saves = 0.
+   */
+  water: Uint8Array;
 }
 
-export const LAYER_KEYS = ["solid", "roomId", "floorH", "ceilH", "floorTile", "wallTile", "ceilTile", "floorRot", "wallRot", "ceilRot", "topTile", "topRot"] as const;
+export const LAYER_KEYS = ["solid", "roomId", "floorH", "ceilH", "floorTile", "wallTile", "ceilTile", "floorRot", "wallRot", "ceilRot", "topTile", "topRot", "water"] as const;
 export type LayerKey = (typeof LAYER_KEYS)[number];
 
 export const ROOM_TYPES = [
@@ -261,6 +267,8 @@ export interface Brush {
   topTile?: ToggleValue<string[] | null>;
   /** Top texture rotation; goes with the top texture onto every touched cell. Absent = disabled. */
   topRot?: ToggleValue<RotationChoice>;
+  /** Starting water in drawn levels (see CellLayers.water; 0 = dry), written on open cells by dig and floor brushes. Absent = disabled. */
+  water?: ToggleValue<number>;
 }
 
 export interface ProjectMeta {

@@ -23,8 +23,8 @@ const typeOf = (r: ReturnType<typeof editorSea>, i: number) => types[r!.field.ce
 describe("editorSea", () => {
   it("covers every open floor below the surface, up to it, in the sea's own fluid", () => {
     const r = editorSea(beach(sea("s", { fluid: "acid" })), types, []);
-    expect([...r!.sea.mask]).toEqual([0, 0, 0, 1, 1, 1]);
-    expect(r!.sea.surface).toBe(0);
+    expect([...r!.sea!.mask]).toEqual([0, 0, 0, 1, 1, 1]);
+    expect(r!.sea!.surface).toBe(0);
     expect([...r!.field.mass]).toEqual([0, 0, 0, 1, 2, 4]);
     expect(typeOf(r, 3)).toBe("acid");
   });
@@ -41,13 +41,30 @@ describe("editorSea", () => {
   });
 
   it("the highest sea wins, and a tide stands where it is on the first turn", () => {
-    expect(editorSea(beach(sea("a", { height: -3 }), sea("b", { height: -1 })), types, [])!.sea.surface).toBe(-7);
-    expect(editorSea(beach(sea("s", { tide: true, lowHeight: -2 })), types, [])!.sea.surface).toBe(-14);
-    expect(editorSea(beach(sea("s", { tide: true, lowHeight: -2, tideStart: "high" })), types, [])!.sea.surface).toBe(0);
+    expect(editorSea(beach(sea("a", { height: -3 }), sea("b", { height: -1 })), types, [])!.sea!.surface).toBe(-7);
+    expect(editorSea(beach(sea("s", { tide: true, lowHeight: -2 })), types, [])!.sea!.surface).toBe(-14);
+    expect(editorSea(beach(sea("s", { tide: true, lowHeight: -2, tideStart: "high" })), types, [])!.sea!.surface).toBe(0);
   });
 
   it("blocked cells stay dry", () => {
-    expect([...editorSea(beach(sea("s")), types, [{ x: 4, z: 0 }])!.sea.mask]).toEqual([0, 0, 0, 1, 0, 1]);
+    expect([...editorSea(beach(sea("s")), types, [{ x: 4, z: 0 }])!.sea!.mask]).toEqual([0, 0, 0, 1, 0, 1]);
+  });
+
+  it("draws the painted water without a sea, to its depth over each floor, and not on rock", () => {
+    const l = beach();
+    l.cells.water.set([7, 0, 7, 3, 0, 0]);
+    const r = editorSea(l, types, [])!;
+    expect(r.sea).toBeNull();
+    expect([...r.field.mass].map((m) => Math.round(m * 7))).toEqual([0, 0, 7, 3, 0, 0]);
+    expect(typeOf(r, 2)).toBe("water");
+  });
+
+  it("a sea covers painted water below its surface and leaves the rest standing", () => {
+    const l = beach(sea("s", { fluid: "acid" }));
+    l.cells.water.set([0, 7, 0, 0, 7, 0]);
+    const r = editorSea(l, types, [])!;
+    expect([...r.field.mass]).toEqual([0, 1, 0, 1, 2, 4]);
+    expect([typeOf(r, 1), typeOf(r, 4)]).toEqual(["water", "acid"]);
   });
 
   it("sameFluid: equal for an unrelated edit, not for another height, type or floor", () => {

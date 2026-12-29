@@ -109,10 +109,12 @@ interface CellLayers {
   ceilRot: Uint8Array;    // clockwise quarter turns 0–3 of the ceiling texture (open cells)
   topTile: Uint8Array;    // the top texture (the cap seen from above, solid and open cells): 0 = inherit (level default), 255 = None (TOP_NONE), else a 1-based Project.tiles stack
   topRot: Uint8Array;     // clockwise quarter turns 0–3 of the top texture, as seen from above
+  water: Uint8Array;      // starting water in drawn levels over the floor (7 = one floor step), 0–252; 0 = dry; open cells only
 }
-// LayerKey = "solid" | "roomId" | "floorH" | "ceilH" | "floorTile" | "wallTile" | "ceilTile" | "floorRot" | "wallRot" | "ceilRot" | "topTile" | "topRot"
+// LayerKey = "solid" | "roomId" | "floorH" | "ceilH" | "floorTile" | "wallTile" | "ceilTile" | "floorRot" | "wallRot" | "ceilRot" | "topTile" | "topRot" | "water"
 // The rotation layers are absent in files saved before project 13 / level file 8 / game export 9 and load as zeros.
 // The top layers are optional with no version bump (game export 10): absent = zeros, so an older level has no tops (None everywhere).
+// `water` is optional with no version bump: absent = zeros (dry). An older editor or runtime ignores it.
 // Texture stack limit: the tile layers are bytes, so Project.tiles holds at most 255 stacks; the brush adds at most 254 (tileIndex),
 // keeping 255 free for the top layer's None. A project already holding 255 stacks keeps them (floor/wall/ceiling read 255 as stack 255), but a top value of 255 is always None:
 // painting a top with that 255th stack writes 0 (inherit) instead. A level file may hold at most 254 stacks.

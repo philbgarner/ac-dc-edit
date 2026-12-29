@@ -60,6 +60,7 @@ interface Brush {
   ceilRot?:  { enabled: boolean; value: 0 | 1 | 2 | 3 | "random" };
   topTile?:  { enabled: boolean; value: string[] | null }; // top texture: a stack ([] = level default), or null = None; absent = disabled
   topRot?:   { enabled: boolean; value: 0 | 1 | 2 | 3 | "random" };
+  water?:    { enabled: boolean; value: number }; // starting water, 0–252 drawn levels (0 = dry); absent = disabled
 }
 ```
 
@@ -73,6 +74,12 @@ interface Brush {
 - **Heights.** Height settings apply in `dig` and `floor` modes only. **Open sky** paints cells with no ceiling (`ceilH`
   -128): the level's sky shows above them (section 4.6d). Unticking it paints a normal ceiling. While a paint tool is
   active the map tints the sky cells, and the status line reads "ceil sky" over one.
+- **Starting water.** **Water** (`dig` and `floor` modes) sets how much water stands on the cells when the game starts,
+  in drawn levels over each cell's own floor: 7 = one floor step, deep enough to drown in; 0 = dry; at most 252. The map
+  shows it (section 4.2) and the status line reads "water 7". In play it stands as painted until the first turn, then
+  runs downhill and levels out like any other water. It is always the fluid type `water`, and drowns for `1d6` until a
+  Water source sets other dice. A `wall` brush, and filling with rock, take it away. It is poured once, the first time
+  the level is shown: a pool that was drained stays dry on a revisit or a restored checkpoint, and a restart fills it.
 - **Texture rotation.** The Floor and Ceiling rotations (`dig` and `floor` modes) turn the open cells' textures; the
   Wall rotation turns the cells a `wall` brush fills, or for `dig` and `floor` brushes the solid cells bordering the
   painted ones (also when the wall texture is **keep**). Each is 0°, 90°, 180° or 270° clockwise as seen looking at the

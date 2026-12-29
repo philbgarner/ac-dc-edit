@@ -254,6 +254,52 @@ describe("host fluid API", () => {
   });
 });
 
+describe("starting water", () => {
+  /** The room with water standing on x 1 (`levels` deep on each of its 3 cells). */
+  function pool(levels: number): Level {
+    const l = room();
+    for (let z = 1; z <= 3; z++) l.cells.water[z * 7 + 1] = levels;
+    l.cells.water[0] = 7; // rock: ignored
+    return l;
+  }
+
+  it("stands where it was painted on arrival, then flows out and levels with none lost", async () => {
+    const { s, fake } = await setup([pool(14)]);
+    expect(fake.calls.setFluid).toHaveLength(1);
+    expect(s.getFluidAt(1, 1)).toMatchObject({ type: "water", level: 14 });
+    expect(s.getFluidAt(2, 2)).toBeNull();
+    for (let i = 0; i < 30; i++) await s.act("wait");
+    expect(s.getFluidAt(5, 3)).not.toBeNull();
+    expect(lastField(fake.calls.setFluid).mass.reduce((a, m) => a + m, 0)).toBeCloseTo(6, 2);
+    s.destroy();
+  });
+
+  it("drowns like any other full cell", async () => {
+    const l = room();
+    for (let z = 1; z <= 3; z++) for (let x = 1; x <= 5; x++) l.cells.water[z * 7 + x] = 7;
+    const { s, on } = await setup([l]);
+    const drown = on("drowning");
+    await s.act("wait");
+    expect(drown).toHaveLength(1);
+    s.destroy();
+  });
+
+  it("is poured once: water taken away stays away on a restore, and a restart brings it back", async () => {
+    const { s } = await setup([pool(7)], { start: { x: 5, z: 1 } });
+    s.removeFluid();
+    await s.act("turnRight");
+    await s.act("turnRight");
+    await s.act("moveForward");
+    await s.act("moveForward"); // onto the checkpoint, dry
+    await settle();
+    await s.restoreCheckpoint(JSON.parse(JSON.stringify(s.getLastCheckpoint()!)) as CheckpointState);
+    expect(s.getFluidAt(1, 1)).toBeNull();
+    await s.restart();
+    expect(s.getFluidAt(1, 1)).toMatchObject({ level: 7 });
+    s.destroy();
+  });
+});
+
 describe("fluid in checkpoints", () => {
   /** Let three sources pour, then walk to the checkpoint at 5,3 (taking it mid-flood). */
   async function midFlood() {

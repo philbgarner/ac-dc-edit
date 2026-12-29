@@ -54,10 +54,11 @@ geometry is drawn into the renderer's scene:
   atomic-core billboards rotate only about Y and are edge-on from above. In Tilt mode, the decals are removed and
   objects use the renderer's billboards instead. The flat markers are editing markers and go in `renderer.overlayScene`;
   Tilt's billboards are level content and are checked.
-- **Sea.** The level's sea (section 6.4, `sea`) is drawn in both the straight-down view and Tilt, with the same animated
-  bands as in the preview: the highest sea that starts on, at its full height, or where its tide stands on the first
-  turn. One that starts off isn't drawn. Shut doors and blocking illusory walls stay dry. It is opaque and hides the
-  floors under it; hide **Effects** in **Show ▾** to see them. Other fluid shows in the preview only. The surface is
+- **Water and sea.** Starting water (section 4.4) and the level's sea (section 6.4, `sea`) are drawn in both the
+  straight-down view and Tilt, with the same animated bands as in the preview: the highest sea that starts on, at its
+  full height, or where its tide stands on the first turn. One that starts off isn't drawn. Shut doors and blocking
+  illusory walls stay dry. It is opaque and hides the floors under it; hide **Effects** in **Show ▾** to see them.
+  Hiding **Effects** doesn't hide starting water. Fluid from Water sources shows in the preview only. The surface is
   worked out in `src/engine/editorSea.ts`.
 - **SVG layer.** This is positioned with `renderer.worldToScreen`. It draws link arrows (dashed unless the action is
   `activate`), tripwire spans, selection rings, facing ticks (pointing the way the object faces, into the room for a

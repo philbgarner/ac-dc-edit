@@ -39,7 +39,8 @@ import { DEFAULT_CEIL, DEFAULT_FLOOR, DEFAULT_WALL, itemBrushesFor, type AtlasBu
  * So is `graphics.cornerShading` (0..1, absent = 0).
  * `graphics.mipmaps` (boolean, absent = off), `graphics.underwater` (0..1, absent = 1) and `graphics.underwaterSway`
  * (boolean, absent = on) are optional with no version bump; older runtimes ignore them.
- * `Roguelike.graph`, `Roguelike.hideOuterWalls`, `Roguelike.rain`, `Roguelike.maxStep` and `coins` are optional with no version bump.
+ * `Roguelike.graph`, `Roguelike.hideOuterWalls`, `Roguelike.rain`, `Roguelike.maxStep`, `coins` and the
+ * `water` cell layer (starting water, absent = dry) are optional with no version bump.
  */
 export const GAME_EXPORT_VERSION = 11;
 

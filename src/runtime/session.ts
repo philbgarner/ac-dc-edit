@@ -1558,6 +1558,8 @@ export function createSession(opts: SessionOptions): Session {
   const seaHostByLevel = new Map<string, SeaTarget | null>();
   /** Levels whose sea has been shown or was set moving: from then on it moves there, it no longer arrives at full height. Saved. */
   const seaSeen = new Set<string>();
+  /** Levels whose starting water (CellLayers.water) has been poured, or that a checkpoint restored: it never comes back. */
+  const startWaterSet = new Set<string>();
   /** Source streams drawn since each world's last turn. Not saved: a restore builds new worlds. */
   const poursByWorld = new WeakMap<FluidWorld, VoxelPour[]>();
   /**
@@ -3232,6 +3234,11 @@ export function createSession(opts: SessionOptions): Session {
     syncPlateTints(cur); // a plate held on a revisit, rebuild or checkpoint restore shows its pressed tint
     // asLeft built the level with every standing piece: record them (a revisit, rebuild or checkpoint restore).
     cur.sealed = new Set(standingPieces(cur).map((o) => o.id));
+    // Starting water, the first time the level is shown (before the sea, which covers it).
+    if (!startWaterSet.has(level.id)) {
+      startWaterSet.add(level.id);
+      if (level.cells.water.some((v) => v > 0)) fluidWorldFor(cur).fill(level.cells.water);
+    }
     // Fluid restored from a checkpoint: the level's world from now on, on the terrain as built now.
     const pending = pendingFluid.get(level.id);
     if (pending) {
@@ -5270,6 +5277,7 @@ export function createSession(opts: SessionOptions): Session {
     doorsByLevel.clear();
     seaHostByLevel.clear();
     seaSeen.clear();
+    startWaterSet.clear();
     fluidByLevel.clear(); // saved fluid comes back as each level is built (pendingFluid); a version 2 save restores dry
     pendingFluid.clear();
     gasByLevel.clear(); // likewise gas (pendingGas); a save before version 5 restores with none
@@ -5291,6 +5299,7 @@ export function createSession(opts: SessionOptions): Session {
       if (l.explored) exploredByLevel.set(levelId, l.explored);
       if (l.fluid) pendingFluid.set(levelId, l.fluid);
       if (l.fluid?.seaSeen) seaSeen.add(levelId);
+      startWaterSet.add(levelId); // its water is as saved, or gone
       if (l.fluid?.seaHost !== undefined) seaHostByLevel.set(levelId, l.fluid.seaHost);
       if (l.gas) pendingGas.set(levelId, l.gas);
       if (l.rests?.size) restUses.set(levelId, new Map(l.rests));
@@ -5341,6 +5350,7 @@ export function createSession(opts: SessionOptions): Session {
     pendingFluid.clear();
     seaHostByLevel.clear();
     seaSeen.clear();
+    startWaterSet.clear();
     gasByLevel.clear();
     pendingGas.clear();
     paletteByLevel.clear();

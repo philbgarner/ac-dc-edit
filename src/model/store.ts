@@ -418,6 +418,7 @@ export class EditorStore {
       // The top goes on solid and open cells alike; 255 is None.
       topTile: l.cells.topTile[i] === TOP_NONE ? { enabled: true, value: null } : tile(l.cells.topTile[i], true),
       topRot: { enabled: true, value: (l.cells.topRot[i] & 3) as QuarterTurns },
+      water: { enabled: !solid, value: l.cells.water[i] },
     };
     this.tool = "paint";
     this.changed();

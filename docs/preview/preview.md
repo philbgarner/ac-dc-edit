@@ -26,30 +26,30 @@ editor pins that value to 1 during creation to keep the framebuffer at exactly 3
     to Camera pitch. No turn passes. Ignored while paused, during a talk or when dead, and the keys while a field has
     focus. A right click without dragging still picks up floor items, on release.
 - **Turns.** Turning in place does not advance the trap simulation.
-- **Water.** Fluid from Water sources and `addFluid` moves once per turn (realtime idle ticks included), after the
-  turn's effects: first the level's sea rises or falls (section 6.4, `sea`), then open water sources add their levels
-  (never above an open drain's cap in its cell; a source with Run for (turns) closes on the turn of its last pour;
-  streams from sources set to Display as billboard, wall or ceiling are redrawn each turn from the sources that poured
-  and are not saved, so after a restore none shows until a source next pours), open drains remove the excess above their
-  cap from their own cell (up to their levels), then the flow steps; flow into a drain's cell can overshoot its cap
-  until the next turn (section 6.4, `drain`). Once the flow has settled, each connected pool of a flowing type is
-  levelled to one flat surface (the sim stops moving the last thin differences, which would otherwise show as a
-  staircase of drawn levels) and is drawn as voxel water: each cell a column at a whole level (7 per floor step), a flat
-  top, and a sharp plain-coloured cliff wherever a neighbour is lower. The top shows the fluid's texture for its level
-  range (Fluids panel, "Surface textures"), cycling through that band's flow frames every `frameMs` with a per-cell
-  offset and tinted by the band's glyph colour. Texture pixels under half alpha show the shade colour beneath at
-  `shadeOpacity`, or the floor when the shade is none; no textures = flat shade-colour blocks. Glyph pixels and cliffs
-  are opaque, and everything is lit like the floor. Each turn's change eases in over up to 350 ms, so columns tick up
-  level by level; a sea eases as one flat sheet. Where a flowing fluid pours over a cliff edge (onto a lower floor or
-  into a visible pit) and its surface drops at least its foam's `minDrop` levels onto a cell, that cell's top shows the
-  foam and a falling sheet runs down the cliff face between the two, scrolling the foam frames downward; once the fall
-  stops, both fade out over 600 ms. Pausing freezes the easing, the flow frames and the foam (frames and fade). Foam
-  isn't saved in checkpoints: after a restore it comes back on the next turn the fluid falls. Water stays across
-  revisits within the session and is saved in checkpoints (a restore brings it back exactly); restart starts dry.
-  Standing in it drowns the party once it is full (in a sea, once the water is over the camera), and acid burns (section
-  7.1 step 6). The debugger's Party card shows the party's cell's fluid ("water level 6/7 (0.85 steps)") and, on a level
-  with a sea, a Sea line with its fluid, its surface and where it is heading ("water at -1, heading for 0"). Edit mode
-  shows no water.
+- **Water.** Starting water (section 4.4) and fluid from Water sources and `addFluid` move once per turn (realtime idle
+  ticks included), after the turn's effects: first the level's sea rises or falls (section 6.4, `sea`), then open water
+  sources add their levels (never above an open drain's cap in its cell; a source with Run for (turns) closes on the
+  turn of its last pour; streams from sources set to Display as billboard, wall or ceiling are redrawn each turn from
+  the sources that poured and are not saved, so after a restore none shows until a source next pours), open drains
+  remove the excess above their cap from their own cell (up to their levels), then the flow steps; flow into a drain's
+  cell can overshoot its cap until the next turn (section 6.4, `drain`). Once the flow has settled, each connected pool
+  of a flowing type is levelled to one flat surface (the sim stops moving the last thin differences, which would
+  otherwise show as a staircase of drawn levels) and is drawn as voxel water: each cell a column at a whole level (7 per
+  floor step), a flat top, and a sharp plain-coloured cliff wherever a neighbour is lower. The top shows the fluid's
+  texture for its level range (Fluids panel, "Surface textures"), cycling through that band's flow frames every
+  `frameMs` with a per-cell offset and tinted by the band's glyph colour. Texture pixels under half alpha show the shade
+  colour beneath at `shadeOpacity`, or the floor when the shade is none; no textures = flat shade-colour blocks. Glyph
+  pixels and cliffs are opaque, and everything is lit like the floor. Each turn's change eases in over up to 350 ms, so
+  columns tick up level by level; a sea eases as one flat sheet. Where a flowing fluid pours over a cliff edge (onto a
+  lower floor or into a visible pit) and its surface drops at least its foam's `minDrop` levels onto a cell, that cell's
+  top shows the foam and a falling sheet runs down the cliff face between the two, scrolling the foam frames downward;
+  once the fall stops, both fade out over 600 ms. Pausing freezes the easing, the flow frames and the foam (frames and
+  fade). Foam isn't saved in checkpoints: after a restore it comes back on the next turn the fluid falls. Water stays
+  across revisits within the session and is saved in checkpoints (a restore brings it back exactly); a restart goes back
+  to the starting water. Standing in it drowns the party once it is full (in a sea, once the water is over the camera),
+  and acid burns (section 7.1 step 6). The debugger's Party card shows the party's cell's fluid ("water level 6/7 (0.85
+  steps)") and, on a level with a sea, a Sea line with its fluid, its surface and where it is heading ("water at -1,
+  heading for 0"). Edit mode shows no water.
 - **Click damages furniture.** A checkbox and a number field (damage per click, whole number, default 1) beside the
   Debug button. While ticked, a left click that would interact with destructible furniture (decorations, destructible
   signs, falling-block pieces) hits it for that much instead (`setClickDamage`, section 11.5): same reach as interact, a
