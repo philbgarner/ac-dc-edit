@@ -208,7 +208,7 @@ export function parseLevelFile(data: unknown): LevelFile {
   const enc: Partial<Record<keyof CellLayers, string>> = {};
   for (const [k, v] of Object.entries(l.cells)) {
     if (typeof v !== "string") fail(`cell layer ${k} is not a string`);
-    if (k === "solid" || k === "roomId" || k === "floorH" || k === "ceilH" || k === "floorTile" || k === "wallTile" || k === "ceilTile" || k === "floorRot" || k === "wallRot" || k === "ceilRot" || k === "topTile" || k === "topRot" || k === "water") enc[k] = v;
+    if (k === "solid" || k === "roomId" || k === "floorH" || k === "ceilH" || k === "floorTile" || k === "wallTile" || k === "ceilTile" || k === "floorRot" || k === "wallRot" || k === "ceilRot" || k === "topTile" || k === "topRot" || k === "water" || k === "topH") enc[k] = v;
   }
   let cells: CellLayers;
   try {
@@ -597,6 +597,7 @@ export function applyLevelImport(project: Project, file: LevelFile, plan: LevelI
     topTile: remap(file.level.cells.topTile, true),
     topRot: file.level.cells.topRot.slice(),
     water: file.level.cells.water.slice(),
+    topH: file.level.cells.topH.slice(),
   };
 
   const objects = structuredClone(file.level.objects).map((o) => {

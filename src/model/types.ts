@@ -46,9 +46,15 @@ export interface CellLayers {
    * Absent in older saves = 0.
    */
   water: Uint8Array;
+  /**
+   * How high the solid cell's top sits: 0 = automatic (the highest ceiling beside it), else 128 + a
+   * height in the steps of `ceilH` (+ lower, - higher), so 128 = the base ceiling (topHeightAt in
+   * src/model/cellTops.ts). Open cells hold 0. Absent in older saves = 0.
+   */
+  topH: Uint8Array;
 }
 
-export const LAYER_KEYS = ["solid", "roomId", "floorH", "ceilH", "floorTile", "wallTile", "ceilTile", "floorRot", "wallRot", "ceilRot", "topTile", "topRot", "water"] as const;
+export const LAYER_KEYS = ["solid", "roomId", "floorH", "ceilH", "floorTile", "wallTile", "ceilTile", "floorRot", "wallRot", "ceilRot", "topTile", "topRot", "water", "topH"] as const;
 export type LayerKey = (typeof LAYER_KEYS)[number];
 
 export const ROOM_TYPES = [
@@ -269,6 +275,8 @@ export interface Brush {
   topRot?: ToggleValue<RotationChoice>;
   /** Starting water in drawn levels (see CellLayers.water; 0 = dry), written on open cells by dig and floor brushes. Absent = disabled. */
   water?: ToggleValue<number>;
+  /** Height of the rock's top in the steps of `ceilH`, or null = automatic (see CellLayers.topH); written by wall brushes. Absent = disabled. */
+  topH?: ToggleValue<number | null>;
 }
 
 export interface ProjectMeta {

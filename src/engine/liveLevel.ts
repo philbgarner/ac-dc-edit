@@ -23,7 +23,7 @@ import { MAX_SKY_WALLS, SKY_CEIL } from "../model/sky";
 import { buildSkyTexture, type SkyImages } from "./skyTexture";
 import { DEFAULT_GRAPHICS, clampBumpAmount, clampCornerShading, tileLayers } from "../model/ops";
 import { toAtomicRotation } from "../model/cellRotation";
-import { capY, rockCapCells, topStackAt } from "../model/cellTops";
+import { capY, rockCapCells, topHeightAt, topStackAt } from "../model/cellTops";
 import { type ArtFacingOverride, artFacingOf, slideAnchorOf, slotQuarterTurnsOf, spriteQuarterTurnsOf, spriteRotationOf, displayOf, isBladeTrap, isShrine, slideDirectionOf, swayEnabled, swayHopsOf } from "../traps/registry";
 import { decalWall, effectiveDisplay, footprintCells } from "../traps/target";
 import { blocksSightObject } from "../traps/furnitureSight";
@@ -562,7 +562,8 @@ export function writeLevelToOutputs(outputs: DungeonOutputs, level: Level): void
  * level default → pack role, topStackAt) to a stack gets it as `top` paint, with `topRotation`.
  * atomic-core draws a cap only where `top` is present (this editor never passes the renderer's own
  * `topTile` default), so a cell that resolves to None gets no `top` and no cap. The pack role is
- * `atlas.topTile`; without an atlas (tests) it is `opts.packTop`.
+ * `atlas.topTile`; without an atlas (tests) it is `opts.packTop`. Rock that was given a height (the
+ * topH layer) also gets `topHeight`, with or without a top texture.
  */
 export function surfacePaintFor(level: Level, tiles: string[][], atlas?: AtlasBundle, opts: { illusions?: boolean; packTop?: string } = {}): Map<string, SurfacePaintTarget> {
   const { solid, floorTile, wallTile, ceilTile, floorRot, wallRot, ceilRot, topRot } = level.cells;
@@ -582,6 +583,7 @@ export function surfacePaintFor(level: Level, tiles: string[][], atlas?: AtlasBu
     let paint: SurfacePaintTarget;
     const top = topStackAt(level, tiles, i, packTop, exists) ?? undefined;
     const topRotation = top ? toAtomicRotation(topRot?.[i] ?? 0) : 0;
+    const topHeight = topHeightAt(level, i);
     if (solid[i]) paint = { wall: name(wallTile[i], "wallTile"), wallRotation: toAtomicRotation(wallRot[i]), top, topRotation };
     else {
       const ceilStack = name(ceilTile[i], "ceilTile");
@@ -599,6 +601,8 @@ export function surfacePaintFor(level: Level, tiles: string[][], atlas?: AtlasBu
     }
     // Drops empty stacks and zero turns (atomic-core treats a turn key set to undefined as a change it doesn't redraw).
     const entries = Object.entries(paint).filter(([, v]) => v);
+    // A height of 0 is the base ceiling, not "none".
+    if (topHeight !== null) entries.push(["topHeight", topHeight]);
     if (!entries.length) continue;
     const x = i % level.width;
     out.set(`${x},${(i - x) / level.width}`, Object.fromEntries(entries));
@@ -649,6 +653,7 @@ export function samePaint(a: SurfacePaintTarget, b: SurfacePaintTarget): boolean
     sameLayers(a.top, b.top) &&
     sameLayers(a.skyPanels, b.skyPanels) &&
     (a.topRotation ?? 0) === (b.topRotation ?? 0) &&
+    (a.topHeight ?? null) === (b.topHeight ?? null) &&
     (a.floorRotation ?? 0) === (b.floorRotation ?? 0) &&
     (a.wallRotation ?? 0) === (b.wallRotation ?? 0) &&
     (a.ceilRotation ?? 0) === (b.ceilRotation ?? 0)
@@ -2119,6 +2124,8 @@ export async function createLiveLevel(opts: LiveLevelOptions): Promise<LiveLevel
     // Edit: solid caps always (they replace the rock lid), open caps behind the Tops toggle
     // (setTopsVisible). Preview: both, unless Graphics "Draw tops in play" is off (setTopsDrawn).
     topVisibility: mode === "edit" ? { solid: true, open: false } : { solid: opts.graphics?.drawTops !== false, open: opts.graphics?.drawTops !== false },
+    // The rock lids stand at the same heights as caps, so they need the sides between them too.
+    allTopSides: mode === "edit",
     tileSize: TILE_SIZE,
     ceilingHeight: CEILING_HEIGHT,
     offsetFactor: OFFSET_FACTOR,

@@ -114,6 +114,8 @@ const SURFACE_ROT_TITLE = "Turns the texture clockwise as seen looking at it. Ra
 export default function BrushPanel({ store, atlas }: { store: EditorStore; atlas: AtlasBundle | null }) {
   const b = store.brush;
   const water = b.water ?? { enabled: false, value: FLUID_LEVELS_PER_STEP };
+  const topH = b.topH ?? { enabled: false, value: 0 };
+  const autoTop = topH.enabled && topH.value === null;
   const openSky = b.ceilH.enabled && b.ceilH.value === SKY_CEIL;
   const rooms = Object.values(store.level.rooms);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -176,6 +178,21 @@ export default function BrushPanel({ store, atlas }: { store: EditorStore; atlas
                 <IntInput value={water.value} unset={!water.enabled} min={0} max={MAX_START_WATER} onChange={(value) => store.updateBrush({ water: { enabled: true, value } })} />
               </span>
             </div>
+          </>
+        )}
+        {wallMode && (
+          <>
+            <div className={base.palGroup}>Height</div>
+            <div className={styles.brushHeights}>
+              <span title="How high the top of the rock sits, in the steps of a ceiling height: + lowers it, - raises it; 6 steps = one cell. Paint the ceiling height of the cells beside it to line them up. Where it stands over its neighbours its sides show the wall texture. Unticked = leave it alone">
+                <Checkbox label="Ceiling" checked={topH.enabled} onChange={(on) => store.updateBrush({ topH: { value: topH.value ?? 0, enabled: on } })} />
+                {!autoTop && <IntInput value={topH.value ?? 0} unset={!topH.enabled} min={-MAX_HEIGHT_STEPS} max={MAX_HEIGHT_STEPS} onChange={(value) => store.updateBrush({ topH: { enabled: true, value } })} />}
+              </span>
+            </div>
+            <Checkbox
+              label="Automatic" checked={autoTop} title="The top of the rock follows the highest ceiling beside it, as it does until you give it a height"
+              onChange={(on) => store.updateBrush({ topH: { enabled: true, value: on ? null : 0 } })}
+            />
           </>
         )}
         <div className={base.palGroup}>Textures and rotation</div>

@@ -242,6 +242,18 @@ describe("cell tops", () => {
     expect(out.level.defaultTextures).toEqual({ topTile: null });
   });
 
+  it("a rock top height goes through a level file; a file without the layer loads automatic", () => {
+    const src = proj();
+    src.levels[0].cells.topH[3] = 120;
+    const dst = createProject();
+    dst.levels = [createLevel("Other", 8, 8)];
+    const file = through(src, "a");
+    expect(applyLevelImport(dst, file, planLevelImport(dst, file, new Set())).level.cells.topH[3]).toBe(120);
+    const json = JSON.parse(levelFileToJson(exportLevelFile(src, "a")));
+    delete json.level.cells.topH;
+    expect(levelFileFromJson(JSON.stringify(json)).level.cells.topH.every((v) => v === 0)).toBe(true);
+  });
+
   it("starting water goes through a level file; a file without the layer loads dry", () => {
     const src = proj();
     src.levels[0].cells.water[3] = 21;

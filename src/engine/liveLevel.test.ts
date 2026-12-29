@@ -14,8 +14,8 @@ import type { ObjectPlacement } from "atomic-core";
 import { baseTint, itemLook, placedItemEffects, placedItemTint, setPlacementTint, retilePlacement, uprightSignature, usablePartySprite as usableParty, type PinnedPlacement } from "./liveLevel";
 import { applyPreviewRules, firstPersonView, hasScale, scaleOf, withoutObjects, ceilingOffsetY, facingToYaw, pinnedYaw, revealHidden, samePaint, CEILING_CELLS, decalFaces, doorHasOpenSprite, doorPaneTile, doorRecordsFor, doorStateChanged, doorYaw, syncBillboardAtlas, syncBillboardPicks, syncDetachedOverlays, syncDoorPicks, groundOffsetY, PARTY_SPRITE_ID, partyFlashBlank, partyPose, usablePartySprite, objectsToPlacements, middleOffsetY, setCellBlocked, setIllusion, sinkPitFloors, slideVector, slotFace, surfacePaintFor, surfaceRotation, writeLevelToOutputs } from "./liveLevel";
 import { DEFAULT_BACKGROUND, PALETTE } from "../palette";
-import { capCells } from "atomic-core";
-import { CAP_CEILING_HEIGHT, CAP_STEP, capY } from "../model/cellTops";
+import { capCells, capSides } from "atomic-core";
+import { CAP_CEILING_HEIGHT, CAP_STEP, capY, topHeightAt } from "../model/cellTops";
 import { CEILING_HEIGHT, OFFSET_FACTOR, TILE_SIZE } from "./liveLevel";
 import { BLANK_SPRITE, spriteForObject, type AtlasBundle } from "./placeholderAtlas";
 import { exportGame } from "../export/exportGame";
@@ -590,6 +590,35 @@ describe("surfacePaintFor cell tops", () => {
     const caps = capCells(l.width, l.height, l.cells.solid, ceilOff, () => true, CEILING_HEIGHT, TILE_SIZE * OFFSET_FACTOR);
     for (const c of [...caps.solid, ...caps.open]) expect(capY(l, c.cx, c.cz), `${c.cx},${c.cz}`).toBeCloseTo(c.y, 6);
     expect(caps.solid.length + caps.open.length).toBe(l.width * l.height);
+  });
+  it("capY matches capCells for rock with its own height too", () => {
+    const { l } = setup();
+    l.cells.ceilH[cellIndex(l, 2, 2)] = -3;
+    l.cells.topH[cellIndex(l, 2, 1)] = 128 + 2;
+    l.cells.topH[cellIndex(l, 0, 0)] = 128 - 6;
+    const ceilOff = Uint8Array.from(l.cells.ceilH, (v, i) => (l.cells.solid[i] ? 128 : 128 + v));
+    const caps = capCells(l.width, l.height, l.cells.solid, ceilOff, () => true, CEILING_HEIGHT, TILE_SIZE * OFFSET_FACTOR, (x, z) => topHeightAt(l, cellIndex(l, x, z)));
+    for (const c of [...caps.solid, ...caps.open]) expect(capY(l, c.cx, c.cz), `${c.cx},${c.cz}`).toBeCloseTo(c.y, 6);
+  });
+  it("rock with a height gets topHeight paint, 0 included, with or without a top; samePaint sees it", () => {
+    const { p, l } = setup();
+    const i = cellIndex(l, 0, 0);
+    l.cells.topH[i] = 128;
+    expect(surfacePaintFor(l, p.tiles).get("0,0")).toMatchObject({ topHeight: 0 });
+    l.cells.topH[i] = 0;
+    expect(surfacePaintFor(l, p.tiles).get("0,0") ?? {}).not.toHaveProperty("topHeight");
+    expect(samePaint({ topHeight: 0 }, {})).toBe(false);
+    expect(samePaint({ topHeight: -2 }, { topHeight: -2 })).toBe(true);
+  });
+  it("atomic-core draws sides only down to lower neighbours", () => {
+    // Rock, rock, open; the middle rock stands at 5, the others at 3; the open cell's walls end at 4.
+    const y = [3, 5, 3];
+    const sides = capSides(3, 1, [1, 1, 0], (x) => y[x], () => 4, () => true, 3);
+    expect(sides.open).toEqual([]);
+    expect(sides.solid.filter((s) => s.cx === 1).map((s) => [s.dir, s.y0, s.y1])).toEqual([["north", 3, 5], ["south", 3, 5], ["west", 3, 5], ["east", 4, 5]]);
+    expect(sides.solid.filter((s) => s.cx === 0)).toEqual([]);
+    // An open cell's raised roof beside lower rock has one as well.
+    expect(capSides(2, 1, [1, 0], (x) => [2, 4][x], () => 4, () => true, 4).open.map((s) => [s.cx, s.dir, s.y0, s.y1])).toEqual([[1, "west", 2, 4]]);
   });
 });
 

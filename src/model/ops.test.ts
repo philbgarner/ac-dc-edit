@@ -12,7 +12,7 @@ import { clampBumpAmount, clampClickRange, clampCornerShading, createProject, DE
 import { atlasCatalogue, ITEM_FRAME_NAMES } from "./quality";
 import type { Brush, Level } from "./types";
 import { LAYER_KEYS } from "./types";
-import { TOP_NONE } from "./cellTops";
+import { TOP_NONE, topHeightAt } from "./cellTops";
 
 /** The item and tile art is not in the repository; these tests need its frame names. */
 const noArt = ITEM_FRAME_NAMES.length === 0;
@@ -531,6 +531,42 @@ describe("starting water", () => {
     paint(l, { water: { enabled: true, value: 5 } });
     fillSolid(l, at);
     expect(l.cells.water[i]).toBe(0);
+  });
+});
+
+describe("rock top height", () => {
+  const at = [{ x: 1, z: 1 }];
+  it("only wall brushes write it; digging and filling take it away; undo brings it back", () => {
+    const l = createLevel("L", 4, 4);
+    const i = cellIndex(l, 1, 1);
+    applyBrush(l, at, dig({ mode: "floor", topH: { enabled: true, value: -4 } }));
+    expect(topHeightAt(l, i)).toBeNull();
+    applyBrush(l, at, dig({ mode: "wall", topH: { enabled: true, value: -4 } }));
+    expect(topHeightAt(l, i)).toBe(-4);
+    applyBrush(l, at, dig({ mode: "wall" })); // unticked: left alone
+    expect(topHeightAt(l, i)).toBe(-4);
+    const patch = applyBrush(l, at, dig({ topH: { enabled: true, value: -4 } }))!;
+    expect(l.cells.topH[i]).toBe(0);
+    applyPatch(l, { label: "dig", levelId: l.id, cells: patch }, "undo");
+    expect(topHeightAt(l, i)).toBe(-4);
+    applyBrush(l, at, dig({ mode: "wall", topH: { enabled: true, value: null } }));
+    expect(topHeightAt(l, i)).toBeNull();
+  });
+
+  it("goes through a project file; an older one loads automatic, with the brush off", () => {
+    const p = createProject();
+    p.levels[0].cells.topH[0] = 128 - 4;
+    p.brushes[0] = { ...p.brushes[0], topH: { enabled: true, value: null } };
+    const json = projectToJson(p);
+    const back = projectFromJson(json);
+    expect(back.levels[0].cells.topH[0]).toBe(124);
+    expect(back.brushes[0].topH).toEqual({ enabled: true, value: null });
+    const old = JSON.parse(json);
+    for (const l of old.levels) delete l.cells.topH;
+    for (const b of old.brushes) delete b.topH;
+    const loaded = projectFromJson(JSON.stringify(old));
+    expect(loaded.levels[0].cells.topH.every((v) => v === 0)).toBe(true);
+    expect(loaded.brushes[0].topH).toEqual({ enabled: false, value: 0 });
   });
 });
 

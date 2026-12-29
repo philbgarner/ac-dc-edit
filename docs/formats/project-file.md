@@ -16,7 +16,7 @@ interface SerializedProject {
   skies?: SkyDef[];      // v15; the images are PNG data URLs, so a detailed sky adds 0.5 to 1 MB
   startLevelId: string;
   levels: Array<Omit<Level, "cells"> & {
-    cells: Record<LayerKey, string>; // base64; floorRot/wallRot/ceilRot added in project 13 (absent = zeros); topTile/topRot/water optional, no version bump (absent = zeros)
+    cells: Record<LayerKey, string>; // base64; floorRot/wallRot/ceilRot added in project 13 (absent = zeros); topTile/topRot/water/topH optional, no version bump (absent = zeros)
   }>;
 }
 ```

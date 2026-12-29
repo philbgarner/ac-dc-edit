@@ -61,6 +61,7 @@ interface Brush {
   topTile?:  { enabled: boolean; value: string[] | null }; // top texture: a stack ([] = level default), or null = None; absent = disabled
   topRot?:   { enabled: boolean; value: 0 | 1 | 2 | 3 | "random" };
   water?:    { enabled: boolean; value: number }; // starting water, 0–252 drawn levels (0 = dry); absent = disabled
+  topH?:     { enabled: boolean; value: number | null }; // rock top height in ceiling steps, or null = automatic; absent = disabled
 }
 ```
 
@@ -71,9 +72,14 @@ interface Brush {
 - **Textures.** One line per surface (Floor, Ceiling, Wall, Top): **keep**, **level default** (an enabled empty
   stack), **none** (Top only) or its layers ("2 layers", listed under the line to pick, reorder and remove), a **+**
   that adds a layer, and the rotation. **keep** remembers the layers; choosing them again brings them back.
-- **Heights.** Height settings apply in `dig` and `floor` modes only. **Open sky** paints cells with no ceiling (`ceilH`
-  -128): the level's sky shows above them (section 4.6d). Unticking it paints a normal ceiling. While a paint tool is
-  active the map tints the sky cells, and the status line reads "ceil sky" over one.
+- **Heights.** Floor and ceiling heights apply in `dig` and `floor` modes only. **Open sky** paints cells with no
+  ceiling (`ceilH` -128): the level's sky shows above them (section 4.6d). Unticking it paints a normal ceiling. While a
+  paint tool is active the map tints the sky cells, and the status line reads "ceil sky" over one.
+- **Rock height.** In `wall` mode, **Ceiling** sets how high the top of the rock sits, in the same steps as a ceiling
+  height: + lowers it, - raises it. Give rock the ceiling height of the room beside it and their tops line up. Where a
+  top stands over its neighbours its sides show the cell's wall texture, also from inside, over the walls around open
+  sky. **Automatic** goes back to following the highest ceiling beside it, which all rock does until it is given a
+  height. The status line reads "top height -4". Digging the cell out, and filling with rock, make it automatic again.
 - **Starting water.** **Water** (`dig` and `floor` modes) sets how much water stands on the cells when the game starts,
   in drawn levels over each cell's own floor: 7 = one floor step, deep enough to drown in; 0 = dry; at most 252. The map
   shows it (section 4.2) and the status line reads "water 7". In play it stands as painted until the first turn, then

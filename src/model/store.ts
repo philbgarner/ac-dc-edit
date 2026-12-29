@@ -28,7 +28,7 @@ import { copyObjects, groupDelta, stampObjects, typeLabel, type ObjectClip } fro
 import { nextUnusedEvent, objectEvents, oppositeAction } from "../traps/linkEvents";
 import { isGate } from "../traps/gates";
 import type { QuarterTurns } from "./cellRotation";
-import { TOP_NONE } from "./cellTops";
+import { TOP_NONE, topHeightAt } from "./cellTops";
 import { isDefaultCoinLook, normaliseCoinLook, type CoinLook } from "./coins";
 import { normaliseMaxStep } from "./maxStep";
 import { normaliseRain, type RainSettings } from "./rain";
@@ -419,6 +419,7 @@ export class EditorStore {
       topTile: l.cells.topTile[i] === TOP_NONE ? { enabled: true, value: null } : tile(l.cells.topTile[i], true),
       topRot: { enabled: true, value: (l.cells.topRot[i] & 3) as QuarterTurns },
       water: { enabled: !solid, value: l.cells.water[i] },
+      topH: { enabled: solid, value: topHeightAt(l, i) },
     };
     this.tool = "paint";
     this.changed();

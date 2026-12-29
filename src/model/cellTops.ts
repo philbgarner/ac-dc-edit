@@ -10,7 +10,7 @@
  */
 import type { Level } from "./types";
 import { tileIndex, tileLayers } from "./ops";
-import { SKY_CEIL } from "./sky";
+import { MAX_HEIGHT_STEPS, SKY_CEIL } from "./sky";
 
 /** The cell `topTile` value for None (no cap, whatever the defaults say). */
 export const TOP_NONE = 255;
@@ -60,6 +60,23 @@ export function topIndexFor(tiles: string[][], layers: string[] | null): number 
   return layers === null ? TOP_NONE : topStackValue(tileIndex(tiles, layers));
 }
 
+/** A rock top height cleaned: whole ceiling steps within ±MAX_HEIGHT_STEPS, or null (automatic) for anything that isn't a finite number. */
+export function cleanTopHeight(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(-MAX_HEIGHT_STEPS, Math.min(MAX_HEIGHT_STEPS, Math.round(v))) + 0 : null;
+}
+
+/** The cell `topH` value for a rock top height: null = automatic. */
+export function topHeightByte(v: unknown): number {
+  const h = cleanTopHeight(v);
+  return h === null ? 0 : 128 + h;
+}
+
+/** The rock top height a solid cell `i` was given, in ceiling steps, or null when it is automatic (or the cell is open). */
+export function topHeightAt(level: Pick<Level, "cells">, i: number): number | null {
+  const v = level.cells.solid[i] ? (level.cells.topH?.[i] ?? 0) : 0;
+  return v === 0 ? null : cleanTopHeight(v - 128);
+}
+
 /** World Y of an open cell's ceiling (atomic-core's ceilingTopY for the byte writeLevelToOutputs writes); a sky cell counts as the base height. */
 function openCeilY(ceilH: number): number {
   if (ceilH === SKY_CEIL) return CAP_CEILING_HEIGHT;
@@ -69,13 +86,15 @@ function openCeilY(ceilH: number): number {
 
 /**
  * World Y of cell (x, z)'s top cap, mirroring atomic-core's capCells: an open cell's cap sits at
- * its own ceiling; a solid cell's at the highest ceiling among its N/S/W/E open neighbours, or at
- * the base ceiling when it has none.
+ * its own ceiling; a solid cell's at the height it was given (`topH`), else at the highest ceiling
+ * among its N/S/W/E open neighbours, or at the base ceiling when it has none.
  */
 export function capY(level: Pick<Level, "width" | "height" | "cells">, x: number, z: number): number {
   const { solid, ceilH } = level.cells;
   const i = z * level.width + x;
   if (!solid[i]) return openCeilY(ceilH[i]);
+  const own = topHeightAt(level, i);
+  if (own !== null) return openCeilY(own);
   let y = -Infinity;
   for (const [dx, dz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
     const nx = x + dx, nz = z + dz;
@@ -106,10 +125,12 @@ export function rockCapCells(
   return out;
 }
 
-/** Hover status suffix for cell `i`'s own top: " · top none", " · top a+b", or "" when it inherits. */
+/** Hover status suffix for cell `i`'s own top: " · top none", " · top a+b", or "" when it inherits; then " · top height -2" when rock was given one. */
 export function topStatus(level: Pick<Level, "cells">, tiles: string[][], i: number): string {
   const v = level.cells.topTile?.[i] ?? 0;
-  if (v === TOP_NONE) return " · top none";
+  const own = topHeightAt(level, i);
+  const height = own === null ? "" : ` · top height ${own}`;
+  if (v === TOP_NONE) return ` · top none${height}`;
   const stack = v > 0 ? tileLayers(tiles, v) : null;
-  return stack?.length ? ` · top ${stack.join("+")}` : "";
+  return (stack?.length ? ` · top ${stack.join("+")}` : "") + height;
 }

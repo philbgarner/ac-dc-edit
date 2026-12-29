@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyBrush, cellIndex, createLevel, defaultBrush } from "./ops";
-import { CAP_CEILING_HEIGHT, CAP_STEP, capY, rockCapCells, TOP_NONE, topIndexFor, topStackAt, topStatus } from "./cellTops";
+import { CAP_CEILING_HEIGHT, CAP_STEP, capY, rockCapCells, TOP_NONE, topHeightAt, topHeightByte, topIndexFor, topStackAt, topStatus } from "./cellTops";
 import type { Level } from "./types";
 
 /** A 6x6 level with a 2x2 room dug at (2..3, 2..3). */
@@ -136,6 +136,32 @@ describe("capY", () => {
     const l = createLevel("L", 3, 3);
     expect(capY(l, 1, 1)).toBe(CAP_CEILING_HEIGHT);
     expect(capY(l, 0, 0)).toBe(CAP_CEILING_HEIGHT);
+  });
+});
+
+describe("a rock top's own height", () => {
+  it("wins over the ceilings beside it; 0 is the base ceiling, not automatic", () => {
+    const l = room();
+    l.cells.ceilH[cellIndex(l, 2, 2)] = -2;
+    const i = cellIndex(l, 2, 1);
+    expect(topHeightAt(l, i)).toBeNull();
+    l.cells.topH[i] = topHeightByte(-5);
+    expect(capY(l, 2, 1)).toBe(CAP_CEILING_HEIGHT + 5 * CAP_STEP);
+    l.cells.topH[i] = topHeightByte(0);
+    expect(topHeightAt(l, i)).toBe(0);
+    expect(capY(l, 2, 1)).toBe(CAP_CEILING_HEIGHT);
+    l.cells.topH[i] = topHeightByte(null);
+    expect(capY(l, 2, 1)).toBe(CAP_CEILING_HEIGHT + 2 * CAP_STEP);
+    expect(topHeightByte(-999)).toBe(64);
+  });
+
+  it("means nothing on an open cell, and shows in the hover status", () => {
+    const l = room();
+    l.cells.topH[cellIndex(l, 2, 2)] = topHeightByte(-5);
+    l.cells.topH[cellIndex(l, 2, 1)] = topHeightByte(-5);
+    expect(capY(l, 2, 2)).toBe(CAP_CEILING_HEIGHT);
+    expect(topStatus(l, [], cellIndex(l, 2, 2))).toBe("");
+    expect(topStatus(l, [], cellIndex(l, 2, 1))).toBe(" · top height -5");
   });
 });
 

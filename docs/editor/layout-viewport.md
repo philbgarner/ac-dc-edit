@@ -42,8 +42,10 @@ geometry is drawn into the renderer's scene:
   above, drawn by atomic-core's top surface at the cell's cap height). A solid cell whose top resolves to None (cell →
   level default → pack role, `topStackAt` in `src/model/cellTops.ts`) keeps a dark instanced "rock" quad instead, so the
   view reads as a block map. The rock quad is an editing marker, not level content, but it sits in `renderer.scene`
-  (palette-checked). It sits at the same height a textured cap would (`capY`): the highest ceiling among the cell's
-  N/S/W/E open neighbours, or the base ceiling for a cell with none.
+  (palette-checked). It sits at the same height a textured cap would (`capY`): the height the rock was given
+  (section 4.4, Rock height), else the highest ceiling among the cell's N/S/W/E open neighbours, or the base ceiling for
+  a cell with none. Where a top stands higher than the one beside it, the sides between them show the wall texture
+  (atomic-core's cap sides), under rock quads as well.
 - **Tops (U).** The **Tops** button in the strip above the map, or the **U** key, also draws the open cells' tops (on
   the outside of their ceilings, at each cell's own ceiling height). It is off by default, Tilt follows the same toggle,
   and like Palette check it is kept across level switches and never saved. Open tops cover the floors and objects of the

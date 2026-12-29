@@ -9,6 +9,7 @@ import { applyAtlasThrown, ATLAS_THROW, atlasCatalogue, healingPotionEmpty, ITEM
 import { DEFAULT_GRAPHICS, defaultBrush, gameplayWithDefaults, isLevelDepth, normaliseBackground, normaliseDefaultTextures } from "./ops";
 import { clampAmbient } from "./lights";
 import { normalisePalette } from "../palette";
+import { cleanTopHeight, topHeightByte } from "./cellTops";
 import { cleanStartWater, isDefaultFluids, normaliseFluidLooks, normaliseFluids } from "./fluids";
 import { normaliseEffects } from "./spriteEffects";
 import { canHaveDeathEffect, normaliseDeathEffect } from "./deathEffects";
@@ -75,6 +76,8 @@ export function decodeCells(enc: Partial<Record<keyof CellLayers, string>>, widt
     topTile: raw("topTile"),
     topRot: raw("topRot").map((v) => v & 3),
     water: raw("water").map(cleanStartWater),
+    // 0 = automatic, else 128 + the height.
+    topH: raw("topH").map((v) => (v === 0 ? 0 : topHeightByte(v - 128))),
   };
 }
 
@@ -453,6 +456,9 @@ export function deserializeProject(data: SerializedProject): Project {
       brush.topTile = topToggle(brush.topTile);
       // Starting water (unversioned): absent in older brushes = disabled.
       brush.water = { enabled: brush.water?.enabled === true, value: cleanStartWater(brush.water?.value) };
+      // Rock top height (unversioned): absent in older brushes = disabled; null = automatic.
+      const topH: unknown = brush.topH?.value;
+      brush.topH = { enabled: brush.topH?.enabled === true, value: topH === null ? null : (cleanTopHeight(topH) ?? 0) };
       return brush;
     }),
     levels: data.levels.map((l) => {

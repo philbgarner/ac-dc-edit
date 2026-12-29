@@ -17,7 +17,7 @@ import type {
 import { LAYER_KEYS, PROJECT_VERSION } from "./types";
 import { cleanStartWater, FLUID_LEVELS_PER_STEP } from "./fluids";
 import { resolveRotation } from "./cellRotation";
-import { TOP_NONE, topStackValue } from "./cellTops";
+import { TOP_NONE, topHeightByte, topStackValue } from "./cellTops";
 import { DEFAULT_BACKGROUND, PALETTE, levelPalette, normaliseHex, normalisePalette, roomColor } from "../palette";
 import type { NewLevelSettings } from "./levelSettings";
 import { atlasCatalogue, ITEM_FRAME_NAMES } from "./quality";
@@ -48,6 +48,7 @@ export function createCells(width: number, height: number): CellLayers {
     topTile: new Uint8Array(n),
     topRot: new Uint8Array(n),
     water: new Uint8Array(n),
+    topH: new Uint8Array(n),
   };
 }
 
@@ -87,6 +88,7 @@ export function defaultBrush(): Brush {
     topTile: { enabled: false, value: [] },
     topRot: { enabled: false, value: 0 },
     water: { enabled: false, value: FLUID_LEVELS_PER_STEP },
+    topH: { enabled: false, value: 0 },
   };
 }
 
@@ -423,7 +425,7 @@ export interface CellPatch {
 }
 
 function emptyValues(): LayerValues {
-  return { solid: [], roomId: [], floorH: [], ceilH: [], floorTile: [], wallTile: [], ceilTile: [], floorRot: [], wallRot: [], ceilRot: [], topTile: [], topRot: [], water: [] };
+  return { solid: [], roomId: [], floorH: [], ceilH: [], floorTile: [], wallTile: [], ceilTile: [], floorRot: [], wallRot: [], ceilRot: [], topTile: [], topRot: [], water: [], topH: [] };
 }
 
 /** What a brush would write to cell `i` at (x, z), or null to leave it untouched. `seed` picks "random" rotations. */
@@ -432,7 +434,7 @@ function brushResult(cells: CellLayers, i: number, x: number, z: number, brush: 
   // The top texture goes on every cell under the brush, solid or open, in every mode.
   if (brush.topTile?.enabled) out.topTile = brush.topTile.value === null ? TOP_NONE : topStackValue(tileId(brush.topTile.value));
   if (brush.topRot?.enabled) out.topRot = resolveRotation(brush.topRot.value, x, z, seed);
-  if (brush.mode === "dig") out.solid = 0;
+  if (brush.mode === "dig") { out.solid = 0; out.topH = 0; } // an open cell's top is at its ceiling: filled in again, the rock is automatic
   else if (brush.mode === "wall") { out.solid = 1; out.water = 0; } // rock holds no water: digging it out again finds it dry
   else if (cells.solid[i]) return Object.keys(out).length ? out : null; // floor brush: only the top on solid cells
   if (brush.room.enabled) out.roomId = brush.room.value;
@@ -445,6 +447,7 @@ function brushResult(cells: CellLayers, i: number, x: number, z: number, brush: 
     if (brush.floorRot?.enabled) out.floorRot = resolveRotation(brush.floorRot.value, x, z, seed);
     if (brush.ceilRot?.enabled) out.ceilRot = resolveRotation(brush.ceilRot.value, x, z, seed);
   } else {
+    if (brush.topH?.enabled) out.topH = topHeightByte(brush.topH.value);
     if (brush.wallTile.enabled) out.wallTile = tileId(brush.wallTile.value);
     if (brush.wallRot?.enabled) out.wallRot = resolveRotation(brush.wallRot.value, x, z, seed);
   }
@@ -661,7 +664,7 @@ export function fillSolid(level: Level, cells: CellRef[]): CellPatch | null {
     level,
     cells
       .filter((c) => inBounds(level, c.x, c.z))
-      .map((c) => ({ idx: cellIndex(level, c.x, c.z), values: { solid: 1, roomId: 0, floorH: 0, ceilH: 0, water: 0 } })),
+      .map((c) => ({ idx: cellIndex(level, c.x, c.z), values: { solid: 1, roomId: 0, floorH: 0, ceilH: 0, water: 0, topH: 0 } })),
   );
 }
 
