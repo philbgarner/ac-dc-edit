@@ -23,11 +23,13 @@ export const MAX_PLACEMENTS_CAP = 200;
 export const LARGE_PLACEMENTS = 24;
 const MAX_COUNT = 3;
 const MAX_LARGE_COUNT = 60;
-/** Item kinds that may lie around in numbers; a key or a treasure keeps the small count. */
+/** Item kinds a plan adds one of at most, wherever it names them: in a container or on the floor. */
+const SINGLE_ITEMS: readonly string[] = ["key", "treasure"];
+/** Item kinds that may lie around in numbers. */
 const PLENTIFUL_ITEMS: readonly string[] = ["consumable", "junk"];
 /** One placement for this many open cells. */
 const CELLS_PER_PLACEMENT = { sparse: 12, moderate: 5, rich: 3 } as const;
-/** Of the copies of one piece of loot, this many hold the items named for it. */
+/** Of the copies of one piece of loot, this many hold the items named for it (a key or a treasure: the first only). */
 const COPIES_WITH_ITEMS = 3;
 const MAX_NEAR_HINTS = 4;
 const OBJECT_TEXT = 120;
@@ -304,6 +306,9 @@ export function parseDecoratePlan(raw: unknown, level: Level, project: Project, 
   // Additions.
   const ctx: RecipeCtx = { level, project, slots: { roomId: 0, floor: [], center: [], corner: [], wall: [], doorway: [] }, taken: takenCells(level), rng: seededRng(seed), avoid: request.theme.avoid };
   let budget = request.limits.max_placements;
+  const singles = new Set(project.items.filter((d) => SINGLE_ITEMS.includes(d.kind)).map((d) => d.id));
+  /** The keys and treasures added so far. */
+  const given = new Set<string>();
   const large = budget > LARGE_PLACEMENTS;
   const spreaders = new Map<number, ReturnType<typeof areaSpreader>>();
   const palette = levelPalette(level);
@@ -334,12 +339,13 @@ export function parseDecoratePlan(raw: unknown, level: Level, project: Project, 
 
     const itemKind = kind === "item" ? project.items.find((d) => d.id === id)?.kind ?? "" : "";
     const plentiful = large && h?.near === undefined && (kind !== "item" || PLENTIFUL_ITEMS.includes(itemKind));
-    const count = kind === "recipe" ? 1 : clamp(toInt(a.count) || 1, 1, plentiful ? MAX_LARGE_COUNT : MAX_COUNT);
+    const count = kind === "recipe" ? 1 : clamp(SINGLE_ITEMS.includes(itemKind) ? 1 : toInt(a.count) || 1, 1, plentiful ? MAX_LARGE_COUNT : MAX_COUNT);
     const strength = clampStrength(toInt(a.strength) || 2);
     const name = kind === "decoration" ? cut(a.name, 40) : "";
     if (typeof a.name === "string" && existingNames.has(a.name.trim().toLowerCase()) && a.name.trim() !== "") {
       return warn(`would duplicate an existing ${a.name.trim().slice(0, 40)}`);
     }
+    if (kind === "item" && given.has(id)) return warn("already added; a key or a treasure is added once");
     if (budget <= 0) return warn("over the placement limit");
     const n = Math.min(count, budget);
     ctx.slots = roomSlots(level, room);
@@ -371,6 +377,7 @@ export function parseDecoratePlan(raw: unknown, level: Level, project: Project, 
         ctx.taken.add(cell.z * level.width + cell.x);
         const o: PlacedObject = { id: newId("obj"), kind: "item", x: cell.x, z: cell.z, facing: 0, props: { ...itemObjectProps(project, id), ...(note ? { notes: note } : {}) } };
         addRow(room, def?.name || id, { objects: [o], links: [], cells: [cell.z * level.width + cell.x] });
+        if (singles.has(id)) given.add(id);
         placed++;
       }
     } else {
@@ -380,11 +387,13 @@ export function parseDecoratePlan(raw: unknown, level: Level, project: Project, 
       if (kind === "decoration" && name) extra.name = name;
       if (kind === "loot") extra.itemIds = (Array.isArray(a.items) ? a.items : []).filter((x): x is string => typeof x === "string" && catalogIds.item.has(x)).slice(0, 3);
       for (let k = 0; k < n; k++) {
-        const props = k < COPIES_WITH_ITEMS || !extra.itemIds ? extra : { ...extra, itemIds: [] };
+        const holds = k < COPIES_WITH_ITEMS && Array.isArray(extra.itemIds) ? (extra.itemIds as string[]).filter((x, j, all) => !singles.has(x) || (!given.has(x) && all.indexOf(x) === j)) : [];
+        const props = kind === "loot" ? { ...extra, itemIds: holds } : extra;
         // Monsters keep away from each other whatever their type; other things only from their own.
         const group = kind === "monster" ? "monster" : id;
         const r = placeSimple(ctx, kind, id, h, props, spread ? (where, blocks) => spread.pick(group, where, blocks) : undefined);
         if ("error" in r) { failed(r.error); break; }
+        for (const x of holds) if (singles.has(x)) given.add(x);
         addRow(room, name ? `${id} "${name}"` : id, r);
         placed++;
       }

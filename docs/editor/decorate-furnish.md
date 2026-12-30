@@ -15,7 +15,7 @@ never overlap. Editor-only, like **From prompt…**.
   several passes.
 - **Big requests.** Above 24 placements barrow answers with kinds and counts of up to 60 (loot, consumables and junk;
   other items and `near:` hints stay at 3), raises the counts when the model stops short, and keeps monsters to a sixth.
-  Items named for a piece of loot go in its first 3 copies.
+  Items named for a piece of loot go in its first 3 copies. Of a key or a treasure, a plan adds only one.
 - **What is sent.** Each ticked room's name, type, description, open-cell count, connections to the other ticked rooms
   (from the room graph, else from touching cells), whether its text may change, and its valid placement hints (`center`,
   `corner`, `wall`, `doorway`, `floor`, and `near:<object id>` for up to 4 existing objects in or within 2 cells of it).

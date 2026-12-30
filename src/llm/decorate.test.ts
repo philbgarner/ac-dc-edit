@@ -193,22 +193,22 @@ describe("parseDecoratePlan", () => {
       [
         { room: 1, kind: "monster", id: "goblin", hint: "near:ogre", count: 2, note: "guards" },
         { room: 2, kind: "monster", id: "skeleton", hint: "wall" },
-        { room: 1, kind: "loot", id: "chest", hint: "corner", items: ["key1", "nope", "pot1"] },
+        { room: 1, kind: "loot", id: "chest", hint: "corner", items: ["pot1", "nope", "key1", "key1"] },
         { room: 3, kind: "recipe", id: "plate-opens-pit", strength: 3 },
-        { room: 2, kind: "item", id: "key1", hint: "floor", note: "dropped" },
+        { room: 2, kind: "item", id: "pot1", hint: "floor", note: "dropped" },
       ],
       [{ id: 1, name: "Gatehouse", type: "hall", description: "Bones." }],
     ), level, p, request, 7);
     expect(prop).toMatchObject({ levelId: level.id, source: "decorate", title: "Decorate Keep", notes: "n" });
     expect(prop.rows.map((r) => [r.key, r.roomId, r.label])).toEqual([
-      ["d0", 1, "goblin"], ["d1", 1, "goblin"], ["d2", 2, "skeleton"], ["d3", 1, "chest"], ["d4", 3, "Pit trap (strength 3)"], ["d5", 2, "Gold key"],
+      ["d0", 1, "goblin"], ["d1", 1, "goblin"], ["d2", 2, "skeleton"], ["d3", 1, "chest"], ["d4", 3, "Pit trap (strength 3)"], ["d5", 2, "Fire potion"],
     ]);
     expect(prop.rows[0].objects[0].props).toMatchObject({ type: "goblin", notes: "guards", sprite: "ascii/111" });
-    expect(prop.rows[3].objects[0].props.itemIds).toEqual(["key1", "pot1"]);
+    expect(prop.rows[3].objects[0].props.itemIds).toEqual(["pot1", "key1"]);
     const pit = prop.rows[4];
     expect(pit.objects.map((o) => o.trapType)).toEqual(["pressurePlate", "pit"]);
     expect(pit.links).toHaveLength(1);
-    expect(prop.rows[5].objects[0]).toMatchObject({ kind: "item", props: { itemId: "key1", sprite: "ascii/036", notes: "dropped" } });
+    expect(prop.rows[5].objects[0]).toMatchObject({ kind: "item", props: { itemId: "pot1", notes: "dropped" } });
     expect(prop.roomText).toEqual([{ roomId: 1, name: "Gatehouse", type: "hall", description: "Bones.", checked: true }]);
     expect(prop.warnings).toEqual([]);
     // Goblins stand next to Grull.
@@ -439,19 +439,22 @@ describe("large requests", () => {
     expect(roomStaysOpen(l, 1, new Set(blocked))).toBe(true);
   });
 
-  it("puts named items in the first copies only, and keeps keys and near hints to 3", () => {
+  it("puts named items in the first copies only, a key or treasure in one place, and keeps near hints to 3", () => {
     const { l, p, request } = crypt();
     l.objects.push({ id: "altar", kind: "decoration", x: 2, z: 3, facing: 0, props: { type: "altar" } });
     const near = buildDecorateRequest(l, p, { ...OPTS, maxPlacements: 60, roomIds: [1] }).request;
     const prop = parseDecoratePlan(plan([
-      { room: 1, kind: "loot", id: "urn", count: 10, items: ["key1"] },
+      { room: 1, kind: "loot", id: "urn", count: 10, items: ["key1", "pot1"] },
       { room: 1, kind: "item", id: "key1", count: 10 },
       { room: 1, kind: "loot", id: "chest", hint: "near:altar", count: 10 },
     ]), l, p, near, 7);
     expect(request.limits.max_placements).toBe(60);
     const objects = prop.rows.flatMap((r) => r.objects);
-    expect(objects.filter((o) => o.props.type === "urn").map((o) => (o.props.itemIds as string[]).length)).toEqual([1, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
-    expect(objects.filter((o) => o.kind === "item")).toHaveLength(3);
+    expect(objects.filter((o) => o.props.type === "urn").map((o) => (o.props.itemIds as string[]).length)).toEqual([2, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
+    expect(objects.filter((o) => o.kind === "item")).toHaveLength(0);
+    expect(prop.warnings).toEqual(["addition 2: already added; a key or a treasure is added once"]);
+    const floor = parseDecoratePlan(plan([{ room: 1, kind: "item", id: "key1", count: 10 }, { room: 1, kind: "loot", id: "urn", count: 2, items: ["key1"] }]), l, p, near, 7).rows.flatMap((r) => r.objects);
+    expect(floor.map((o) => o.props.itemId ?? o.props.itemIds)).toEqual(["key1", [], []]);
     expect(objects.filter((o) => o.props.type === "chest")).toHaveLength(3);
   });
 });
