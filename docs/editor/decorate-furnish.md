@@ -8,16 +8,23 @@ request's `decorations` list is always empty, and a decoration in a reply is dro
 health check, failure messages and Cancel as **From prompt…**. It is disabled while a proposal is open, so two proposals
 never overlap. Editor-only, like **From prompt…**.
 - **Fields.** **Prompt**, **Theme**, **Avoid** (a comma list that filters the catalogue sent and is checked again on the
-  reply), **Density**, **Difficulty**, **Max placements** (1–24, default 12: the most objects and traps the plan may
-  add), **Allow traps** (on: the nine trap recipes are offered) and **Seed**, plus a **Rooms** checklist of the level's
+  reply), **Density**, **Difficulty**, **Max placements** (1–200: the most objects and traps the plan may add; until you
+  type a number it is one per 12, 5 or 3 open cells of the ticked rooms for sparse, moderate or rich, at least 12),
+  **Allow traps** (on: the nine trap recipes are offered) and **Seed**, plus a **Rooms** checklist of the level's
   rooms with open cells. Up to 12 rooms go in one call (the first 12 by id are ticked); decorate a bigger level in
   several passes.
+- **Big requests.** Above 24 placements barrow answers with kinds and counts of up to 60 (loot, consumables and junk;
+  other items and `near:` hints stay at 3), raises the counts when the model stops short, and keeps monsters to a sixth.
+  Items named for a piece of loot go in its first 3 copies.
 - **What is sent.** Each ticked room's name, type, description, open-cell count, connections to the other ticked rooms
   (from the room graph, else from touching cells), whether its text may change, and its valid placement hints (`center`,
   `corner`, `wall`, `doorway`, `floor`, and `near:<object id>` for up to 4 existing objects in or within 2 cells of it).
   The existing objects in those rooms go along as fixed context (named monsters, NPCs and loot first, at most 40). A
   large request is trimmed (shorter notes, then no traps, then 20 objects, then shorter room descriptions); the modal
   lists what was trimmed. The model never sees cells: it names a room and a hint, and code picks a free cell.
+- **Open areas.** A room made of several spaces, such as a crypt's alcoves or a cavern's caves, is filled area by area,
+  the emptiest first, with monsters kept apart and the passages left clear. The areas are the peaks of each cell's
+  distance to the nearest wall (`src/llm/areas.ts`), so painted rooms of any shape work.
 - **Where things go.** Additions with a `wall`, `corner`, `center` or `floor` hint are placed by the furnishing placer
   (`src/llm/placer.ts`): spread along walls and corners rather than piled into one, different for each seed, with
   blocking pieces kept off the room's entrances and never cutting off part of the room. `near:` hints go to the free

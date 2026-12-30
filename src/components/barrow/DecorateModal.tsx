@@ -10,7 +10,7 @@ import { IntInput, TextInput } from "../controls/Inputs";
 import BarrowSettingsFields from "./BarrowSettingsFields";
 import { useBarrow } from "./useBarrow";
 import { BarrowError, DECORATE_ROUTE, barrowDecorate, barrowErrorMessage } from "../../llm/barrowClient";
-import { MAX_DECORATE_ROOMS, MAX_PLACEMENTS_CAP, buildDecorateRequest, parseDecoratePlan, remapSampleReply, type DecorateOpts } from "../../llm/decorate";
+import { MAX_DECORATE_ROOMS, MAX_PLACEMENTS_CAP, buildDecorateRequest, parseDecoratePlan, remapSampleReply, suggestedPlacements, type DecorateOpts } from "../../llm/decorate";
 import type { Proposal } from "../../llm/proposal";
 import sampleResponse from "../../llm/fixtures/decorate-response.sample.json";
 import { Select } from "../controls/Select";
@@ -39,10 +39,11 @@ export default function DecorateModal({ store, onClose }: { store: EditorStore; 
   const [avoid, setAvoid] = useState("");
   const [density, setDensity] = useState<Density>("moderate");
   const [difficulty, setDifficulty] = useState<1 | 2 | 3>(2);
-  const [maxPlacements, setMaxPlacements] = useState(12);
+  const [typedPlacements, setMaxPlacements] = useState<number | null>(null); // null: suggested for the ticked rooms
   const [allowTraps, setAllowTraps] = useState(true);
   const [seed, setSeed] = useState(randomSeed);
   const [selected, setSelected] = useState<Set<number>>(() => new Set(roomRows.slice(0, MAX_DECORATE_ROOMS).map((r) => r.id)));
+  const maxPlacements = typedPlacements ?? suggestedPlacements(roomRows.reduce((n, r) => n + (selected.has(r.id) ? r.cells : 0), 0), density);
   const { settings, setSettings, health, healthOk, hasRoute, recheck } = useBarrow();
   const hasEndpoint = hasRoute(DECORATE_ROUTE);
   const [running, setRunning] = useState(false);
@@ -161,7 +162,7 @@ export default function DecorateModal({ store, onClose }: { store: EditorStore; 
           <Row label="Difficulty">
             <Select<1 | 2 | 3> value={difficulty} options={DIFFICULTIES} onChange={setDifficulty} />
           </Row>
-          <Row label="Max placements" title="The most objects and traps the plan may add">
+          <Row label="Max placements" title="The most objects and traps the plan may add; follows the density and the size of the ticked rooms until you type a number">
             <IntInput value={maxPlacements} min={1} max={MAX_PLACEMENTS_CAP} onChange={setMaxPlacements} />
           </Row>
           <Row label="Allow traps">

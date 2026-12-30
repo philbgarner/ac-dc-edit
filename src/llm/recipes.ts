@@ -251,6 +251,9 @@ function occupancyNow(ctx: RecipeCtx): Occupancy {
   return occ;
 }
 
+/** Would a blocking piece on this cell leave the way through the context's room clear, around what this run has placed? */
+export const spotKeepsWayClear = (ctx: RecipeCtx, c: CellRef): boolean => keepsWayClear(ctx.level, ctx.slots.roomId, occupancyNow(ctx).blocked, c);
+
 /** One spot in the context's room from the furnishing placer, or null when it finds none (or the hint is `doorway`). */
 export function placeByHint(ctx: RecipeCtx, key: string, kind: HintKind, blocks: boolean): PlacedSpot | null {
   if (kind === "doorway") return null;
@@ -262,6 +265,8 @@ export function placeByHint(ctx: RecipeCtx, key: string, kind: HintKind, blocks:
 /** One monster, decoration or loot in the room, at a free cell steered by the hint (a `doorway` hint becomes the kind's default). */
 export function placeSimple(
   ctx: RecipeCtx, kind: "decoration" | "monster" | "loot", type: string, hint: Hint | null, extraProps?: Record<string, unknown>,
+  /** Asked for the spot first, unless the hint is `near`. */
+  pick?: (kind: Exclude<HintKind, "doorway">, blocks: boolean) => PlacedSpot | null,
 ): Result {
   let effective: Hint = hint ?? { kind: SIMPLE_DEFAULT_HINT[kind] };
   if (effective.kind === "doorway") effective = { kind: SIMPLE_DEFAULT_HINT[kind] };
@@ -270,7 +275,7 @@ export function placeSimple(
   let cell: CellRef | null = null;
   let facing: Facing = 0;
   if (effective.near === undefined) {
-    const spot = placeByHint(ctx, type, effective.kind, blocks);
+    const spot = (effective.kind !== "doorway" && pick?.(effective.kind, blocks)) || placeByHint(ctx, type, effective.kind, blocks);
     if (spot) {
       cell = spot;
       if (kind === "decoration" && (effective.kind === "wall" || effective.kind === "corner")) facing = spot.facing;

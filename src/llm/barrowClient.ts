@@ -36,6 +36,8 @@ export interface DungeonGenerateRequest {
 export interface DungeonGenerateResponse { brief: unknown; warnings: string[]; meta: Record<string, unknown> }
 
 export const GENERATE_TIMEOUT_MS = 120_000;
+/** A big decoration plan takes a longer reply. */
+export const DECORATE_TIMEOUT_MS = 180_000;
 export const HEALTH_TIMEOUT_MS = 4_000;
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
@@ -128,7 +130,7 @@ export interface DecorateResponse { plan: unknown; warnings: string[]; meta: Rec
 export const DECORATE_ROUTE = "POST /v1/level/decorate";
 
 export async function barrowDecorate(settings: BarrowSettings, req: DecorateRequest, opts?: ClientOpts): Promise<DecorateResponse> {
-  const j = await barrowRequest(settings, "POST", "/v1/level/decorate", req, opts);
+  const j = await barrowRequest(settings, "POST", "/v1/level/decorate", req, { ...opts, timeoutMs: opts?.timeoutMs ?? DECORATE_TIMEOUT_MS });
   return { plan: j.plan, warnings: stringList(j.warnings), meta: isPlainObject(j.meta) ? j.meta : {} };
 }
 

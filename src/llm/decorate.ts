@@ -6,23 +6,40 @@ import { ROOM_TYPES, type CellRef, type Level, type PlacedObject, type Project, 
 import { newId } from "../model/ops";
 import { levelPalette } from "../palette";
 import { npcName } from "../traps/registry";
+import { openAreas } from "./areas";
 import type { DecorateRequest } from "./barrowClient";
 import { avoidTerms, decorateCatalog, isAvoided, itemObjectProps } from "./catalogue";
 import { outlineRule } from "./look";
 import { UNNAMED_ROOM, type Proposal, type ProposalRow, type RoomTextChange } from "./proposal";
-import { clampStrength, placeByHint, placeSimple, recipeById, resolveRecipe, type Placement, type RecipeCtx } from "./recipes";
-import { hintPoint, isOpen, parseHint, pickFree, roomSlots, seededRng, takenCells, type Hint } from "./slots";
+import type { PlacedSpot } from "./placer";
+import { clampStrength, placeByHint, placeSimple, recipeById, resolveRecipe, spotKeepsWayClear, type Placement, type RecipeCtx } from "./recipes";
+import { hintPoint, isOpen, parseHint, pickFree, roomSlots, seededRng, takenCells, type Hint, type HintKind } from "./slots";
 
 export const MAX_DECORATE_ROOMS = 12;
 export const MAX_CONTEXT_OBJECTS = 40;
 export const MAX_REQUEST_CHARS = 12_000;
-export const MAX_PLACEMENTS_CAP = 24;
+export const MAX_PLACEMENTS_CAP = 200;
+/** Above this many placements barrow sends few kinds with big counts, and tops them up. */
+export const LARGE_PLACEMENTS = 24;
+const MAX_COUNT = 3;
+const MAX_LARGE_COUNT = 60;
+/** Item kinds that may lie around in numbers; a key or a treasure keeps the small count. */
+const PLENTIFUL_ITEMS: readonly string[] = ["consumable", "junk"];
+/** One placement for this many open cells. */
+const CELLS_PER_PLACEMENT = { sparse: 12, moderate: 5, rich: 3 } as const;
+/** Of the copies of one piece of loot, this many hold the items named for it. */
+const COPIES_WITH_ITEMS = 3;
 const MAX_NEAR_HINTS = 4;
 const OBJECT_TEXT = 120;
 
 export interface DecorateOpts {
   prompt: string; seed: number; model: string; theme: string; avoid: string[];
   density: "sparse" | "moderate" | "rich"; difficulty: 1 | 2 | 3; maxPlacements: number; allowTraps: boolean; roomIds: number[];
+}
+
+/** The dialog's Max placements until it is typed in: enough for the rooms' open cells at that density. */
+export function suggestedPlacements(cells: number, density: DecorateOpts["density"]): number {
+  return clamp(Math.round(cells / CELLS_PER_PLACEMENT[density]), 12, MAX_PLACEMENTS_CAP);
 }
 
 type AdditionKind = "decoration" | "monster" | "loot" | "item" | "recipe";
@@ -136,6 +153,9 @@ export function buildDecorateRequest(level: Level, project: Project, opts: Decor
   const idSet = new Set(ids);
   const taken = takenCells(level);
   const connections = roomConnections(level, idSet);
+  const objects = contextObjects(level, idSet);
+  // barrow drops a hint to an object it wasn't told of (one just outside the sent rooms).
+  const sent = new Set(objects.map((o) => `near:${o.id}`));
   const rooms = ids.map((id) => {
     const room = level.rooms[id];
     return {
@@ -143,7 +163,7 @@ export function buildDecorateRequest(level: Level, project: Project, opts: Decor
       cells: openCellCount(level, id),
       connections: connections.get(id) ?? [],
       text_editable: UNNAMED_ROOM.test(room.name) && !room.description,
-      hints: roomHints(level, id, taken),
+      hints: roomHints(level, id, taken).filter((h) => !h.startsWith("near:") || sent.has(h)),
     };
   });
   const request: DecorateRequest = {
@@ -157,7 +177,7 @@ export function buildDecorateRequest(level: Level, project: Project, opts: Decor
       max_placements: clamp(Math.round(Number.isFinite(opts.maxPlacements) ? opts.maxPlacements : 12), 1, MAX_PLACEMENTS_CAP),
       preserve_existing: true, allow_new_traps: opts.allowTraps, allow_texture_changes: false,
     },
-    level: { name: level.name, width: level.width, height: level.height, rooms, objects: contextObjects(level, idSet) },
+    level: { name: level.name, width: level.width, height: level.height, rooms, objects },
     catalog: decorateCatalog(project, opts.avoid, opts.allowTraps),
   };
 
@@ -181,6 +201,60 @@ export function buildDecorateRequest(level: Level, project: Project, opts: Decor
 const DEFAULT_HINT: Readonly<Record<Exclude<AdditionKind, "recipe">, Hint>> = {
   monster: { kind: "center" }, loot: { kind: "corner" }, decoration: { kind: "wall" }, item: { kind: "floor" },
 };
+
+/**
+ * Spreads a room's additions over its open areas (areas.ts): each goes to one of the emptiest, those with fewest of
+ * its own kind first, so that every alcove gets something and none gets it all. Null in a room that is a single space.
+ */
+function areaSpreader(ctx: RecipeCtx, roomId: number) {
+  const { level } = ctx;
+  const w = level.width;
+  const key = (c: CellRef) => c.z * w + c.x;
+  const areas = openAreas(level, roomId).map((cells) => {
+    const keys = new Set(cells.map(key));
+    const mid = { x: cells.reduce((n, c) => n + c.x, 0) / cells.length, z: cells.reduce((n, c) => n + c.z, 0) / cells.length };
+    return { cells, keys, mid, kinds: new Map<string, number>() };
+  });
+  if (areas.length < 2) return null;
+  const { slots } = ctx;
+  const facing = new Map(slots.wall.map((s) => [key(s), s.facing]));
+  const corners = new Set(slots.corner.map(key));
+  const fullness = (a: (typeof areas)[number]) => a.cells.filter((c) => ctx.taken.has(key(c))).length / a.cells.length;
+  const inOrder = (kind: string) => areas
+    .map((a) => ({ a, v: (a.kinds.get(kind) ?? 0) / a.cells.length + fullness(a) + (ctx.rng() * 1.5) / a.cells.length }))
+    .sort((p, q) => p.v - q.v)
+    .map((e) => e.a);
+  /** Lower is better: the cells that fit the hint, in any order (for the middle of the area, the nearer the likelier). */
+  const misfit = (a: (typeof areas)[number], hint: HintKind, c: CellRef) => {
+    if (hint === "center") return Math.hypot(c.x - a.mid.x, c.z - a.mid.z) + ctx.rng() * 0.9;
+    const fits = hint === "corner" ? corners.has(key(c)) : hint === "wall" ? facing.has(key(c)) : true;
+    return (fits ? 0 : 1) + ctx.rng() * 0.5;
+  };
+  return {
+    /** A free spot for one more of `kind`, or null when every area is full. */
+    pick(kind: string, hint: HintKind, blocks: boolean): PlacedSpot | null {
+      for (const a of inOrder(kind)) {
+        const spot = a.cells
+          .filter((c) => !ctx.taken.has(key(c)))
+          .map((c) => ({ c, v: misfit(a, hint, c) }))
+          .sort((p, q) => p.v - q.v)
+          .find(({ c }) => !blocks || spotKeepsWayClear(ctx, c))?.c;
+        if (!spot) continue;
+        a.kinds.set(kind, (a.kinds.get(kind) ?? 0) + 1);
+        return { ...spot, facing: facing.get(key(spot)) ?? 2 };
+      }
+      return null;
+    },
+    /** The room's slots narrowed to one area, for a trap that builds itself round a spot. */
+    narrow(kind: string): RecipeCtx["slots"] {
+      const a = inOrder(kind)[0];
+      a.kinds.set(kind, (a.kinds.get(kind) ?? 0) + 1);
+      const inside = <T extends CellRef>(list: readonly T[]) => list.filter((c) => a.keys.has(key(c)));
+      const d2 = (c: CellRef) => (c.x - a.mid.x) ** 2 + (c.z - a.mid.z) ** 2;
+      return { ...slots, floor: inside(slots.floor), corner: inside(slots.corner), wall: inside(slots.wall), center: inside(slots.center).sort((p, q) => d2(p) - d2(q)) };
+    },
+  };
+}
 
 /** Validate barrow's decoration plan against the level and the request it answered, into a decorate Proposal. */
 export function parseDecoratePlan(raw: unknown, level: Level, project: Project, request: DecorateRequest, seed: number): Proposal {
@@ -230,6 +304,8 @@ export function parseDecoratePlan(raw: unknown, level: Level, project: Project, 
   // Additions.
   const ctx: RecipeCtx = { level, project, slots: { roomId: 0, floor: [], center: [], corner: [], wall: [], doorway: [] }, taken: takenCells(level), rng: seededRng(seed), avoid: request.theme.avoid };
   let budget = request.limits.max_placements;
+  const large = budget > LARGE_PLACEMENTS;
+  const spreaders = new Map<number, ReturnType<typeof areaSpreader>>();
   const palette = levelPalette(level);
   const addRow = (roomId: number, label: string, p: Placement) =>
     rows.push({ key: `d${rows.length}`, roomId, label, objects: p.objects.map((o) => outlineRule(o, project.items, palette)), links: p.links, checked: true });
@@ -256,7 +332,9 @@ export function parseDecoratePlan(raw: unknown, level: Level, project: Project, 
       }
     }
 
-    const count = kind === "recipe" ? 1 : clamp(toInt(a.count) || 1, 1, 3);
+    const itemKind = kind === "item" ? project.items.find((d) => d.id === id)?.kind ?? "" : "";
+    const plentiful = large && h?.near === undefined && (kind !== "item" || PLENTIFUL_ITEMS.includes(itemKind));
+    const count = kind === "recipe" ? 1 : clamp(toInt(a.count) || 1, 1, plentiful ? MAX_LARGE_COUNT : MAX_COUNT);
     const strength = clampStrength(toInt(a.strength) || 2);
     const name = kind === "decoration" ? cut(a.name, 40) : "";
     if (typeof a.name === "string" && existingNames.has(a.name.trim().toLowerCase()) && a.name.trim() !== "") {
@@ -265,12 +343,20 @@ export function parseDecoratePlan(raw: unknown, level: Level, project: Project, 
     if (budget <= 0) return warn("over the placement limit");
     const n = Math.min(count, budget);
     ctx.slots = roomSlots(level, room);
+    if (!spreaders.has(room)) spreaders.set(room, areaSpreader(ctx, room));
+    const spread = spreaders.get(room) ?? null;
     const failed = (error: string) => warnings.push(`addition ${i + 1} (${id}): ${error}`);
     let placed = 0;
 
     if (kind === "recipe") {
       const def = recipeById(id)!;
-      const r = resolveRecipe(ctx, id, h, strength);
+      // One trap to an area where the room has several; near a named object or on a doorway it goes where it was put.
+      const all = ctx.slots;
+      const steered = (h?.kind ?? def.defaultHint) === "doorway" || h?.near !== undefined;
+      if (spread && !steered) ctx.slots = spread.narrow("recipe");
+      let r = resolveRecipe(ctx, id, h, strength);
+      ctx.slots = all;
+      if ("error" in r && spread && !steered) r = resolveRecipe(ctx, id, h, strength);
       if ("error" in r) failed(r.error);
       else { addRow(room, `${def.label} (strength ${strength})`, r); placed++; }
     } else if (kind === "item") {
@@ -278,7 +364,8 @@ export function parseDecoratePlan(raw: unknown, level: Level, project: Project, 
       const note = cut(a.note, OBJECT_TEXT);
       for (let k = 0; k < n; k++) {
         const hint = h ?? DEFAULT_HINT.item;
-        const spot = hint.near === undefined && hint.kind !== "center" ? placeByHint(ctx, id, hint.kind, false) : null;
+        const spot = hint.near !== undefined ? null
+          : spread?.pick(id, hint.kind, false) ?? (hint.kind !== "center" ? placeByHint(ctx, id, hint.kind, false) : null);
         const cell = spot ?? pickFree(ctx.slots.center, hintPoint(level, ctx.slots, hint), ctx.taken, level.width, ctx.rng);
         if (!cell || !isOpen(level, cell.x, cell.z)) { failed("no free cell in this room"); break; }
         ctx.taken.add(cell.z * level.width + cell.x);
@@ -293,7 +380,10 @@ export function parseDecoratePlan(raw: unknown, level: Level, project: Project, 
       if (kind === "decoration" && name) extra.name = name;
       if (kind === "loot") extra.itemIds = (Array.isArray(a.items) ? a.items : []).filter((x): x is string => typeof x === "string" && catalogIds.item.has(x)).slice(0, 3);
       for (let k = 0; k < n; k++) {
-        const r = placeSimple(ctx, kind, id, h, extra);
+        const props = k < COPIES_WITH_ITEMS || !extra.itemIds ? extra : { ...extra, itemIds: [] };
+        // Monsters keep away from each other whatever their type; other things only from their own.
+        const group = kind === "monster" ? "monster" : id;
+        const r = placeSimple(ctx, kind, id, h, props, spread ? (where, blocks) => spread.pick(group, where, blocks) : undefined);
         if ("error" in r) { failed(r.error); break; }
         addRow(room, name ? `${id} "${name}"` : id, r);
         placed++;

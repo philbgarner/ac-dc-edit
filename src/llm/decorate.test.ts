@@ -6,8 +6,10 @@ import type { DecorateRequest } from "./barrowClient";
 import { decorateCatalog } from "./catalogue";
 import {
   MAX_CONTEXT_OBJECTS, buildDecorateRequest, contextObjects, objectRoom, parseDecoratePlan, remapSampleReply, roomConnections, roomHints,
-  type DecorateOpts,
+  suggestedPlacements, type DecorateOpts,
 } from "./decorate";
+import { openAreas } from "./areas";
+import { roomStaysOpen } from "./placer";
 import { takenCells } from "./slots";
 import sampleResponse from "./fixtures/decorate-response.sample.json";
 import sampleRequest from "./fixtures/decorate-request.sample.json";
@@ -154,7 +156,7 @@ describe("buildDecorateRequest", () => {
     const { request } = setup({ allowTraps: false, maxPlacements: 99 });
     expect(request.catalog.recipes).toEqual([]);
     expect(request.limits.allow_new_traps).toBe(false);
-    expect(request.limits.max_placements).toBe(24);
+    expect(request.limits.max_placements).toBe(99);
   });
   it("drops missing and empty rooms and cuts to 12", () => {
     const l = createLevel("Big", 40, 3);
@@ -381,5 +383,75 @@ describe("the request fixture", () => {
       { id: "item_p01", name: "Potion of healing", sprite: "", kind: "consumable", valueTier: 1, slots: 1 },
     ];
     expect(sampleRequest.catalog).toEqual(decorateCatalog(p, sampleRequest.theme.avoid, true));
+  });
+});
+
+it("hints only at objects it sends", () => {
+  // The ogre of room 1 is within 2 cells of the passage (room 4), which is sent alone.
+  const { level, request } = setup({ roomIds: [4] });
+  expect(roomHints(level, 4, takenCells(level))).toContain("near:ogre");
+  expect(request.level.rooms[0].hints.filter((h) => h.startsWith("near:"))).toEqual([]);
+});
+
+describe("large requests", () => {
+  /** A crypt of 12 alcoves (3x3) in room 1, joined by one-wide gaps, entered from room 2 at the top. */
+  function crypt() {
+    const l = createLevel("Crypt", 25, 14);
+    const open = (x: number, z: number, r = 1) => { l.cells.solid[z * 25 + x] = 0; l.cells.roomId[z * 25 + x] = r; };
+    for (let row = 0; row < 3; row++) {
+      for (let x = 1; x <= 15; x++) open(x, 3 + row * 4);
+      for (let k = 0; k < 4; k++) for (let z = 0; z < 3; z++) for (let x = 0; x < 3; x++) open(1 + k * 4 + x, 2 + row * 4 + z);
+    }
+    open(2, 5);
+    open(2, 9);
+    open(2, 1, 2);
+    l.rooms = { 1: { id: 1, name: "Ossuary", type: "crypt", color: "#fff" }, 2: { id: 2, name: "Stair", type: "none", color: "#fff" } };
+    const p = project(l);
+    const { request } = buildDecorateRequest(l, p, { ...OPTS, maxPlacements: 60, roomIds: [1] });
+    return { l, p, request };
+  }
+
+  it("suggests more placements for more cells and a higher density, within the cap", () => {
+    expect([suggestedPlacements(40, "moderate"), suggestedPlacements(429, "sparse"), suggestedPlacements(429, "moderate"), suggestedPlacements(429, "rich"), suggestedPlacements(5000, "rich")])
+      .toEqual([12, 36, 86, 143, 200]);
+  });
+
+  it("spreads big counts over every alcove, keeps the passages clear and the way open", () => {
+    const { l, p, request } = crypt();
+    const prop = parseDecoratePlan(plan([
+      { room: 1, kind: "loot", id: "urn", count: 24 },
+      { room: 1, kind: "loot", id: "sarcophagus", hint: "wall", count: 12 },
+      { room: 1, kind: "monster", id: "skeleton", hint: "center", count: 8 },
+    ]), l, p, request, 7);
+    expect(prop.warnings).toEqual([]);
+    expect(prop.rows).toHaveLength(44);
+    const objects = prop.rows.flatMap((r) => r.objects);
+    const areas = openAreas(l, 1).map((a) => new Set(a.map((c) => c.z * 25 + c.x)));
+    expect(areas).toHaveLength(12);
+    const per = (type: string) => areas.map((a) => objects.filter((o) => (type === "" || o.props.type === type) && a.has(o.z * 25 + o.x)).length);
+    expect(per("").reduce((n, k) => n + k, 0)).toBe(44);
+    expect(Math.min(...per(""))).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...per(""))).toBeLessThanOrEqual(5);
+    expect(Math.max(...per("skeleton"))).toBe(1);
+    const cells = objects.map((o) => o.z * 25 + o.x);
+    expect(new Set(cells).size).toBe(44);
+    const blocked = objects.filter((o) => o.kind === "loot").map((o) => o.z * 25 + o.x);
+    expect(roomStaysOpen(l, 1, new Set(blocked))).toBe(true);
+  });
+
+  it("puts named items in the first copies only, and keeps keys and near hints to 3", () => {
+    const { l, p, request } = crypt();
+    l.objects.push({ id: "altar", kind: "decoration", x: 2, z: 3, facing: 0, props: { type: "altar" } });
+    const near = buildDecorateRequest(l, p, { ...OPTS, maxPlacements: 60, roomIds: [1] }).request;
+    const prop = parseDecoratePlan(plan([
+      { room: 1, kind: "loot", id: "urn", count: 10, items: ["key1"] },
+      { room: 1, kind: "item", id: "key1", count: 10 },
+      { room: 1, kind: "loot", id: "chest", hint: "near:altar", count: 10 },
+    ]), l, p, near, 7);
+    expect(request.limits.max_placements).toBe(60);
+    const objects = prop.rows.flatMap((r) => r.objects);
+    expect(objects.filter((o) => o.props.type === "urn").map((o) => (o.props.itemIds as string[]).length)).toEqual([1, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
+    expect(objects.filter((o) => o.kind === "item")).toHaveLength(3);
+    expect(objects.filter((o) => o.props.type === "chest")).toHaveLength(3);
   });
 });
