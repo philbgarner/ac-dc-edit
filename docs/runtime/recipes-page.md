@@ -126,11 +126,28 @@ if (saved) {
 
 The `inventory` event (reason `"checkpoint"`) and the `hp`/`stat` events redraw the pack and the party as usual.
 
-**Per-level logic.** Use `levelchange` for music, titles or saving progress:
+**Your own music.** The runtime plays the music chosen in the editor. To play your own by the same areas and fights,
+pass `music: false` and follow the `music` event (section 11.10):
+
+```js
+Roguelike.load(src, {
+  music: false,
+  on: { music: (e) => myPlayer.play(e.battle ? "battle" : (e.area ?? "calm"), e.name) },
+});
+```
+
+**Credits.** Show the export's credit lines somewhere, such as on the title screen: they name the makers of its art and
+music.
+
+```js
+creditsBox.textContent = (game.bundle.credits ?? []).join("\n\n");
+```
+
+**Per-level logic.** Use `levelchange` for titles or saving progress:
 
 ```js
 game.on("levelchange", (e) => {
-  music.play(e.to === "crypt-level-id" ? "crypt.ogg" : "dungeon.ogg");
+  title.textContent = e.name;
   if (e.reason === "stairs") localStorage.setItem("checkpoint", e.to);
 });
 ```

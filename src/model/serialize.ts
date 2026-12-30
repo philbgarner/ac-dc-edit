@@ -15,6 +15,8 @@ import { normaliseEffects } from "./spriteEffects";
 import { canHaveDeathEffect, normaliseDeathEffect } from "./deathEffects";
 import { normaliseDialogue } from "./dialogue";
 import { normaliseLevelGraph } from "./roomGraph";
+import { normaliseLevelMusic, normaliseMusic } from "./music";
+import { normaliseObjectSounds, normaliseProjectSfx } from "./sfx";
 import { normaliseSounds } from "./sound";
 import { levelSky, normaliseSkies, normaliseSkyWalls } from "./sky";
 import { DEFAULT_DROPPED_FURNITURE, displayOf, getTrapType, isBladeTrap, isCheckpoint, MAGICAL_DEFAULT_TYPES, OLD_AXE_FRAME_DEFAULTS, REMOVED_TRAP_TYPES } from "../traps/registry";
@@ -182,7 +184,7 @@ export function legacyMagicalTraps(objects: readonly PlacedObject[]): PlacedObje
  * (each fix only fires on the old shape), so it is safe on every load. Never put flipWallFacing here.
  */
 export function migrateObjects(objects: PlacedObject[]): PlacedObject[] {
-  return objects.map((saved) => cleanNpcDialogue(cleanObjectDeathEffect(cleanObjectEffects(migrateObject(saved)))));
+  return objects.map((saved) => cleanNpcDialogue(cleanObjectSounds(cleanObjectDeathEffect(cleanObjectEffects(migrateObject(saved))))));
 }
 
 /** An NPC's `props.dialogue` cleaned to a `DialogueFlow` (the old line array, with text conditions, is converted to nodes; never throws). Charts from before `opening` also get their safe lines taken off Start here; see `takeSafeLinesOffStart`. Other objects unchanged (same reference). */
@@ -213,6 +215,14 @@ export function cleanObjectEffects(o: PlacedObject): PlacedObject {
   const { effects, ...rest } = o.props;
   const clean = normaliseEffects(effects);
   return { ...o, props: clean.length ? { ...rest, effects: clean } : rest };
+}
+
+/** An object's own sounds (`props.sounds`) cleaned with normaliseObjectSounds: absent stays absent, and sounds that clean to nothing are dropped. */
+export function cleanObjectSounds(o: PlacedObject): PlacedObject {
+  if (!o.props || !Object.prototype.hasOwnProperty.call(o.props, "sounds")) return o;
+  const { sounds, ...rest } = o.props;
+  const clean = normaliseObjectSounds(sounds);
+  return { ...o, props: clean ? { ...rest, sounds: clean } : rest };
 }
 
 /**
@@ -423,10 +433,11 @@ function normalisePackRef(v: unknown): TexturePackRef | undefined {
 }
 
 export function deserializeProject(data: SerializedProject): Project {
+  if ((data.format as string) === "Roguelike-project-zip") throw new Error("This JSON is part of a project zip: open the zip itself, which has its sounds and skies");
   if (data.format !== "Roguelike-project") throw new Error("Not a Roguelike project file");
   if (data.version > PROJECT_VERSION)
     throw new Error(`Project version ${data.version} is newer than this editor (${PROJECT_VERSION})`);
-  const { format: _format, fluids: rawFluids, coins: rawCoins, skies: rawSkies, sounds: rawSounds, texturePack: rawPack, ...rest } = data;
+  const { format: _format, fluids: rawFluids, coins: rawCoins, skies: rawSkies, sounds: rawSounds, sfx: rawSfx, music: rawMusic, texturePack: rawPack, ...rest } = data;
   // Fluid types (optional, unversioned): cleaned; absent when they equal the built-in table.
   const fluids = normaliseFluids(rawFluids);
   // Coin sprites (optional, unversioned): cleaned; absent when they equal the default.
@@ -435,6 +446,10 @@ export function deserializeProject(data: SerializedProject): Project {
   const skies = normaliseSkies(rawSkies);
   // Sounds (optional, unversioned): cleaned; absent when none is left.
   const sounds = normaliseSounds(rawSounds);
+  // Sound effects (optional, unversioned): cleaned; absent when none is left.
+  const sfx = normaliseProjectSfx(rawSfx);
+  // The music (optional, unversioned): cleaned, absent when no piece is left.
+  const music = normaliseMusic(rawMusic);
   const texturePack = normalisePackRef(rawPack);
   const project: Project = {
     ...rest,
@@ -442,6 +457,8 @@ export function deserializeProject(data: SerializedProject): Project {
     ...(isDefaultCoinLook(coins) ? {} : { coins }),
     ...(skies ? { skies } : {}),
     ...(sounds ? { sounds } : {}),
+    ...(sfx ? { sfx } : {}),
+    ...(music ? { music } : {}),
     ...(texturePack ? { texturePack } : {}),
     version: PROJECT_VERSION,
     graphics: { ...DEFAULT_GRAPHICS, ...rest.graphics },
@@ -471,7 +488,7 @@ export function deserializeProject(data: SerializedProject): Project {
       // Per-link trigger events: the trigger's old Event moves onto its links (unversioned).
       const { objects, links } = migrateLinkEvents(dropRemovedTraps({ objects: migrateObjects(l.objects), links: l.links ?? [] }));
       // A depth override is kept only when it's an integer 1..99 (absent = the level's position).
-      const { depth, defaultTextures, background, ambientLight, palette, fluidLooks, graph, skyId, skyWalls, hideOuterWalls, rain, maxStep, ...level } = l;
+      const { depth, defaultTextures, background, ambientLight, palette, fluidLooks, graph, skyId, skyWalls, hideOuterWalls, rain, maxStep, music: rawLevelMusic, ...level } = l;
       const dt = normaliseDefaultTextures(defaultTextures);
       const bg = normaliseBackground(background);
       // The colour palette (optional, unversioned): cleaned, or dropped when invalid so levelPalette falls back to VGA 16.
@@ -480,6 +497,7 @@ export function deserializeProject(data: SerializedProject): Project {
       const looks = normaliseFluidLooks(fluidLooks);
       // The generated room graph (optional, unversioned): cleaned, pruned to the level's rooms, dropped when nothing valid is left.
       const g = normaliseLevelGraph(graph, new Set(Object.keys(l.rooms ?? {}).map(Number)));
+      const levelMusic = normaliseLevelMusic(rawLevelMusic, music);
       return {
         ...level, cells, objects, links, ...(isLevelDepth(depth) ? { depth } : {}), ...(dt ? { defaultTextures: dt } : {}), ...(bg ? { background: bg } : {}),
         ...(clampAmbient(ambientLight) !== undefined ? { ambientLight: clampAmbient(ambientLight) } : {}),
@@ -487,6 +505,7 @@ export function deserializeProject(data: SerializedProject): Project {
         ...(levelSky(skies, { skyId }) ? { skyId } : {}), ...(normaliseSkyWalls(skyWalls) ? { skyWalls: normaliseSkyWalls(skyWalls) } : {}),
         ...(hideOuterWalls === true ? { hideOuterWalls } : {}), ...(normaliseRain(rain) ? { rain: normaliseRain(rain) } : {}),
         ...(normaliseMaxStep(maxStep) !== undefined ? { maxStep: normaliseMaxStep(maxStep) } : {}),
+        ...(levelMusic !== undefined ? { music: levelMusic } : {}),
       };
     }),
   };

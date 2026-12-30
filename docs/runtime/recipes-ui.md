@@ -52,10 +52,20 @@ modeSelect.onchange = (e) => game.setMode(e.target.value);
 speedSlider.oninput = (e) => game.setTickMs(Number(e.target.value)); // ms per turn
 ```
 
-Sound can't be toggled live yet. Pass `sound: false` or a different `volume` and reload. Scaling follows the container
-size automatically. `scale: "fit"` gives smooth (non-integer) scaling, and `"none"` keeps the view at 320×200 with no
-inline styles, so a page that already scales a wrapper (e.g. `transform: scale(3)` on an overscan div) can place it with
-its own CSS:
+The volumes can be changed live too. Don't pass `sound: false` for this: it turns the effects off for the whole game.
+
+```js
+effectsSlider.oninput = (e) => game.setVolume("effects", Number(e.target.value)); // 0 to 1
+musicSlider.oninput = (e) => game.setVolume("music", Number(e.target.value));
+muteBox.onchange = (e) => game.setMuted(e.target.checked);
+```
+
+Music starts at the first click or key press on the page, as browsers allow none before. A title screen with a Start
+button gives you that click.
+
+Scaling follows the container size automatically. `scale: "fit"` gives smooth (non-integer) scaling, and `"none"` keeps
+the view at 320×200 with no inline styles, so a page that already scales a wrapper (e.g. `transform: scale(3)` on an
+overscan div) can place it with its own CSS:
 
 ```css
 .sb-runtime-canvas { position: relative; left: 40px; top: 25px; } /* inside a 400×250 overscan area */

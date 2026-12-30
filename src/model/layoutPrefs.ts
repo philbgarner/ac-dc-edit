@@ -3,14 +3,15 @@
  * are open and the Place tab's Recent list. Editor-only state, kept in localStorage; never saved in the
  * project and never part of undo.
  */
-export const WORKSPACES = ["map", "rooms", "objects", "level", "project"] as const;
+export const WORKSPACES = ["map", "rooms", "objects", "level", "project", "audio"] as const;
 export type Workspace = (typeof WORKSPACES)[number];
-export const WORKSPACE_LABELS: Record<Workspace, string> = { map: "Map", rooms: "Rooms", objects: "Objects", level: "Level", project: "Project" };
+export const WORKSPACE_LABELS: Record<Workspace, string> = { map: "Map", rooms: "Rooms", objects: "Objects", level: "Level", project: "Project", audio: "Audio" };
 
 /** Every collapsible section and whether it starts open. */
 export const SECTION_DEFAULTS = {
   "objects.basics": true, "objects.triggers": true, "objects.gates": false, "objects.traps": false, "objects.other": false,
   "level.sky": false, "level.fluidLooks": false, "project.fineTuning": false, "project.fluids": false, "project.items": false, "project.coins": false,
+  "audio.sfx": true, "audio.music": true, "audio.files": false,
 } as const;
 export type SectionId = keyof typeof SECTION_DEFAULTS;
 

@@ -37,6 +37,9 @@ interface DeathEffect {
   params: Record<string, number | string | boolean>; // the type's settings; colours are lowercase "#rrggbb"
 }
 
+// props.sounds (optional): the object's own sounds, an ObjectSounds: an SfxDef per event id, and `ambient`
+// (section 11.10). Cleaned on load.
+
 // props.dialogue (NPCs only; section 5, "NPCs"): the whole conversation, as the flow chart editor draws it.
 interface DialogueFlow {
   lines: DialogueLine[];  // every line, at most 64; the `opening` ones, in this order, are Start's pins: the first of those whose condition holds plays

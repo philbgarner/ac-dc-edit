@@ -6,11 +6,13 @@
  * by user text (item ids, level ids and names) are Maps (or built with Object.fromEntries).
  */
 import { normaliseMaxStep } from "./maxStep";
+import { musicOf, normaliseLevelMusic } from "./music";
 import { normaliseRain } from "./rain";
 import type { CellLayers, ItemDef, Level, LevelDefaultTextures, Link, PlacedObject, Project, Room } from "./types";
 import { LEVEL_FILE_VERSION, LINK_ACTIONS, LINK_EVENTS, ROOM_TYPES } from "./types";
 import { decodeCells, dropRemovedTraps, encodeCells, migrateLinkEvents, legacyIllusionBlocks, legacyIllusionReveal, legacyMagicalTraps, legacyTrapScale, migrateObjects, type SerializedLevel } from "./serialize";
 import { normaliseItem } from "./items";
+import { MAX_SOUNDS, normaliseSounds, renameObjectSounds, soundUses, withSound, type SoundDef } from "./sound";
 import { isLevelDepth, newId, normaliseBackground, normaliseDefaultTextures } from "./ops";
 import { clampAmbient } from "./lights";
 import { normalisePalette } from "../palette";
@@ -40,6 +42,8 @@ export interface SerializedLevelFile {
   levelNames: Record<string, string>;
   /** The level's sky with its images (`level.skyId` is its id). Absent when it shows none. */
   sky?: SkyDef;
+  /** The sounds its objects play, of those the project has. Absent when none. */
+  sounds?: SoundDef[];
 }
 
 /** A parsed level file: the level's tile layers index into `tiles` (1-based, 0 = default). */
@@ -50,6 +54,8 @@ export interface LevelFile {
   levelNames: Map<string, string>;
   /** The level's sky; `level.skyId` is its id. */
   sky?: SkyDef;
+  /** The sounds its objects play. */
+  sounds?: SoundDef[];
 }
 
 const normName = (s: string) => s.trim().toLowerCase();
@@ -86,6 +92,12 @@ export function referencedItemIds(level: Pick<Level, "objects">): string[] {
   const seen = new Set<string>();
   for (const o of level.objects) for (const id of referencesOf(o).items) seen.add(id);
   return [...seen];
+}
+
+/** Those of `sounds` that the level's objects play. */
+function soundsOf(level: Level, sounds: readonly SoundDef[] | undefined): SoundDef[] {
+  const used = new Set(soundUses({ levels: [level] }));
+  return (sounds ?? []).filter((s) => used.has(s.name));
 }
 
 /** Build the file for one level of a project. */
@@ -137,12 +149,16 @@ export function exportLevelFile(project: Project, levelId: string): LevelFile {
   void _cells;
   void _skyId;
   const sky = levelSky(project.skies, level);
-  return { level: { ...structuredClone(rest), ...(sky ? { skyId: sky.id } : {}), cells }, tiles, items, levelNames, ...(sky ? { sky: structuredClone(sky) } : {}) };
+  const sounds = soundsOf(level, project.sounds);
+  return {
+    level: { ...structuredClone(rest), ...(sky ? { skyId: sky.id } : {}), cells }, tiles, items, levelNames,
+    ...(sky ? { sky: structuredClone(sky) } : {}), ...(sounds.length ? { sounds } : {}),
+  };
 }
 
-export function levelFileToJson(file: LevelFile): string {
+export function serializeLevelFile(file: LevelFile): SerializedLevelFile {
   const { cells, ...rest } = file.level;
-  const out: SerializedLevelFile = {
+  return {
     format: "Roguelike-level",
     levelFileVersion: LEVEL_FILE_VERSION,
     level: { ...rest, cells: encodeCells(cells) },
@@ -150,9 +166,11 @@ export function levelFileToJson(file: LevelFile): string {
     items: file.items,
     levelNames: Object.fromEntries(file.levelNames),
     ...(file.sky ? { sky: file.sky } : {}),
+    ...(file.sounds ? { sounds: file.sounds } : {}),
   };
-  return JSON.stringify(out);
 }
+
+export const levelFileToJson = (file: LevelFile): string => JSON.stringify(serializeLevelFile(file));
 
 function fail(msg: string): never {
   throw new Error(`Not a valid level file: ${msg}`);
@@ -183,6 +201,7 @@ function parseObject(raw: unknown, i: number, width: number, height: number): Pl
 
 /** Validate and decode a parsed JSON value. Throws an Error with a readable message. */
 export function parseLevelFile(data: unknown): LevelFile {
+  if (isRecord(data) && data.format === "Roguelike-level-zip") throw new Error("This JSON is part of a level zip: import the zip itself, which has its sounds and sky");
   if (!isRecord(data) || data.format !== "Roguelike-level")
     throw new Error("Not a Roguelike level file (a project file can't be imported as a level)");
   const ver = data.levelFileVersion;
@@ -273,6 +292,7 @@ export function parseLevelFile(data: unknown): LevelFile {
         type: (ROOM_TYPES as readonly unknown[]).includes(r.type) ? (r.type as Room["type"]) : "none",
         color: typeof r.color === "string" ? r.color : "#888888",
         ...(typeof r.description === "string" ? { description: r.description } : {}),
+        ...(musicOf(r.music) ? { music: musicOf(r.music) } : {}),
       };
     }
   }
@@ -312,8 +332,11 @@ export function parseLevelFile(data: unknown): LevelFile {
     ...(l.hideOuterWalls === true ? { hideOuterWalls: true as const } : {}),
     ...(normaliseRain(l.rain) ? { rain: normaliseRain(l.rain) } : {}),
     ...(normaliseMaxStep(l.maxStep) !== undefined ? { maxStep: normaliseMaxStep(l.maxStep) } : {}),
+    // Checked against the project's pieces on import: the file doesn't carry them.
+    ...(l.music === null || typeof l.music === "string" ? { music: l.music } : {}),
   };
-  return { level, tiles, items: [...items.values()], levelNames, ...(sky ? { sky } : {}) };
+  const sounds = soundsOf(level, normaliseSounds(data.sounds));
+  return { level, tiles, items: [...items.values()], levelNames, ...(sky ? { sky } : {}), ...(sounds.length ? { sounds } : {}) };
 }
 
 export function levelFileFromJson(json: string): LevelFile {
@@ -360,6 +383,14 @@ export interface LevelImportPlan {
   skyToAdd?: SkyDef;
   /** The file has a sky but the project is full: the level comes without it. */
   skyDropped: boolean;
+  /** The project's sounds with the level's added. Absent when it brings none that the project lacks. */
+  sounds?: SoundDef[];
+  /** How many of the level's sounds are added. */
+  soundsAdded: number;
+  /** The file's name of a sound to its name in the project, where another sound had it. */
+  soundNames: Map<string, string>;
+  /** Sounds left out, as the project is full. */
+  soundsDropped: string[];
   /** The imported level has a player start and another level already has one. */
   playerStartConflict: boolean;
   /** Overwriting removes the project's only player start (the replaced level had it, the imported one doesn't). */
@@ -474,6 +505,18 @@ export function planLevelImport(project: Project, file: LevelFile, knownTextures
     : undefined;
   const skyId = mySky?.id ?? skyToAdd?.id;
 
+  // The sounds: the same file is reused, another one under a taken name gets a number.
+  let sounds = project.sounds ?? [];
+  const soundNames = new Map<string, string>();
+  const soundsDropped: string[] = [];
+  for (const s of file.sounds ?? []) {
+    const put = withSound(sounds, s, false);
+    if (put.sounds.length > MAX_SOUNDS) { soundsDropped.push(s.name); continue; }
+    sounds = put.sounds;
+    if (put.name !== s.name) soundNames.set(s.name, put.name);
+  }
+  const soundsAdded = sounds.length - (project.sounds?.length ?? 0);
+
   const others = project.levels.filter((l) => l !== target && hasStart(l));
   return {
     target,
@@ -489,6 +532,10 @@ export function planLevelImport(project: Project, file: LevelFile, knownTextures
     ...(skyId ? { skyId } : {}),
     ...(skyToAdd ? { skyToAdd } : {}),
     skyDropped,
+    ...(soundsAdded ? { sounds } : {}),
+    soundsAdded,
+    soundNames,
+    soundsDropped,
     playerStartConflict: hasStart(file.level) && others.length > 0,
     losesPlayerStart: !!target && hasStart(target) && !hasStart(file.level) && others.length === 0,
     summary: {
@@ -523,6 +570,8 @@ export function overwriteConfirmText(plan: LevelImportPlan, name: string): strin
   if (plan.droppedDefaultTextures.length) lines.push(`Default textures this project lacks fall back to the pack default: ${listShort(plan.droppedDefaultTextures)}.`);
   if (plan.skyToAdd) lines.push(`Adds the sky "${plan.skyToAdd.name}" to the project.`);
   if (plan.skyDropped) lines.push(`${SKY_DROPPED[0].toUpperCase()}${SKY_DROPPED.slice(1)}.`);
+  if (plan.soundsAdded) lines.push(`Adds ${plan.soundsAdded} sound(s) to the project.`);
+  if (plan.soundsDropped.length) lines.push(`The project already has ${MAX_SOUNDS} sounds, so these are left out: ${listShort(plan.soundsDropped)}.`);
   if (plan.losesPlayerStart) lines.push("The replaced level has the project's only player start and the imported one has none: the project will have no player start.");
   lines.push("Overwriting can't be undone (it clears this level's undo history).");
   return lines.join("\n\n");
@@ -538,6 +587,8 @@ export function importStatusText(plan: LevelImportPlan, name: string): string {
   if (plan.droppedDefaultTextures.length) parts.push(`warning: missing default textures use the pack default: ${listShort(plan.droppedDefaultTextures)}`);
   if (plan.skyToAdd) parts.push(`sky "${plan.skyToAdd.name}" added`);
   if (plan.skyDropped) parts.push(`warning: ${SKY_DROPPED}`);
+  if (plan.soundsAdded) parts.push(`${plan.soundsAdded} sound(s) added${plan.soundNames.size ? `, ${plan.soundNames.size} under a new name` : ""}`);
+  if (plan.soundsDropped.length) parts.push(`warning: the project already has ${MAX_SOUNDS} sounds, so ${plan.soundsDropped.length} were left out`);
   return parts.join(", ");
 }
 
@@ -600,7 +651,7 @@ export function applyLevelImport(project: Project, file: LevelFile, plan: LevelI
     topH: file.level.cells.topH.slice(),
   };
 
-  const objects = structuredClone(file.level.objects).map((o) => {
+  const objects = structuredClone(file.level.objects).map((o) => renameObjectSounds(o, plan.soundNames)).map((o) => {
     for (const c of referencesOf(o).cells) {
       const dest = asLevelCell(c.value);
       const to = dest ? (plan.destinations.get(dest.levelId) ?? null) : null;
@@ -609,6 +660,7 @@ export function applyLevelImport(project: Project, file: LevelFile, plan: LevelI
     return o;
   });
 
+  const music = normaliseLevelMusic(file.level.music, project.music);
   let level: Level = {
     id: plan.finalId,
     name: file.level.name,
@@ -630,6 +682,7 @@ export function applyLevelImport(project: Project, file: LevelFile, plan: LevelI
     ...(file.level.hideOuterWalls ? { hideOuterWalls: true as const } : {}),
     ...(file.level.rain ? { rain: { ...file.level.rain } } : {}),
     ...(file.level.maxStep !== undefined ? { maxStep: file.level.maxStep } : {}),
+    ...(music !== undefined ? { music } : {}),
     ...(plan.target ? (plan.target.depth !== undefined ? { depth: plan.target.depth } : {}) : file.level.depth !== undefined ? { depth: file.level.depth } : {}),
   };
   if (start.removeImported) level = withoutStarts(level);
@@ -646,6 +699,7 @@ export function applyLevelImport(project: Project, file: LevelFile, plan: LevelI
     tiles: [...project.tiles, ...plan.tilesToAppend.map((s) => [...s])],
     items: [...project.items, ...plan.itemsToAdd.map((it) => structuredClone(it))],
     ...(plan.skyToAdd ? { skies: [...(project.skies ?? []), plan.skyToAdd] } : {}),
+    ...(plan.sounds ? { sounds: plan.sounds } : {}),
     levels,
     // When this level holds the project's only player start, it is the start level.
     startLevelId: hasStart(level) && !levels.some((l) => l !== level && hasStart(l)) ? level.id : project.startLevelId,

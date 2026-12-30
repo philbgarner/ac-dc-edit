@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { applyBrush, cellIndex, createProject, defaultBrush, rectCells } from "../model/ops";
+import { layeredCue } from "../audio/testing/studioCue";
+import { applyBrush, cellIndex, createLevel, createProject, defaultBrush, rectCells } from "../model/ops";
 import { exportGame, GAME_EXPORT_VERSION, skyFilesFor, soundFilesFor, usesAsciiSprites, playerStartSpriteOf } from "./exportGame";
 import { ASCII_CREDIT } from "../engine/asciiGlyphs";
-import { parseGameExport } from "../runtime/bundle";
+import { levelsFromExport, parseGameExport } from "../runtime/bundle";
 import { PALETTE } from "../palette";
 
 /** What a host receives: the export after a JSON round trip. */
@@ -245,5 +246,36 @@ describe("sounds in the export", () => {
     const json = JSON.stringify(await exportGame(p));
     expect(json).not.toContain("data:audio");
     expect(json).toContain('"voice":"hi.ogg"');
+  });
+  it("carries the music that levels play, with its files and credits, each once", async () => {
+    const p = createProject();
+    p.levels.push(createLevel("Two", 4, 4), createLevel("Three", 4, 4));
+    const only = (id: string, sound: string) => { const c = layeredCue(id); return { ...c, stems: c.stems.map((s) => ({ ...s, assetId: sound })) }; };
+    p.sounds = ["a.ogg", "b.ogg", "c.ogg"].map((name) => ({ name, data: "data:audio/ogg;base64,AQI=" }));
+    expect(await exportGame(p)).not.toHaveProperty("music");
+    expect((await exportGame(p)).levels[0].Roguelike).not.toHaveProperty("music");
+    const [a, b, c] = [{ cue: only("a", "a.ogg"), credits: " By Ann\n" }, { cue: only("b", "b.ogg"), credits: "By Ann", battle: "s4" }, { cue: only("c", "c.ogg"), credits: "By Cee" }];
+    p.music = { cues: [a, b, c], defaultCue: "a" };
+    p.levels[1].music = "b";
+    p.levels[2].music = null;
+    expect([...soundFilesFor(p).keys()]).toEqual(["a.ogg", "b.ogg"]);
+    const game = parseGameExport(viaJson(await exportGame(p)));
+    expect(game.music).toEqual({ cues: [a, b], defaultCue: "a" });
+    expect(game.credits!.slice(1)).toEqual(["By Ann"]);
+    expect([...levelsFromExport(game).values()].map((l) => l.music)).toEqual([undefined, "b", null]);
+  });
+  it("carries the sound effects, and the files that only they use", async () => {
+    const p = createProject();
+    const sounds = ["step.ogg", "creak.ogg", "fire.ogg", "unused.ogg"].map((name) => ({ name, data: "data:audio/ogg;base64,AQI=" }));
+    p.sounds = sounds;
+    expect(await exportGame(p)).not.toHaveProperty("sfx");
+    p.sfx = { step: { sound: "step.ogg", vary: 2 } };
+    const own = { doorOpen: { sound: "creak.ogg" }, ambient: { sound: "fire.ogg", range: 4 } };
+    p.levels[0].objects.push({ id: "d", kind: "trap", trapType: "door", x: 1, z: 1, props: { sounds: own } });
+    expect([...soundFilesFor(p).keys()]).toEqual(["step.ogg", "creak.ogg", "fire.ogg"]);
+    const game = viaJson(await exportGame(p));
+    expect(parseGameExport(game).sfx).toEqual(p.sfx);
+    expect(levelsFromExport(parseGameExport(game)).get(p.levels[0].id)!.objects.find((o) => o.id === "d")!.props.sounds).toEqual(own);
+    expect(parseGameExport({ ...game, sfx: { step: { sound: "../x.ogg" }, nope: { sound: "a.ogg" } } })).not.toHaveProperty("sfx");
   });
 });

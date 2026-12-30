@@ -181,6 +181,16 @@
   border-color: #5b6ee1;
 }
 
+.dungeonOverlap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dungeonHint {
+  cursor: help;
+}
+
 .dungeonError {
   color: #d95763;
 }

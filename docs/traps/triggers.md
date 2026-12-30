@@ -55,6 +55,9 @@ is blank or none. It has no `display` or `rotate`: a saved `display` is ignored.
 
 OSE "room trap".
 
+`music` ("Music"): the music area this is, one of those of the level's piece (section 4.9), blank = none. It goes by
+where the party stands, whatever the trigger's state, Who and links (section 11.10, `music`).
+
 ### `treasureTamper`
 
 *Footprint:* cell

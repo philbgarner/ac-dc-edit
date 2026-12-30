@@ -11,7 +11,7 @@ handed (section 11.3):
 | `textures.png`, `textures.json` | The whole texture pack, in the format of **Export pack** (section 9.4) |
 | `textures.height.png` | The pack's heights, only when a tile has one (section 9.5) |
 | `sky1_north.png` … | The images of the skies the levels show: `sky<n>_` and a direction |
-| `sounds/` | The project's sounds that a line or trap plays |
+| `sounds/` | Every sound of the project that the game uses |
 
 The texture files are left out when the pack is empty. The built-in placeholder sprites and ASCII glyphs aren't in it
 (they are part of the runtime script).
@@ -21,36 +21,38 @@ The game JSON is implemented in `src/export/exportGame.ts`.
 ```ts
 interface GameExport {
   format: "Roguelike-game";
-  version: number;                         // GAME_EXPORT_VERSION (11)
-  exportedAt: string;                      // ISO 8601
+  version: number;  // GAME_EXPORT_VERSION (11)
+  exportedAt: string;  // ISO 8601
   title: string;
   startLevelId: string;
-  playerStart: {                           // null when the project has no player start
+  playerStart: {  // null when the project has no player start
     levelId: string; x: number; z: number; facing: number; // facing: 0–3
     // The party sprite (the player start's props): each omitted when blank, absent in older exports, no version bump.
     sprite?: string; hurtSprite?: string; deadSprite?: string; // atlas names; readers drop non-string or blank ones
-    hurtThreshold?: number;                // 0.01..0.99; written only when the prop is set; readers clamp it, and a non-number becomes 0.5
-    deathEffect?: DeathEffect;             // the player start's death effect (cleaned), played on the party sprite when the party is down; written only when valid, readers clean it again
-    effects?: SpriteEffect[];              // the player start's effect stack (cleaned), for the party sprite; written only when non-empty; readers clean it again
+    hurtThreshold?: number;  // 0.01..0.99; written only when the prop is set; readers clamp it, and a non-number becomes 0.5
+    deathEffect?: DeathEffect;  // the player start's death effect (cleaned), played on the party sprite when the party is down; written only when valid, readers clean it again
+    effects?: SpriteEffect[];  // the player start's effect stack (cleaned), for the party sprite; written only when non-empty; readers clean it again
     tint?: string; tintStrength?: number;  // the player start's tint (lowercase #rrggbb, 0..1) for the party sprite; written only when it changes something (not white, strength above 0); readers clean it again
     // The party's stats (the player start's props, cleaned by partyStatsOf): each written when the start has it, absent in older exports, no version bump.
-    hp?: number;                           // the party's starting and max HP (1..9999); readers default it to 20
-    ac?: number; attackBonus?: number;     // descending AC (-10..10, default 9) and to-hit bonus (-10..20, default 0)
-    damage?: string;                       // damage dice text, e.g. "1d6" (the default) or "2d4+1"; readers parse it and fall back to "1d6"
-    damageType?: DamageType;               // the party's melee damage type; readers clean it, an unknown word becoming "slashing" (absent = slashing)
+    hp?: number;  // the party's starting and max HP (1..9999); readers default it to 20
+    ac?: number; attackBonus?: number;  // descending AC (-10..10, default 9) and to-hit bonus (-10..20, default 0)
+    damage?: string;  // damage dice text, e.g. "1d6" (the default) or "2d4+1"; readers parse it and fall back to "1d6"
+    damageType?: DamageType;  // the party's melee damage type; readers clean it, an unknown word becoming "slashing" (absent = slashing)
   } | null;
-  tiles: string[][];                       // Project.tiles (texture stacks)
-  graphics: { fogNear: number; fogFar: number; cameraPitch: number; cameraOffsetX?: number; cameraOffsetY?: number; cameraOffsetZ?: number; drawTops?: boolean; bumpAmount?: number; cornerShading?: number; mipmaps?: boolean; underwater?: number; underwaterSway?: boolean; lookControls?: boolean; lookUpLimit?: number; lookDownLimit?: number }; // cells, cells, degrees down; camera offset in cells (right, up, back), readers default missing fields to 0 (optional, no version bump); drawTops (v10): draw cell tops in play, absent = true; bumpAmount: texture-pack height map strength 0..2, absent = 1 (optional, no version bump; older runtimes ignore it; the pack itself isn't in this JSON: it is beside it in the zip); cornerShading: 0..1, absent = 0 (optional, no version bump; older runtimes ignore it); mipmaps: absent = off (the same); underwater: 0..1, absent = 1, underwaterSway: absent = on (the same); lookControls: absent = on, lookUpLimit and lookDownLimit: degrees 0..90, absent = 45 and 60 (optional, no version bump; older runtimes ignore them)
+  tiles: string[][];  // Project.tiles (texture stacks)
+  graphics: { fogNear: number; fogFar: number; cameraPitch: number; cameraOffsetX?: number; cameraOffsetY?: number; cameraOffsetZ?: number; drawTops?: boolean; bumpAmount?: number; cornerShading?: number; mipmaps?: boolean; underwater?: number; underwaterSway?: boolean; lookControls?: boolean; lookUpLimit?: number; lookDownLimit?: number }; // cells, cells, degrees down; camera offset in cells (right, up, back), readers default missing fields to 0 (every field after cameraPitch is optional and ignored by older runtimes; only drawTops came with a version bump); drawTops (v10): draw cell tops in play, absent = true; bumpAmount: texture-pack height map strength 0..2, absent = 1 (the pack isn't in this JSON but beside it in the zip); cornerShading: 0..1, absent = 0; mipmaps: absent = off; underwater: 0..1, absent = 1, underwaterSway: absent = on; lookControls: absent = on, lookUpLimit and lookDownLimit: degrees 0..90, absent = 45 and 60
   textureRoles: { wallTile: string; floorTile: string; ceilTile: string; topTile?: string }; // active at export; topTile (v10) only when the pack has a Top role (absent = None: the runtime then ignores the pack's own Top role)
-  fluids?: FluidTypeDef[];                 // the project's effective fluid types (section 3, "Fluids"); absent in older exports (readers use the built-ins). Cleaned on load
+  fluids?: FluidTypeDef[];  // the project's effective fluid types (section 3, "Fluids"); absent in older exports (readers use the built-ins). Cleaned on load
   coins?: CoinLook; // coin sprites (7.4a), optional
+  sfx?: ProjectSfx; // sound effects (11.10), optional
+  music?: ProjectMusic; // the pieces the levels play (3a), optional
   gameplay: { mode?: "auto" | "realtime" | "turnBased"; realtime: boolean; tickMs: number; clickRange?: number; floatingNumbers?: false; floatingDamageColour?: string; floatingHealColour?: string; floatingNeutralColour?: string }; // added within v2; readers default it to { true, 250 }, and clickRange (1..12) to 3. The floating-number fields are optional, added within v9 with no version bump: absent means on with the default colours (#ff5555, #55ff55, #aaaaaa); readers keep `floatingNumbers` only when it is false and drop invalid colours
   // `mode` came later in v2. When absent, it is "auto" if realtime is true, else "turnBased".
   // The editor keeps `realtime` in sync (true unless turn-based) for older runtimes.
-  items: ItemDef[];                        // Project.items (added within v2; readers default it to [])
+  items: ItemDef[];  // Project.items (added within v2; readers default it to [])
   levels: Array<DungeonMapFile & { Roguelike: RoguelikeLevelExt }>;
   skies?: { id: string; name: string; faces: Partial<Record<"px" | "nx" | "py" | "ny" | "pz" | "nz", string>> }[]; // v11: the skies the levels show; each face is a PNG file name beside this JSON (px east, nx west, py up, ny down, pz south, nz north), never a path; absent when no level has one
-  credits?: string[];                      // credit lines a host must show for built-in art the project uses (the ASCII glyph pack: VileR, CC BY-SA 4.0); written in every export (the runtime's floating numbers draw from the glyph pack), ignored by readers when not an array of strings; added within v9, no version bump
+  credits?: string[];  // credit lines a host must show: the ASCII glyph pack (VileR, CC BY-SA 4.0) and the music's; written in every export (the runtime's floating numbers draw from the glyph pack), ignored by readers when not an array of strings; added within v9, no version bump
 }
 
 interface RoguelikeLevelExt {
@@ -70,6 +72,7 @@ interface RoguelikeLevelExt {
   hideOuterWalls?: true;     // the walls at the edge of the map aren't drawn (they still block); absent = drawn, no version bump. `paintMap` and the cells don't change: a host with its own renderer leaves them out itself
   rain?: { amount: number; speed: number; colour: string }; // rain over open sky cells (section 4.6d); absent = none, no version bump
   maxStep?: number;          // largest floor height difference (floor steps, 0–128, up or down) the party, monsters and NPCs can walk across (section 4.6d); absent = no limit, no version bump
+  music?: string | null;     // its piece, an id in `music.cues`; null = Silence, absent = the default
 }
 ```
 

@@ -23,6 +23,8 @@ export interface Patch {
   ambientLight?: { before: number | undefined; after: number | undefined };
   /** A level's largest walkable floor step change (undefined = no limit). */
   maxStep?: { before: number | undefined; after: number | undefined };
+  /** A level's music choice (undefined = the project's default, null = Silence). */
+  music?: { before: string | null | undefined; after: string | null | undefined };
   /** A level colour palette change (undefined = unset, i.e. VGA 16). */
   palette?: { before: string[] | undefined; after: string[] | undefined };
   /** A level's fluid look overrides change (undefined = none). */
@@ -65,6 +67,11 @@ export function applyPatch(level: Level, patch: Patch, direction: "undo" | "redo
     if (m !== undefined) level.maxStep = m;
     else delete level.maxStep;
   }
+  if (patch.music) {
+    const m = pick(patch.music);
+    if (m !== undefined) level.music = m;
+    else delete level.music;
+  }
   if (patch.palette) {
     const p = pick(patch.palette);
     if (p) level.palette = p;
@@ -95,7 +102,7 @@ export function applyPatch(level: Level, patch: Patch, direction: "undo" | "redo
 
 export function isEmptyPatch(p: Patch): boolean {
   if (p.group) return p.group.every(isEmptyPatch);
-  return !p.cells && !p.objects && !p.links && !p.rooms && !p.defaultTextures && !p.background && !p.ambientLight && !p.maxStep && !p.palette && !p.fluidLooks && !p.graph && !p.sky;
+  return !p.cells && !p.objects && !p.links && !p.rooms && !p.defaultTextures && !p.background && !p.ambientLight && !p.maxStep && !p.music && !p.palette && !p.fluidLooks && !p.graph && !p.sky;
 }
 
 /** A patch without the parts that belong to `levelId` (a group loses that member); null when nothing is left. */

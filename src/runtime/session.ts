@@ -70,6 +70,8 @@ import { BLANK_SPRITE, FLIP_SUFFIX, rotatedSprite, spriteForObject } from "../en
 import { asLeft, droppedPieces, spriteProp, withPieces } from "./asLeft";
 import { normaliseCoinLook, type CoinLook } from "../model/coins";
 import { tooSteep } from "../model/maxStep";
+import { knowsArea, levelCue, type ProjectMusic } from "../model/music";
+import { areaNames, enterOrder, musicAreasAt, type MusicArea } from "./musicAreas";
 import { blockedBy, blockedText, blockerName, standingAt, type BlockedBy } from "./blocker";
 import { displayOf, dormantOf, isBladeTrap, isDestructible, isRestPoint, isSign, npcName, restPointName, QUEST_CHANNEL, SIGN_CHANNEL, spriteRotationOf, tintable, type LevelCellValue } from "../traps/registry";
 import { createBladeAnimator, type BladeAnimator } from "./bladeAnimator";
@@ -86,6 +88,7 @@ import { fallTarget, sunkenPitCells } from "../model/pitFall";
 import { furnitureLook, furnitureStage, type FurnitureStage } from "../traps/furnitureLook";
 import { dropsFurniture, isSealPieceId, leavesDebris, sealBlockIdOf, sealPieceBlock, sealPieceFor, sealPieceId, sealPieceIndex, sealPieceOf } from "../traps/sealPiece";
 import { illusionBlocks, illusionLook } from "../traps/illusion";
+import { normaliseObjectSounds, type ObjectSounds } from "../model/sfx";
 import { givesLight, isPlacedLight, lightOf, toCellLight } from "../model/lights";
 import { fluidDamageType, FLUID_LEVELS_PER_STEP, normaliseFluids, viewUnderLevels, type FluidTypeDef } from "../model/fluids";
 import { eyeFromOffset } from "../model/cameraOffset";
@@ -305,6 +308,22 @@ export interface SessionSnapshot extends SessionState {
 export type ObjectPatch = TrapStatePatch & LootStatePatch & FurnitureStatePatch;
 
 export type { MonsterPatch };
+
+/** The music the party should hear: the payload of the "music" event. */
+export interface MusicNow {
+  /** The level's piece (an id in the export's `music.cues`), or null: Silence, or no default. */
+  cue: string | null;
+  /** The piece's name in the editor; "" with no piece. */
+  name: string;
+  /** The music area on top: the last one entered that the piece knows. With no piece, the last one entered. */
+  area: string | null;
+  /** Every music area the party is in, the last one entered first. */
+  areas: string[];
+  /** A fight is on. Its music is added to the areas' layers, or plays over them. */
+  battle: boolean;
+  /** The game went back (a restart or a checkpoint): start the music over if you like. */
+  restarted: boolean;
+}
 
 interface At {
   levelId: string;
@@ -528,6 +547,11 @@ export interface SessionEvents {
    */
   underwater: At & { under: boolean; type: string };
   /**
+   * What music to play. Fires on every level (also the first), after its "levelchange", then only when something in it
+   * changes: after "turn" when the party walks into or out of a music area, after "encounter" when a fight starts or ends.
+   */
+  music: At & MusicNow;
+  /**
    * A melee attack roll, either way: `by: "party"` (the party, id "party", swung at monster `target`)
    * or `by: "monster"` (monster `attacker` attacked the party, `target` "party"). Fires before the
    * matching "monster"/"damage" event on a hit.
@@ -653,6 +677,14 @@ export interface SessionEvents {
   furnituredestroyed: At & { id: string; name: string; x: number; z: number; sourceId?: string; damageType: DamageType; destroyedSprite: string | null; dropped: FloorItem[]; text: string };
   /** A placed Light, or furniture that gives light, went on or out: a link did it, or setLight ("host"). `x`/`z`: where it stands. Not when it is destroyed. */
   light: At & { id: string; name: string; x: number; z: number; on: boolean; by: "link" | "host"; text: string };
+  /**
+   * A door changed: `open` and `locked` are its state now. One event per change: a locked door opened with a key is one
+   * "open", and locking an open door is a "close" with `locked`. `by`: the party (its hands, a key or tokens), a link, or
+   * the "host" (patchObject). `text` is "". Not when a level is built, restored or restarted.
+   */
+  door: At & { id: string; name: string; x: number; z: number; change: "open" | "close" | "lock" | "unlock"; open: boolean; locked: boolean; by: "party" | "link" | "host"; text: string };
+  /** The party used or walked into a locked door and has nothing that opens it. `text`: the log line. */
+  doorlocked: At & { id: string; name: string; x: number; z: number; text: string };
   /**
    * heal() gave `id` ("party", a monster or furniture) `healed` HP. Only heal() fires it: potions, rests and spells don't.
    * `text`: its log line, "" for none.
@@ -792,6 +824,8 @@ export interface SessionOptions {
   tiles: string[][];
   /** The decoded images of a project sky (Level.skyId), read at every level build. Default: no level shows a sky. */
   skies?: (skyId: string) => SkyImages | undefined;
+  /** The pieces of music (Project.music / GameExport.music), for the "music" event. The session plays nothing itself. Default: none. */
+  music?: ProjectMusic;
   /** The item catalogue (Project.items / GameExport.items) loot rolls resolve `itemIds` against. */
   items?: ItemDef[];
   /** A level's depth for item quality rolls (deeper rolls better qualities). Default: 1 for every level. */
@@ -1426,7 +1460,21 @@ export interface Session {
    * rebuild, checkpoint restore).
    */
   setPaletteCheck(check: PaletteCheckSetting | null): void;
+  /** Internal (the sound effects; not on the runtime's Game): where an object of the current level is, dead or not, and its own sounds. Null for an unknown id. */
+  soundSource(id: string): SoundSource | null;
+  /** Internal, as soundSource: the ids of the current level's objects with an ambient sound. */
+  soundObjects(): string[];
   destroy(): void;
+}
+
+/** What `Session.soundSource` says about an object. */
+export interface SoundSource {
+  x: number;
+  z: number;
+  trapType?: string;
+  sounds?: ObjectSounds;
+  /** False when it is dead, gone or not here yet, and for a light that is out: its ambient sound is silent. */
+  live: boolean;
 }
 
 /**
@@ -1771,6 +1819,27 @@ export function createSession(opts: SessionOptions): Session {
     const was = underFluid;
     underFluid = type;
     events.emit("underwater", { levelId, turn, under: type !== null, type: type ?? was! });
+  }
+  /** The music areas the party is in, the oldest first, and the level they are on. Never saved: they follow from where the party stands. */
+  let held: MusicArea[] = [];
+  let heldLevel: string | null = null;
+  let musicRestarted = false;
+  /** The last "music" event, to tell what is news. */
+  let musicKey = "";
+  function syncMusic(cur: Current) {
+    if (current !== cur || destroyed) return;
+    held = enterOrder(heldLevel === cur.level.id && !musicRestarted ? held : [], musicAreasAt(cur.level, playerCell(cur)));
+    heldLevel = cur.level.id;
+    const piece = levelCue(opts.music, cur.level);
+    const areas = areaNames(held);
+    const area = (piece ? areas.find((a) => knowsArea(piece.cue, a)) : areas[0]) ?? null;
+    const now = { cue: piece?.cue.id ?? null, name: piece?.cue.name ?? "", area, areas, battle: combat };
+    const key = JSON.stringify([cur.level.id, now]);
+    const restarted = musicRestarted;
+    musicRestarted = false;
+    if (key === musicKey && !restarted) return;
+    musicKey = key;
+    events.emit("music", { levelId: cur.level.id, turn, ...now, restarted });
   }
   const mipmapsNow = () => mipmapOverride ?? opts.graphics.mipmaps === true;
   const cornerNow = () => cornerOverride ?? clampCornerShading(opts.graphics.cornerShading);
@@ -2465,6 +2534,7 @@ export function createSession(opts: SessionOptions): Session {
     trackFog(cur);
     minimapDirty = true;
     events.emit("turn", { levelId: cur.level.id, turn, x: now.x, z: now.z, facing: yawToFacing(cur.live.game.player.facing) });
+    syncMusic(cur);
     settle(cur, evs, prev);
     if (current === cur) followTide(cur, true);
     // Tokens the turn changed set their triggers off now, so a door they open lets water through this turn.
@@ -3019,6 +3089,8 @@ export function createSession(opts: SessionOptions): Session {
     syncMode();
     emitEncounter("end", [], left);
     logCombatOver(reason, null, left.map((id) => overMonster(id, false)));
+    // After the other reasons a level loads, which tells it once.
+    if (reason === "death" && current) syncMusic(current);
   }
 
   /** Name and fate of a monster for a "combat_over" line. */
@@ -3052,12 +3124,14 @@ export function createSession(opts: SessionOptions): Session {
         levelId: cur.level.id,
         data: { turn, order, ahead: [...ahead] },
       });
+      syncMusic(cur);
       // Monsters that beat the party strike first: the party loses a turn (traps tick too).
       if (openingStrike && ahead.length) endTurn(cur, cur.partyPush?.to ?? playerCell(cur), null, [], null, ahead);
     } else if (change.ended) {
       combat = false;
       syncMode();
       emitEncounter("end", [], change.left);
+      syncMusic(cur);
       const gone = change.left.map((id) => overMonster(id, !!cur.sim.monsterState(id)?.dead));
       // A kill that ends the fight counts as the cause, even if another monster gave up that same turn.
       const cause = gone.find((m) => m.died) ?? gone[0] ?? null;
@@ -3287,6 +3361,7 @@ export function createSession(opts: SessionOptions): Session {
     followTide(cur, false); // first, so that a "levelchange" handler reads the tide's token as it is now
     if (current !== cur) return loadSeq !== seq && newestLoad ? newestLoad : "ok";
     log("info", `— ${level.name} —`);
+    if (reason === "restart" || reason === "checkpoint") musicRestarted = true;
     events.emit("levelchange", { from, to: level.id, name: level.name, reason, x: to.x, z: to.z, facing: to.facing, turn, palette: [...paletteOf(level)] });
     // Arriving catches the level's token triggers up with changes made while the party was away.
     if (current === cur && fireTokenTriggers()) {
@@ -3296,6 +3371,7 @@ export function createSession(opts: SessionOptions): Session {
     }
     // Back on a level where monsters were still fighting: the fight resumes (no opening strike).
     syncEncounter(cur, false);
+    syncMusic(cur);
     // Arriving (start, stairs, teleport, restart) spots what's in front; rebuilding the same level doesn't roll.
     // A checkpoint restore replays the saved timeline, so it doesn't roll either.
     if (reason !== "rebuild" && reason !== "checkpoint") look(cur);
@@ -3323,28 +3399,43 @@ export function createSession(opts: SessionOptions): Session {
     const o = cur.level.objects.find((k) => k.id === doorId);
     const key = o ? matchingKey(o, holds) : null;
     if (key) {
-      applyDoor(cur, doorId, "open");
+      applyDoor(cur, doorId, "open", "party");
       log("info", `Unlocked with ${itemName(key)}`);
       return true;
     }
     const req = o ? tokenUnlocks(o, tokens.get) : null;
     if (!req) return false;
-    applyDoor(cur, doorId, "open");
+    applyDoor(cur, doorId, "open", "party");
     log("info", `Unlocked with tokens (${req})`);
     return true;
   }
 
-  /** Doors live in atomic-core; open() is a no-op while locked, so unlock first. */
-  function applyDoor(cur: Current, id: string, op: DoorOp) {
+  const doorName = (o: PlacedObject | undefined) => (o ? objectLabel(o) : "Door");
+
+  /** The party can't open this locked door. */
+  function sayLocked(cur: Current, door: { id: string; x: number; z: number }) {
+    const text = "It's locked";
+    log("info", text);
+    events.emit("doorlocked", { levelId: cur.level.id, turn, id: door.id, name: doorName(cur.level.objects.find((k) => k.id === door.id)), x: door.x, z: door.z, text });
+  }
+
+  /** Doors live in atomic-core; open() is a no-op while locked, so unlock first. Reports what changed ("door"). */
+  function applyDoor(cur: Current, id: string, op: DoorOp, by: SessionEvents["door"]["by"]) {
     const doors = cur.live.game.dungeon.doors;
     const d = doors.get(id);
     if (!d) return;
+    const { open: wasOpen, locked: wasLocked } = d;
     if ((op === "open" || op === "toggle") && d.locked) doors.unlock(id);
     if (op === "open") doors.open(id);
     else if (op === "toggle") doors.toggle(id);
     else if (op === "close") doors.close(id);
     else if (op === "lock") doors.lock(id);
     else doors.unlock(id);
+    const now = doors.get(id);
+    if (!now) return;
+    const { open, locked, x, z } = now;
+    const change = open !== wasOpen ? (open ? "open" : "close") : locked !== wasLocked ? (locked ? "lock" : "unlock") : null;
+    if (change) events.emit("door", { levelId: cur.level.id, turn, id, name: doorName(cur.level.objects.find((k) => k.id === id)), x, z, change, open, locked, by, text: "" });
   }
 
   const playerCell = (cur: Current): CellRef => ({ x: cur.live.game.player.x, z: cur.live.game.player.z });
@@ -4330,7 +4421,7 @@ export function createSession(opts: SessionOptions): Session {
         if (healed) floatNumber(cur, id, "heal", healed);
         events.emit("monstercast", { ...at, ...ev.cast, x: ms?.x ?? 0, z: ms?.z ?? 0, text: ev.text });
       }
-      if (ev.door) applyDoor(cur, ev.door.id, ev.door.op);
+      if (ev.door) applyDoor(cur, ev.door.id, ev.door.op, "link");
       if (ev.fxStop) cur.fx.stop(ev.fxStop);
       // A blade going off starts its three-frame animation this turn (the axe's hit or miss
       // follows a turn later, on its fully extended frame, and mustn't restart the swing).
@@ -4572,6 +4663,7 @@ export function createSession(opts: SessionOptions): Session {
           }
           cur.lastPos = playerCell(cur); // not a step: nothing re-triggers
           syncParty(cur);
+          syncMusic(cur);
         }
         if (cur.partyPush === push) cur.partyPush = undefined;
         else if (cur.partyPush) cur.partyPush.from = playerCell(cur); // shoved again meanwhile: on from here
@@ -4875,8 +4967,8 @@ export function createSession(opts: SessionOptions): Session {
         if (k !== "open" && k !== "locked") throw new Error(`Can't set "${k}" on a door (only open and locked)`);
         if (typeof v !== "boolean") throw new Error(`${k} must be true or false`);
       }
-      if (patch.open !== undefined && patch.open !== d.open) applyDoor(cur, id, patch.open ? "open" : "close");
-      if (patch.locked !== undefined && patch.locked !== doors.get(id)?.locked) applyDoor(cur, id, patch.locked ? "lock" : "unlock");
+      if (patch.open !== undefined && patch.open !== d.open) applyDoor(cur, id, patch.open ? "open" : "close", "host");
+      if (patch.locked !== undefined && patch.locked !== doors.get(id)?.locked) applyDoor(cur, id, patch.locked ? "lock" : "unlock", "host");
     } else if (o.kind === "decoration") {
       if (!isDestructible(o)) throw new Error(`"${id}" isn't destructible furniture (only Destructible decorations have state)`);
       const before = cur.sim.furnitureState(id)!;
@@ -5188,8 +5280,8 @@ export function createSession(opts: SessionOptions): Session {
         restAt = restPointToUse({ level, target: faced, player: prev, remote, ...(how.wallIds ? { wallIds: how.wallIds } : {}), faceBusy });
         if (restAt && door && !(effectiveDisplay(level, restAt) === "wall" && faced.x === mountWallCell(restAt).x && faced.z === mountWallCell(restAt).z)) restAt = undefined;
         if (restAt) { a = game.player.wait(); break; }
-        if (door?.locked) { if (!tryKey(cur, door.id)) log("info", "It's locked"); }
-        else if (door) game.dungeon.doors.toggle(door.id);
+        if (door?.locked) { if (!tryKey(cur, door.id)) sayLocked(cur, door); }
+        else if (door) applyDoor(cur, door.id, "toggle", "party");
         a = game.player.wait();
         break;
       }
@@ -5213,7 +5305,7 @@ export function createSession(opts: SessionOptions): Session {
     }
     if (action === "moveForward" && game.player.x === prev.x && game.player.z === prev.z) {
       const door = game.dungeon.doors.at(prev.x + fx, prev.z + fz);
-      if (door?.locked && !tryKey(cur, door.id)) log("info", "It's locked");
+      if (door?.locked && !tryKey(cur, door.id)) sayLocked(cur, door);
     }
     endTurn(cur, { x: game.player.x, z: game.player.z }, interact, movers, null, undefined, !!how.target, how.wallIds);
     // Entering a cell (after the turn, so a trap on it still fires first) spots what's now in front.
@@ -5593,6 +5685,24 @@ export function createSession(opts: SessionOptions): Session {
       showHidden = show;
       const at = here();
       if (at) await load(at, "rebuild");
+    },
+    soundSource(id) {
+      const cur = current;
+      const o = cur && (pieceOf(cur, id) ?? cur.sim.spawned().find((s) => s.id === id));
+      if (!cur || !o) return null;
+      const monster = cur.sim.monsterState(id);
+      const npc = cur.sim.npcState(id);
+      const { x, z } = monster ?? npc ?? furnitureCell(cur, o);
+      const sounds = normaliseObjectSounds(o.props.sounds);
+      const live = !(
+        monster?.dead || (monster?.dormant && dormantOf(o) === "absent") || (o.kind === "npc" && !npc) ||
+        cur.sim.furnitureState(id)?.destroyed || (givesLight(o) && !cur.sim.lightOn(id))
+      );
+      return { x, z, ...(o.trapType ? { trapType: o.trapType } : {}), ...(sounds ? { sounds } : {}), live };
+    },
+    soundObjects() {
+      if (!current) return [];
+      return [...current.level.objects, ...current.sim.spawned()].filter((o) => normaliseObjectSounds(o.props.sounds)?.ambient).map((o) => o.id);
     },
     setPaletteCheck(check) {
       paletteCheck = check;

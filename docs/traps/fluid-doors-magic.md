@@ -15,6 +15,13 @@ disarmed for good ("You see through the illusory ogre."), so it never fires agai
 
 `message`.
 
+### `broadcast`
+
+*Footprint:* cell
+
+`channel`, `message` and `sound`: one of the project's sounds, a file under `sfxBase` or a URL. It plays when the trap
+goes off, at the effects volume and wherever the party is, instead of a `trap` sound (section 11.10).
+
 ### `ward`
 
 *Footprint:* area

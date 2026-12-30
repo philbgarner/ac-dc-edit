@@ -37,6 +37,9 @@ no limit; 0 is level ground only. A larger step stops the party's move, spends n
 Furniture can be pushed, or roll, down any drop, but not up more than the limit. Painted heights count, not a revealed
 pit's sunken floor or the fluid on a cell. Teleports and shoves from rolling or falling blocks ignore the limit.
 
+**Music.** The piece of music the level plays (`Level.music`): the project's default, Silence, or one of the pieces of
+the Audio tab (section 4.9). Undoable.
+
 **Sky.** The Level tab's **Sky** section picks the sky the level shows over cells painted with the brush's **Open sky**
 (section 4.4), in the preview and the game. The project holds up to 16 skies, and levels can share one.
 - **New** adds an empty sky and shows it on this level; **Rename** and **Delete** act on the one shown. Delete says how

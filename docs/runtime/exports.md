@@ -32,38 +32,41 @@ per-character party: `COMBAT_ACTIONS`, `COMBAT_SIDES`, `COMBOS`, `PASSIVES`, `CO
 | `WIDTH` / `HEIGHT` | `320` / `200`, the native resolution. |
 | `CANVAS_CLASS` | `"sb-runtime-canvas"`, the class on the runtime's own canvas. |
 
-TypeScript users also get the types `BlockedEvent`, `BlockedBy`, `Game`, `LoadOptions`, `Session`, `SessionEvents`,
-`SessionState`, `Action`, `KeyMap`, `Location`, `TravelReason`, `DungeonHandle` (re-exported from atomic-core),
-`PartyState` (`{ hp, maxHp, down, stats }`), `HpChange`, `StatChange`, `TokenValue` (`string | number | boolean`),
-`TokenOp` (`"set" | "clear" | "increment" | "decrement"`), `TokenChange` (`{ key, value, prev, op, sourceId? }`),
-`SimEvent`, `SimEventKind`, `LootFound`, `ItemFound`, `FloorItem`, `HoverTarget` (what `hoverAt` returns: `HoverItem` or
-a `HoverObject`, the union of `HoverSign`, `HoverDoor`, `HoverLever`, `HoverButton`, `HoverTripwire`, `HoverTrap`,
-`HoverMonster`, `HoverNpc` (`what: "npc"`, `canTalk`: talking now would play a line), `HoverStairs`, `HoverLoot` and
-`HoverDecoration`, which share `HoverObjectBase`), `ItemDef`, `ItemKind`, `ItemUse`, `ItemThrown` (`{ effect: "poison" |
-"charm"; text? }`), `ItemGear` (`ItemDef.gear`, section 3b), `ItemSpell` (`ItemDef.spell`), `CastResult`, `SpellResult`,
-`SpellHit`, `SpellTarget`, `CellMark` (what `markCells` takes), `LightInfo` (one entry of `getLights()`), `GearTotals`
-(what `getGear` returns), `QualityId`, `QualityDef`, `ItemNameParts`, the pack's `InventoryEntry`, `InventoryOptions`,
-`UseResult`, `ThrowResult` (what `throwItem` resolves) and `DropResult`, `DamageType` (one of `DAMAGE_TYPES`), `DoorOp`,
-`CombatRoll`, `MonsterCast`, `MonsterState`, `PlayMode`, `InitiativeOptions`, `InitiativeEntity`, `InitiativeEntry`,
-`EncounterEvent` (the `encounter` event payload), `RestEvent` (the `rest` event payload) with `RestPhase`,
-`RestStopReason`, `RestRefusal` and `RestAmbusher`, `TalkEvent` (the `talk` event payload) with `TalkView`,
-`TalkChoiceView`, `TalkVia` and `TalkEndReason`, `DialogueFlow`, `DialogueLine`, `DialogueChoice`,
-`DialogueChoiceToken`, `DialogueBranch`, `DialogueConditionNode` and `DialogueCompareOp` (an NPC's `props.dialogue`,
-section 3), `PartyRemovedEvent` (the `partyremoved` event payload), `FurnitureMoveEvent` (the `furnituremove` event
-payload) with `RollStop`, `LogLine` (the `log` event payload), `CombatInitiativeData`, `CombatOverData`,
-`CombatOverMonster`, `CombatOverReason`, `RespawnResult` (`"checkpoint" | "restart"`, what `respawn()` resolves),
-`GameExport` and `RoguelikeLevelExt`, the checkpoint types `CheckpointState`, `CheckpointLevelState`, `CheckpointEvent`
-(the `checkpoint` payload), `FluidSave` (`CheckpointLevelState.fluid`), `GasSave` and `GasSaveCloud`
-(`CheckpointLevelState.gas`), the fluid types `FluidAt` (`{ type, depth, level }`, what `getFluidAt` returns and
-`fluidchange.party`), `FluidChangeReason` (`"sea" | "flood" | "drain" | "flow" | "host"`), `AddFluidOptions` (`{
-radius?, drowns? }`), `SeaInfo` (what `getSea` returns), `SeaInput` (what `setSea` takes), `TideInfo` (what `getTide`
-returns) and `TidePhase` (`"low" | "rising" | "high" | "falling"`), `SkillCheck` and `SkillCheckKind` (the `skillcheck`
-payload and its `check` values), `DisarmResult`, `DisarmOptions`, `DisarmableTrap`, `ApplyDamageResult`,
-`DealDamageOptions`, `DealDamageResult`, `HealOptions`, `HealResult`, `DetectMagicOptions` (`{ radius? }`),
-`DetectMagicResult`, `MagicFound`, `PartySnapshot` (`CheckpointState.party`: `{ hp, maxHp, stats }`) and `PackSnapshot`,
-and for debugging tools `SessionSnapshot` (`inspect()`), `MonsterSnapshot`, `TrapSnapshot`, `GateSnapshot`
-(`TrapSnapshot.gate`), `LootSnapshot`, `FurnitureSnapshot`, `InspectReason`, `MonsterPatch`, `ObjectPatch`, `TrapState`,
-`TrapStatePatch`, `LootState`, `LootStatePatch`, `FurnitureState` and `FurnitureStatePatch`, and `IllusionLook` (`"wall"
+TypeScript users also get the types `AudioChannel` (`"effects" | "music"`), `SfxDef`, `SfxEventId`, `ProjectSfx`,
+`ObjectSounds`, `ProjectMusic`, `MusicCue` and `MusicEvent` (the `music` payload; section 11.10), `DoorEvent` and
+`DoorLockedEvent` (the `door` and `doorlocked` payloads), `BlockedEvent`, `BlockedBy`, `Game`, `LoadOptions`, `Session`,
+`SessionEvents`, `SessionState`, `Action`, `KeyMap`, `Location`, `TravelReason`, `DungeonHandle` (re-exported from
+atomic-core), `PartyState` (`{ hp, maxHp, down, stats }`), `HpChange`, `StatChange`, `TokenValue`
+(`string | number | boolean`), `TokenOp` (`"set" | "clear" | "increment" | "decrement"`), `TokenChange`
+(`{ key, value, prev, op, sourceId? }`), `SimEvent`, `SimEventKind`, `LootFound`, `ItemFound`, `FloorItem`,
+`HoverTarget` (what `hoverAt` returns: `HoverItem` or a `HoverObject`, the union of `HoverSign`, `HoverDoor`,
+`HoverLever`, `HoverButton`, `HoverTripwire`, `HoverTrap`, `HoverMonster`, `HoverNpc` (`what: "npc"`, `canTalk`: talking
+now would play a line), `HoverStairs`, `HoverLoot` and `HoverDecoration`, which share `HoverObjectBase`), `ItemDef`,
+`ItemKind`, `ItemUse`, `ItemThrown` (`{ effect: "poison" | "charm"; text? }`), `ItemGear` (`ItemDef.gear`, section 3b),
+`ItemSpell` (`ItemDef.spell`), `CastResult`, `SpellResult`, `SpellHit`, `SpellTarget`, `CellMark` (what `markCells`
+takes), `LightInfo` (one entry of `getLights()`), `GearTotals` (what `getGear` returns), `QualityId`, `QualityDef`,
+`ItemNameParts`, the pack's `InventoryEntry`, `InventoryOptions`, `UseResult`, `ThrowResult` (what `throwItem` resolves)
+and `DropResult`, `DamageType` (one of `DAMAGE_TYPES`), `DoorOp`, `CombatRoll`, `MonsterCast`, `MonsterState`,
+`PlayMode`, `InitiativeOptions`, `InitiativeEntity`, `InitiativeEntry`, `EncounterEvent` (the `encounter` event
+payload), `RestEvent` (the `rest` event payload) with `RestPhase`, `RestStopReason`, `RestRefusal` and `RestAmbusher`,
+`TalkEvent` (the `talk` event payload) with `TalkView`, `TalkChoiceView`, `TalkVia` and `TalkEndReason`, `DialogueFlow`,
+`DialogueLine`, `DialogueChoice`, `DialogueChoiceToken`, `DialogueBranch`, `DialogueConditionNode` and
+`DialogueCompareOp` (an NPC's `props.dialogue`, section 3), `PartyRemovedEvent` (the `partyremoved` event payload),
+`FurnitureMoveEvent` (the `furnituremove` event payload) with `RollStop`, `LogLine` (the `log` event payload),
+`CombatInitiativeData`, `CombatOverData`, `CombatOverMonster`, `CombatOverReason`, `RespawnResult`
+(`"checkpoint" | "restart"`, what `respawn()` resolves), `GameExport` and `RoguelikeLevelExt`, the checkpoint types
+`CheckpointState`, `CheckpointLevelState`, `CheckpointEvent` (the `checkpoint` payload), `FluidSave`
+(`CheckpointLevelState.fluid`), `GasSave` and `GasSaveCloud` (`CheckpointLevelState.gas`), the fluid types `FluidAt`
+(`{ type, depth, level }`, what `getFluidAt` returns and `fluidchange.party`), `FluidChangeReason`
+(`"sea" | "flood" | "drain" | "flow" | "host"`), `AddFluidOptions` (`{ radius?, drowns? }`), `SeaInfo` (what `getSea`
+returns), `SeaInput` (what `setSea` takes), `TideInfo` (what `getTide` returns) and `TidePhase`
+(`"low" | "rising" | "high" | "falling"`), `SkillCheck` and `SkillCheckKind` (the `skillcheck` payload and its `check`
+values), `DisarmResult`, `DisarmOptions`, `DisarmableTrap`, `ApplyDamageResult`, `DealDamageOptions`,
+`DealDamageResult`, `HealOptions`, `HealResult`, `DetectMagicOptions` (`{ radius? }`), `DetectMagicResult`,
+`MagicFound`, `PartySnapshot` (`CheckpointState.party`: `{ hp, maxHp, stats }`) and `PackSnapshot`, and for debugging
+tools `SessionSnapshot` (`inspect()`), `MonsterSnapshot`, `TrapSnapshot`, `GateSnapshot` (`TrapSnapshot.gate`),
+`LootSnapshot`, `FurnitureSnapshot`, `InspectReason`, `MonsterPatch`, `ObjectPatch`, `TrapState`, `TrapStatePatch`,
+`LootState`, `LootStatePatch`, `FurnitureState` and `FurnitureStatePatch`, and `IllusionLook` (`"wall"
 | "barrier" | "open"`, the `look` on `SimEvent.illusion`), `LinkEvent` (`"any" | "enter" | "leave" | "interact" |
 "tamper" | "on" | "off"`, `Link.event`), `TriggerEvent` (a `LinkEvent` other than `"any"`, `SimEvent.event`), and the
 sprite effect types `SpriteEffect` (`{ id, type, enabled, params }`), `SpriteEffectType` (`"outline" | "flicker" |

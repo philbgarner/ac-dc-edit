@@ -1,6 +1,7 @@
 import type { EditorStore } from "../../model/store";
 import type { AtlasBundle } from "../../engine/placeholderAtlas";
 import { levelFluidLook, mergeFluidLook } from "../../model/fluids";
+import { levelCue } from "../../model/music";
 import { DEFAULT_MAX_STEP, MAX_MAX_STEP } from "../../model/maxStep";
 import { SURFACE_ROWS } from "../../model/levelSettings";
 import { isSectionOpen } from "../../model/layoutPrefs";
@@ -11,6 +12,7 @@ import { IntInput } from "../controls/Inputs";
 import { PaletteColorPicker } from "../controls/PaletteColorPicker";
 import { Panel, Row } from "../controls/Panel";
 import { Section } from "../controls/Section";
+import { Select } from "../controls/Select";
 import { FluidLookFields } from "../project/FluidBandList";
 import DefaultTextureSelect from "./DefaultTextureSelect";
 import SkyPanel from "./SkyPanel";
@@ -21,6 +23,10 @@ export default function LevelSettingsPanel({ store, atlas }: { store: EditorStor
   const level = store.level;
   const autoDepth = store.project.levels.findIndex((l) => l.id === level.id) + 1 || 1;
   const depth = levelDepth(store.project.levels, level.id);
+  const pieces = store.project.music?.cues ?? [];
+  const defaultPiece = levelCue(store.project.music, {});
+  // One that was deleted plays the default.
+  const chosen = pieces.find((m) => m.cue.id === level.music);
   const changedLooks = store.fluids.filter((t) => levelFluidLook(level, t.id)).length;
 
   return (
@@ -55,6 +61,17 @@ export default function LevelSettingsPanel({ store, atlas }: { store: EditorStor
       <div className={base.help}>
         The party, monsters and NPCs can't walk between cells whose floor heights differ by more than this, up or down. Same steps as the brush's Floor height; 0 = level ground only. Off = any difference. Furniture can be pushed down a bigger drop, but not up one.
       </div>
+      <Row label="Music" title={`The piece of music "${level.name}" plays. Import music in the Audio tab`}>
+        <Select
+          className={base.grow} value={level.music === null ? "silence" : chosen ? `cue:${chosen.cue.id}` : "default"}
+          options={[
+            { value: "default", label: `Project default (${defaultPiece?.cue.name ?? "silence"})` },
+            { value: "silence", label: "Silence" },
+            ...pieces.map((m) => ({ value: `cue:${m.cue.id}`, label: m.cue.name })),
+          ]}
+          onChange={(v) => store.setLevelMusic(level.id, v === "silence" ? null : v === "default" ? undefined : v.slice("cue:".length))}
+        />
+      </Row>
       <SkyPanel store={store} />
       {SURFACE_ROWS.map(({ key, label }) => (
         <DefaultTextureSelect

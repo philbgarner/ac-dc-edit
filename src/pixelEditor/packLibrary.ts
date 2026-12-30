@@ -46,3 +46,35 @@ export function uniquePackName(packs: readonly PackInfo[], base: string): string
   if (!taken.has(clean.toLowerCase())) return clean;
   for (let i = 2; ; i++) if (!taken.has(`${clean}-${i}`.toLowerCase())) return `${clean}-${i}`;
 }
+
+/** The saved packs that can be the one in a project's file: with its id, or its name (also numbered, as a second copy is). */
+export function packsLike(packs: readonly PackInfo[], ref: TexturePackRef): PackInfo[] {
+  const base = ref.name.toLowerCase();
+  const like = (name: string) => name === base || (name.startsWith(`${base}-`) && /^\d+$/.test(name.slice(base.length + 1)));
+  return [...packs.filter((p) => p.id === ref.id), ...packs.filter((p) => p.id !== ref.id && like(p.name.toLowerCase()))];
+}
+
+/** A pack as plain data, to compare. */
+export interface PackContent {
+  roles: Partial<Record<string, string>> | undefined;
+  tiles: { name: string; width: number; height: number; attributes: unknown; bump?: number; pixels: ArrayLike<number>; heights: ArrayLike<number> | null }[];
+}
+
+const sameNumbers = (a: ArrayLike<number> | null, b: ArrayLike<number> | null): boolean => {
+  if (!a || !b) return a === b;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+
+/** Do two packs have the same tiles and roles? The order of the tiles, and the packs' names and ids, don't count. */
+export function samePackContent(a: PackContent, b: PackContent): boolean {
+  const roles = (r: PackContent["roles"]) => JSON.stringify(Object.entries(r ?? {}).filter(([, v]) => v).sort(([x], [y]) => (x < y ? -1 : 1)));
+  if (a.tiles.length !== b.tiles.length || roles(a.roles) !== roles(b.roles)) return false;
+  const others = new Map(b.tiles.map((t) => [t.name, t]));
+  return a.tiles.every((t) => {
+    const o = others.get(t.name);
+    return !!o && t.width === o.width && t.height === o.height && t.bump === o.bump && JSON.stringify(t.attributes) === JSON.stringify(o.attributes)
+      && sameNumbers(t.pixels, o.pixels) && sameNumbers(t.heights, o.heights);
+  });
+}

@@ -17,6 +17,8 @@ import { normaliseFluidLooks, normaliseFluids } from "../model/fluids";
 import type { Location } from "./session";
 import { normaliseDeathEffect } from "../model/deathEffects";
 import { normaliseLevelGraph } from "../model/roomGraph";
+import { normaliseLevelMusic, normaliseMusic } from "../model/music";
+import { normaliseProjectSfx } from "../model/sfx";
 import { cleanSkies, isSkyFileName, levelSky, normaliseSkyWalls } from "../model/sky";
 import { clampHurtThreshold, partySpriteConfigOf, type PartySpriteConfig } from "../model/partySprite";
 import { partyStatsOf, type PartyStats } from "../traps/registry";
@@ -97,11 +99,15 @@ export function parseGameExport(data: unknown): GameExport {
     if (!Array.isArray(objects)) return file;
     return { ...file, Roguelike: { ...file.Roguelike, objects: objects.map(legacyGasTrap) } };
   });
-  const { credits, fluids, coins, skies: rawSkies, ...rest } = d;
+  const { credits, fluids, coins, skies: rawSkies, sfx: rawSfx, music: rawMusic, ...rest } = d;
   // Skies (absent in older exports): faces are file names, never paths or URLs.
   const skies = cleanSkies(rawSkies, isSkyFileName);
+  // Sound effects: cleaned (absent in older exports = silent).
+  const sfx = normaliseProjectSfx(rawSfx);
+  // The music: cleaned (absent in older exports = none).
+  const music = normaliseMusic(rawMusic);
   // Fluid types: cleaned (absent in older exports = the built-ins).
-  return { ...rest, ...(skies ? { skies } : {}), ...(coins ? { coins: normaliseCoinLook(coins) } : {}), fluids: normaliseFluids(fluids), playerStart: playerStartOf(d.playerStart), levels, version: GAME_EXPORT_VERSION, graphics: { ...DEFAULT_GRAPHICS, ...d.graphics }, gameplay: gameplayWithDefaults(d.gameplay), tiles: d.tiles ?? [], items: (d.items ?? []).map(normaliseItem), ...(creditsOf(credits) ? { credits: creditsOf(credits) } : {}) } as GameExport;
+  return { ...rest, ...(sfx ? { sfx } : {}), ...(music ? { music } : {}), ...(skies ? { skies } : {}), ...(coins ? { coins: normaliseCoinLook(coins) } : {}), fluids: normaliseFluids(fluids), playerStart: playerStartOf(d.playerStart), levels, version: GAME_EXPORT_VERSION, graphics: { ...DEFAULT_GRAPHICS, ...d.graphics }, gameplay: gameplayWithDefaults(d.gameplay), tiles: d.tiles ?? [], items: (d.items ?? []).map(normaliseItem), ...(creditsOf(credits) ? { credits: creditsOf(credits) } : {}) } as GameExport;
 }
 
 /** Rebuild every level from its `Roguelike` block, keyed by level id. Each gets its `depth` (exported, else its 1-based position). */
@@ -139,6 +145,7 @@ export function levelsFromExport(bundle: GameExport): Map<string, Level> {
       ...(s.hideOuterWalls === true ? { hideOuterWalls: true as const } : {}),
       ...(normaliseRain(s.rain) ? { rain: normaliseRain(s.rain) } : {}),
       ...(normaliseMaxStep(s.maxStep) !== undefined ? { maxStep: normaliseMaxStep(s.maxStep) } : {}),
+      ...(normaliseLevelMusic(s.music, bundle.music) !== undefined ? { music: normaliseLevelMusic(s.music, bundle.music) } : {}),
     });
   });
   return out;

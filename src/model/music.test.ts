@@ -1,0 +1,105 @@
+import { validateCue } from "undersong";
+import { describe, expect, it } from "vitest";
+import { layeredCue, loopCue } from "../audio/testing/studioCue";
+import {
+  cleanCue, hasLatch, knowsArea, levelCue, MAX_CUES, musicAreaOptions, musicAreas, normaliseLevelMusic, normaliseMusic, playableCue, stemSounds, usedMusic,
+  type ProjectMusic,
+} from "./music";
+
+const music = (over: Partial<ProjectMusic> = {}): ProjectMusic => ({ cues: [{ cue: layeredCue("a") }, { cue: loopCue("b") }], defaultCue: "a", ...over });
+
+describe("cleaning", () => {
+  it("keeps good pieces as they are, with sound names that undersong refuses as file names", () => {
+    const odd = layeredCue("a");
+    const cue = { ...odd, stems: odd.stems.map((s, i) => ({ ...s, assetId: i < 2 ? "what? 1.ogg" : `Ä${i}<b>.ogg` })) };
+    const m = { cues: [{ cue, credits: "By me", battle: "s4", battleAlone: true as const }, { cue: loopCue("b") }], defaultCue: "b" };
+    expect(normaliseMusic(JSON.parse(JSON.stringify(m)))).toEqual(m);
+  });
+  it("drops bad pieces, second ones with an id, a lost battle state, blank credits and a lost default", () => {
+    const bad = { ...layeredCue("bad"), bpm: "fast" };
+    const lost = { ...layeredCue("lost"), initial: "nowhere" };
+    expect(normaliseMusic({ cues: [null, 3, { cue: bad }, { cue: lost }, { cue: layeredCue("a"), battle: "s9", credits: "  " }, { cue: loopCue("a") }], defaultCue: "bad" }))
+      .toEqual({ cues: [{ cue: layeredCue("a") }] });
+  });
+  it("gives nothing for anything else", () => {
+    for (const v of [undefined, null, 3, "x", [], {}, { cues: {} }, { cues: [] }, { cues: [{}] }]) expect(normaliseMusic(v)).toBeUndefined();
+    for (const v of [null, { stems: "x" }, { stems: [null] }, { ...layeredCue(), stems: [{}] }]) expect(cleanCue(v)).toBeUndefined();
+  });
+  it("keeps the first 64", () => {
+    const cues = Array.from({ length: MAX_CUES + 2 }, (_, i) => ({ cue: layeredCue(`c${i}`) }));
+    expect(normaliseMusic({ cues })!.cues).toHaveLength(MAX_CUES);
+  });
+  it("a level's choice", () => {
+    expect([null, "b", "gone", undefined, 3].map((v) => normaliseLevelMusic(v, music()))).toEqual([null, "b", undefined, undefined, undefined]);
+    expect(normaliseLevelMusic("a", undefined)).toBeUndefined();
+    expect(normaliseLevelMusic(null, undefined)).toBeNull();
+  });
+});
+
+it("levelCue: the default, a choice, Silence, a deleted piece, no default", () => {
+  const id = (m: ProjectMusic | undefined, level: { music?: string | null }) => levelCue(m, level)?.cue.id;
+  expect([{}, { music: "b" }, { music: null }, { music: "gone" }].map((l) => id(music(), l))).toEqual(["a", "b", undefined, "a"]);
+  const none = music({ defaultCue: undefined });
+  expect([{}, { music: "b" }, { music: "gone" }].map((l) => id(none, l))).toEqual([undefined, "b", undefined]);
+  expect(id(undefined, {})).toBeUndefined();
+});
+
+it("musicAreas lists the studio's areas once, and says which is the battle's", () => {
+  const cue = layeredCue();
+  const twice = { ...cue, rules: [...cue.rules, { ...cue.rules[0], id: "again", state: "s2" }] };
+  expect(musicAreas({ cue: twice, battle: "s4" })).toEqual([
+    { name: "1", label: "Area 1" }, { name: "2", label: "Area 2" }, { name: "3", label: "Area 3" }, { name: "4", label: "Area 4 (battle)" },
+  ]);
+});
+
+it("knowsArea: a rule for the name, or for every name", () => {
+  const cue = layeredCue();
+  expect([knowsArea(cue, "2"), knowsArea(cue, "crypt")]).toEqual([true, false]);
+  expect(knowsArea({ ...cue, rules: [{ ...cue.rules[0], target: undefined }] }, "crypt")).toBe(true);
+});
+
+describe("playableCue", () => {
+  it("adds a battle rule over every other, in place of the piece's own", () => {
+    const cue = layeredCue();
+    const own = { ...cue, rules: [{ ...cue.rules[0], id: "battle-music", priority: 5 }, { ...cue.rules[1], id: "own", on: "battle", target: undefined }] };
+    const played = playableCue({ cue: own, battle: "s4" });
+    expect(played.rules).toEqual([own.rules[0], { id: "battle-music-2", on: "battle", off: "battleend", state: "s4", quantize: "bar", fade: 0.5, priority: 6 }]);
+    expect(validateCue(played)).toEqual([]);
+    expect(own.rules).toHaveLength(2);
+  });
+  it("fades quickly between loops", () => {
+    expect(playableCue({ cue: loopCue(), battle: "s4" }).rules.slice(-1)[0]).toMatchObject({ id: "battle-music", fade: 0.02, priority: 1 });
+  });
+  it("leaves a piece without battle music alone", () => {
+    const cue = layeredCue();
+    expect(playableCue({ cue })).toBe(cue);
+    expect(playableCue({ cue, battle: "gone" })).toBe(cue);
+    // Its own battle rule goes over the areas, which are all held.
+    const own = { ...cue, rules: [{ ...cue.rules[0], priority: 2 }, { ...cue.rules[1], id: "own", on: "battle", target: undefined }] };
+    expect(playableCue({ cue: own }).rules.map((r) => r.priority)).toEqual([2, 3]);
+    expect(playableCue({ cue: { ...own, rules: [own.rules[0], { ...own.rules[1], priority: 5 }] } }).rules[1].priority).toBe(5);
+  });
+});
+
+it("hasLatch and stemSounds", () => {
+  const cue = layeredCue();
+  expect(hasLatch(cue)).toBe(false);
+  expect(hasLatch({ ...cue, rules: [...cue.rules, { ...cue.rules[0], id: "x", off: undefined }] })).toBe(true);
+  expect(stemSounds({ cue: { ...cue, stems: [cue.stems[1], cue.stems[0], { ...cue.stems[2], assetId: "a1.ogg" }] } })).toEqual(["a1.ogg", "pad.ogg"]);
+});
+
+it("usedMusic keeps what the levels play, in project order", () => {
+  const m = music();
+  expect(usedMusic(m, [{ music: "b" }, {}])).toEqual(m);
+  expect(usedMusic(m, [{ music: "b" }])).toEqual({ cues: [m.cues[1]] });
+  expect(usedMusic(m, [{ music: null }])).toBeUndefined();
+  expect(usedMusic(undefined, [{}])).toBeUndefined();
+});
+
+it("musicAreaOptions: the piece's areas, and a value it doesn't have", () => {
+  const values = (o: { value: string }[]) => o.map((x) => x.value);
+  expect(values(musicAreaOptions({ cue: layeredCue() }, "2"))).toEqual(["", "1", "2", "3", "4"]);
+  expect(musicAreaOptions({ cue: layeredCue() }, "crypt").slice(-1)[0]).toEqual({ value: "crypt", label: "crypt (not in this level's music)" });
+  expect(musicAreaOptions(undefined, "3")).toEqual([{ value: "", label: "(none)" }, { value: "3", label: "3 (not in this level's music)" }]);
+  expect(musicAreaOptions(undefined, "")).toEqual([{ value: "", label: "(none)" }]);
+});

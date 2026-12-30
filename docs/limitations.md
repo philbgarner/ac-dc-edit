@@ -39,6 +39,8 @@
   Camera tweens and monster glides have normally finished by the time a pause takes effect (it waits for the resolving
   action). Follow-up for atomic-core: a `renderer.setPaused(on)` (or `setTimeScale(0)`) API. `LiveLevel.setFrozen`
   already calls `renderer.setPaused?.(on)` through a feature check, so it takes effect as soon as a release has it.
+- **Music.** One piece plays at a time, and one music area of it. Its files are decoded whole, about 21 MB of memory for
+  each minute of stereo. Music isn't muffled under water by itself (see `underwater`, section 11.6a).
 - **ESLint** is configured for `.js`/`.jsx` only, so `npm run lint` does not check the TypeScript sources.
 - **Sprite effects** apply to object placements only: atomic-core entities, wall / floor / ceiling decals and doors get
   none, and a slain monster is removed at once unless it has a death effect (section 5, "Death effects"). Soft glow,

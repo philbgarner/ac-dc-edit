@@ -23,9 +23,10 @@ import { DEFAULT_CLOUD_SIZE, DEFAULT_FADE_TURNS, MAX_CLOUD_SIZE, MAX_FADE_TURNS 
 /**
  * "item": one catalogue item id ("" = none). "itemList": several (duplicates allowed). "fluid": a
  * fluid type id from the project's fluid types (src/model/fluids.ts; an unknown id plays as water).
+ * "musicArea": the name of a music area ("" = none).
  * "damageTypes": a list of damage types (stored as string[], shown as tick boxes).
  */
-export type ParamType = "dice" | "enum" | "int" | "bool" | "text" | "levelCell" | "sprite" | "itemList" | "item" | "tokenMap" | "color" | "furniture" | "float" | "fluid" | "room" | "dialogue" | "damageTypes";
+export type ParamType = "dice" | "enum" | "int" | "bool" | "text" | "levelCell" | "sprite" | "itemList" | "item" | "tokenMap" | "color" | "furniture" | "float" | "fluid" | "room" | "dialogue" | "damageTypes" | "sound" | "musicArea";
 
 export interface ParamSchema {
   key: string;
@@ -446,7 +447,10 @@ const TRAP_DEFS: TrapTypeDef[] = [
       { key: "hidden", label: "Hidden", type: "bool", default: false }, enabled] },
   { id: "areaTrigger", label: "Area / room trigger", category: "trigger", footprint: "area", icon: "▢", events: ["enter", "leave"],
     description: "OSE room trap: fires when the area is entered (and, for leave links, left).",
-    params: [...trigger(), ...rearm("once"), ...hidden(2), ...disarmParams(), enabled] },
+    params: [
+      ...trigger(),
+      { key: "music", label: "Music", type: "musicArea", default: "", help: "The music area this is, in the level's piece. It plays while the party stands in it, also when the trigger is used up, disarmed or set off by monsters only" },
+      ...rearm("once"), ...hidden(2), ...disarmParams(), enabled] },
   { id: "treasureTamper", label: "Treasure tamper", category: "trigger", footprint: "cell", icon: "$", events: ["tamper"],
     description: "OSE treasure trap: fires when the container on this cell is opened or disturbed.",
     params: [
@@ -610,7 +614,7 @@ const TRAP_DEFS: TrapTypeDef[] = [
     params: [
       { key: "channel", label: "Channel", type: "text", default: "signal" },
       { key: "message", label: "Message", type: "text", default: "" },
-      { key: "sound", label: "Sound", type: "text", default: "", help: "File in public/sfx/ (e.g. alarm.ogg) or a URL; played when it fires" },
+      { key: "sound", label: "Sound", type: "sound", default: "", help: "One of the project's sounds, a file in public/sfx/, or a URL; played when it fires" },
       ...rearm("always"), { key: "hidden", label: "Hidden", type: "bool", default: true }, enabled] },
   { id: "ending", label: "Ending", category: "effect", footprint: "cell", icon: "★",
     description: "Ends the game: tells the game which ending the party has reached, and the game shows it. Step on it, or link a trigger to it. For a boss, set the monster's Broadcast on death and link a Receiver on that channel to it. A level can have several. The Dungeon window checks that the party can get to it.",

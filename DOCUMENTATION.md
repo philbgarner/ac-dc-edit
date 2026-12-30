@@ -16,6 +16,7 @@ method, event, trap or panel, run `scripts/doc-find.sh <name>`.
 - [4.6c Decorate and Furnish](docs/editor/decorate-furnish.md): filling rooms with barrow
 - [4.6d Level settings](docs/editor/level-settings.md): colour palette, depth, default textures, floating numbers
 - [4.8 Dungeon window](docs/editor/dungeon.md): the diagram of the levels, the project check
+- [4.9 Audio](docs/editor/audio.md): sound effects, their settings, sounds on objects, sound files, music
 - [5a Objects](docs/objects/objects.md): player start, stairs, decorations, monsters, loot, items and their settings
 - [5b NPCs](docs/objects/npcs.md): movement, the dialogue flow chart, talking
 - [5c, 5d, 5e Sprite effects, death effects, tint](docs/objects/effects-tint.md): effect types and their settings
@@ -55,6 +56,7 @@ method, event, trap or panel, run `scripts/doc-find.sh <name>`.
 - [11.8a Recipes: page](docs/runtime/recipes-page.md): controls, saving, potions, party HUD, screenshake
 - [11.8b Recipes: UI](docs/runtime/recipes-ui.md): inventory, settings, combat HUD, troubleshooting
 - [11.8c Recipes: events](docs/runtime/recipes-events.md): effects, signs, NPCs, quests, death effects
+- [11.10 Sound](docs/runtime/audio.md): `setVolume`, `setMuted`, `playSfx`, the `music` event, what plays by itself
 - [10.2 Game export file](docs/formats/game-export.md): the `*.game.zip` and its `*.game.json` format
 - [7a Simulation: the simulator](docs/simulation/simulator.md): its API, particles, gas exposure, detection
 - [7b Simulation: rest and snapshots](docs/simulation/rest-snapshots.md): checkpoints, rest points, saved state
@@ -73,6 +75,7 @@ method, event, trap or panel, run `scripts/doc-find.sh <name>`.
 - [3b Items](docs/model/items.md): `ItemDef`, value tiers, the atlas catalogue
 - [3c Object types](docs/model/objects.md): `PlacedObject`, effect stacks, dialogue, `Link`
 - [10, 10.1 Project and level files](docs/formats/project-file.md): the format, versions and migrations
+- [10.3 Project and level zips](docs/formats/project-zip.md): what Save and Export level write
 - [12, 13a, 13c Development](docs/development.md): persistence, commands, shader smoke test, atomic-core version
 - [13b Unit tests](docs/tests.md): what the tests cover
 

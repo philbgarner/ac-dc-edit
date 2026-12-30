@@ -3,6 +3,8 @@ import type { RainSettings } from "./rain";
 import type { DamageType } from "./damage";
 import type { RotationChoice } from "./cellRotation";
 import type { FluidLook, FluidTypeDef } from "./fluids";
+import type { ProjectSfx } from "./sfx";
+import type { ProjectMusic } from "./music";
 import type { SkyDef } from "./sky";
 import type { SoundDef } from "./sound";
 import type { SpriteEffect } from "./spriteEffects";
@@ -71,6 +73,8 @@ export interface Room {
   color: string;
   /** Optional flavour text (a sentence or two for the player or the host). */
   description?: string;
+  /** The music area this room stands for, by its name in the level's piece. Absent = none. */
+  music?: string;
 }
 
 /** One node of a generated level's room graph (Level.graph). Ids are editor room ids (1–255). */
@@ -137,6 +141,7 @@ export interface PlacedObject {
    * player start may carry one too: its party sprite plays it when the party is down. So may a
    * Destructible decoration drawn as a billboard: it plays when the piece is destroyed, before its
    * destroyed sprite appears (load cleaning drops it from any other object; see canHaveDeathEffect).
+   * `props.sounds`: the object's own sounds, an `ObjectSounds` (see src/model/sfx.ts), cleaned on load.
    */
   props: Record<string, unknown>;
 }
@@ -217,6 +222,8 @@ export interface Level {
    * across, 0..128; furniture can't be pushed up more than it (see src/model/maxStep.ts). Absent = no limit. Cleaned on load.
    */
   maxStep?: number;
+  /** The piece of music it plays: an id in Project.music, null = Silence, absent = the project's default. Cleaned on load. */
+  music?: string | null;
 }
 
 export interface LevelDefaultTextures {
@@ -508,6 +515,10 @@ export interface Project {
   skies?: SkyDef[];
   /** The recordings the levels can play, at most 512 (see src/model/sound.ts). Replaced as a whole on every change, like the skies. */
   sounds?: SoundDef[];
+  /** What the game's events sound like, by event id (see src/model/sfx.ts). Absent = silent. Cleaned on load. Not part of undo. */
+  sfx?: ProjectSfx;
+  /** The pieces of music and the default one (see src/model/music.ts). Absent = none. Cleaned on load. Not part of undo. */
+  music?: ProjectMusic;
   /**
    * The texture pack the project is made with. The pack itself is stored apart, in the browser. The name
    * finds it again where it has another id (exported and imported on another machine). Absent = not known.

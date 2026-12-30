@@ -1,5 +1,6 @@
 import { referencedItemIds } from "./levelFile";
 import { describe, expect, it } from "vitest";
+import { layeredCue } from "../audio/testing/studioCue";
 import { EditorStore } from "./store";
 import { PALETTE } from "../palette";
 import { brushFootprint, cellIndex, createCells, createProject, floodCells, rectCells } from "./ops";
@@ -243,6 +244,122 @@ describe("applyScaleToMatching", () => {
     expect(scales()).toEqual([1, undefined, 1, 0.5, undefined]);
     expect(store.applyScaleToMatching("b", "name")).toBe(0);
     expect(store.applyScaleToMatching("wall", "type")).toBe(0);
+  });
+});
+
+describe("music", () => {
+  const cue = layeredCue("studio");
+  const file = { assets: cue.stems.map((s) => ({ id: s.assetId, file: s.assetId })), cues: [cue] };
+  const audio = new Map(cue.stems.map((s, i) => [s.assetId, new Uint8Array([1, i])]));
+  const NAMES = cue.stems.map((s) => s.assetId);
+
+  it("the first piece imported is the default, and a level's choice is undone from Silence to the default", () => {
+    const { store, level } = fresh();
+    const [a] = store.importMusic(file, audio);
+    const [b] = store.importMusic(file, audio);
+    expect(store.project.music!.cues.map((m) => m.cue.id)).toEqual([a, b]);
+    expect(store.project.music!.defaultCue).toBe(a);
+    expect(store.project.sounds!.map((s) => s.name)).toEqual(NAMES);
+    store.setLevelMusic(level.id, null);
+    store.setLevelMusic(level.id, b);
+    store.setLevelMusic(level.id, "gone"); // the default
+    expect(store.level).not.toHaveProperty("music");
+    const seen = [];
+    for (let i = 0; i < 3; i++) { store.undo(); seen.push(store.level.music); }
+    expect(seen).toEqual([b, null, undefined]);
+    expect(store.level).not.toHaveProperty("music");
+    store.redo();
+    expect(store.level.music).toBeNull();
+  });
+
+  it("a refused file changes nothing", () => {
+    const store = new EditorStore();
+    expect(store.importMusic(file, new Map())).toEqual([]);
+    expect(store.status).toContain("pad.ogg is empty");
+    expect(store.importMusic(file, audio, "gone")).toEqual([]);
+    expect(store.project).not.toHaveProperty("music");
+    expect(store.project).not.toHaveProperty("sounds");
+  });
+
+  it("updates, replaces and changes the default", () => {
+    const store = new EditorStore();
+    const [a] = store.importMusic(file, audio);
+    const piece = () => store.project.music!.cues[0];
+    store.updateMusicCue(a, { name: "Crypt", credits: "By me", battle: "s4" });
+    expect(piece()).toMatchObject({ cue: { id: a, name: "Crypt" }, credits: "By me", battle: "s4" });
+    expect(store.importMusic(file, audio, a)).toEqual([a]);
+    expect(piece()).toMatchObject({ cue: { id: a, name: "My music" }, credits: "By me", battle: "s4" });
+    store.updateMusicCue(a, { battleAlone: true });
+    expect(piece()).toMatchObject({ battle: "s4", battleAlone: true });
+    store.updateMusicCue(a, { battleAlone: false });
+    expect(piece()).not.toHaveProperty("battleAlone");
+    store.updateMusicCue(a, { name: " ", credits: " ", battle: null });
+    expect(piece()).toEqual({ cue: piece().cue });
+    expect(piece().cue.name).toBe("My music");
+    store.setDefaultMusic(null);
+    expect(store.project.music).not.toHaveProperty("defaultCue");
+    store.setDefaultMusic(a);
+    expect(store.project.music!.defaultCue).toBe(a);
+  });
+
+  it("deleting a piece takes the sounds only it uses, the default and the levels' choice", () => {
+    const { store, level } = fresh();
+    const [a] = store.importMusic(file, audio);
+    store.setSfx("step", { sound: "a1.ogg" });
+    store.setLevelMusic(level.id, a);
+    expect(store.soundsOnlyIn(a)).toEqual(NAMES.filter((n) => n !== "a1.ogg"));
+    store.removeMusicCue(a);
+    expect(store.project).not.toHaveProperty("music");
+    expect(store.level).not.toHaveProperty("music");
+    expect(store.project.sounds!.map((s) => s.name)).toEqual(["a1.ogg"]);
+  });
+});
+
+describe("sound effects", () => {
+  it("setSfx sets, cleans and removes, and leaves the sound files' array alone", () => {
+    const store = new EditorStore();
+    store.addSound({ name: "a.ogg", data: "data:audio/ogg;base64,AQI=" }, false);
+    const files = store.project.sounds;
+    store.setSfx("step", { sound: "a.ogg", volume: 9, range: 3 });
+    const first = store.project.sfx;
+    expect(first).toEqual({ step: { sound: "a.ogg", volume: 2 } });
+    store.setSfx("blocked", { sound: "a.ogg" });
+    expect(store.project.sfx).not.toBe(first);
+    store.setSfx("step", null);
+    expect(store.project.sfx).toEqual({ blocked: { sound: "a.ogg" } });
+    store.setSfx("blocked", { sound: "" });
+    expect(store.project).not.toHaveProperty("sfx");
+    expect(store.project.sounds).toBe(files);
+  });
+  it("setObjectSounds is one undo step, and nothing left takes the prop away", () => {
+    const { store, level } = fresh();
+    level.objects.push({ id: "d", kind: "trap", trapType: "door", x: 1, z: 1, props: { name: "x" } });
+    const props = () => level.objects.find((o) => o.id === "d")!.props;
+    store.setObjectSounds("d", { doorOpen: { sound: "a.ogg" } });
+    expect(props()).toEqual({ name: "x", sounds: { doorOpen: { sound: "a.ogg" } } });
+    for (const none of [undefined, {}]) {
+      store.setObjectSounds("d", none);
+      expect(props()).not.toHaveProperty("sounds");
+      store.undo();
+      expect(props().sounds).toEqual({ doorOpen: { sound: "a.ogg" } });
+    }
+    store.undo();
+    expect(props()).toEqual({ name: "x" });
+  });
+  it("applySoundsToMatching gives a copy, or none, to the others of its type", () => {
+    const { store, level } = fresh();
+    const deco = (id: string, type: string, props: object = {}) => ({ id, kind: "decoration" as const, x: 1, z: 1, props: { type, name: "", ...props } });
+    level.objects.push(deco("a", "torch", { sounds: { ambient: { sound: "fire.ogg" } } }), deco("b", "torch"), deco("c", "torch", { sounds: { lightOff: { sound: "x.ogg" } } }), deco("t", "table"));
+    const sounds = () => level.objects.map((o) => o.props.sounds);
+    const fire = { ambient: { sound: "fire.ogg" } };
+    expect(store.applySoundsToMatching("a", "type")).toBe(2);
+    expect(sounds()).toEqual([fire, fire, fire, undefined]);
+    expect(level.objects[1].props.sounds).not.toBe(level.objects[0].props.sounds);
+    store.undo();
+    expect(sounds()).toEqual([fire, undefined, { lightOff: { sound: "x.ogg" } }, undefined]);
+    expect(store.applySoundsToMatching("b", "type")).toBe(2);
+    expect(level.objects.some((o) => "sounds" in o.props)).toBe(false);
+    expect(store.applySoundsToMatching("t", "type")).toBe(0);
   });
 });
 

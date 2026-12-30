@@ -72,11 +72,19 @@ in it and doesn't use this. A non-string rejects `load`, and so does an image th
 
 Base that bare sound names resolve against, for sounds that aren't in the export zip. URLs are used as they are.
 
+### `music` / `musicVolume`
+
+*Default:* `true` / `1`
+
+The levels' music (section 11.10): whether the runtime plays it, and the volume it begins with, 0 to 1. `music: false`
+is for a host that plays its own by the `music` event, which fires either way. Anything else rejects `load()`.
+
 ### `sound` / `volume`
 
 *Default:* `true` / `1`
 
-Broadcast sounds.
+The sound effects and broadcast sounds (section 11.10): whether they play at all, and the volume they begin with, 0
+to 1. `sound: false` is for the whole game; `setVolume` and `setMuted` change the rest in play.
 
 ### `keys`
 

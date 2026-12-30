@@ -55,6 +55,8 @@ editor pins that value to 1 during creation to keep the framebuffer at exactly 3
   signs, falling-block pieces) hits it for that much instead (`setClickDamage`, section 11.5): same reach as interact, a
   turn passes, monsters, doors, levers, loot and other furniture are unchanged. For testing breakable walls, eggs and
   damage sprites without the game. Default off, not saved, re-applied to every level and restart.
+- **Sound.** The sound effects and the music play as in the game (section 11.10). The log says which piece and area is
+  on.
 - **Palette check.** A **Palette check (magenta = off-palette)** checkbox in the preview's top-right buttons (by
   **Debug**), with a 0–16 tolerance slider while it's on, draws every final screen pixel that isn't one of the current
   level's palette colours magenta, exactly as in the editor's 3D view (section 4.2). The check runs on the 320×200 frame

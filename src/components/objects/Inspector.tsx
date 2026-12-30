@@ -20,6 +20,8 @@ import CellStack from "./CellStack";
 import { linkLabel, objectEvents, pairOf } from "../../traps/linkEvents";
 import { gateInputs, gateWarnings, inputKind, isGate } from "../../traps/gates";
 import { hasEffects } from "../../model/spriteEffects";
+import ObjectSounds from "../audio/ObjectSounds";
+import { canHaveAmbient, objectSfxEvents } from "../../model/sfx";
 import EffectStackEditor from "./EffectStackEditor";
 import DeathEffectEditor from "./DeathEffectEditor";
 import { canHaveDeathEffect } from "../../model/deathEffects";
@@ -328,6 +330,7 @@ export default function Inspector({ store, atlas }: { store: EditorStore; atlas:
           {dormantOf(o) !== "no" && <div className={base.help}>Select the egg (or other source) first, then with the Link tool (K) drag onto its own cell to link it to the monster under it.</div>}
         </>
       )}
+      {(objectSfxEvents(o).length > 0 || canHaveAmbient(o)) && <ObjectSounds key={`sounds-${o.id}`} store={store} o={o} />}
     </Panel>
   );
 }

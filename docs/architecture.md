@@ -36,13 +36,22 @@ are never read back into the document.
 | `src/export/exportGame.ts` | Game export bundle. |
 | `src/export/gameZip.ts` | The export zip: written by the editor, read by the runtime. |
 | `src/export/packZip.ts` | The texture pack zip (**Export pack**, **Export all packs**), sharing its reader with the export zip. |
+| `src/export/projectZip.ts` | The project and level zips that Save and Export level write (section 10.3). |
 | `src/runtime/session.ts` | Framework-free game session (turns, pushes, doors, travel, party, events), shared by the preview and the runtime. |
 | `src/runtime/index.ts` | Standalone runtime entry (`Roguelike.load`), built to `dist-runtime/`. |
 | `src/runtime/bundle.ts` | Game export → `Level` decoding and start location. |
 | `src/runtime/blocker.ts` | What is standing in a cell, and its line. |
 | `src/runtime/push.ts`, `src/runtime/events.ts` | Pushable-furniture rules; typed event emitter. |
 | `src/runtime/party.ts` | The player's party: one HP pool and its stats (melee and host-defined). |
-| `src/audio/sfx.ts` | Broadcast sound playback (configurable base folder). |
+| `src/audio/context.ts` | `createGameAudio`: the one `AudioContext`, its start at the first click or key, volumes and mute (section 11.10). |
+| `src/audio/player.ts` | `createSfxPlayer`: decodes and plays sound effects, with pitch, filters, loops and limits. |
+| `src/audio/sfx.ts` | `sfxUrl` and `startSfx`: plain playback in an `<audio>` element, for voices and files that can't be decoded. |
+| `src/model/music.ts`, `src/model/musicImport.ts` | The pieces of music and which one a level plays; importing a file of undersong's studio. |
+| `src/runtime/musicAreas.ts`, `src/runtime/musicPlayer.ts` | Which music areas the party is in (pure), and playing the pieces with undersong. |
+| `src/model/musicOverlaps.ts`, `src/audio/mixHints.ts` | Where music areas overlap on a level, and what may go wrong in the mix there (pure). |
+| `src/model/sound.ts`, `src/model/sfx.ts` | The project's sound files; the list of sound events and the settings of a sound. |
+| `src/runtime/sfxCues.ts`, `src/runtime/sfxDriver.ts` | Session events to sounds (pure), and playing those and the ambient sounds. |
+| `src/components/audio/` | The Audio tab, the Inspector's Sounds group and the editor's own player. |
 | `src/components/*` | React UI, one folder per domain: `shell` (top bar, tools, tabs), `paint` (brush), `level` (rooms, level settings, colour palette, level file and tabs), `objects` (Place, Inspector), `project` (gameplay, graphics, fluids, items), `barrow`, `viewport` (map and the strip above it), `preview`, `textures`, `dialogueFlow`, and `controls`, the inputs, sections and menus they share. |
 | `src/styles/*.module.css` | The editor's styles, one stylesheet per domain; `base` holds what they share and loads first. |
 | `src/model/layoutPrefs.ts` | What this browser remembers of the editor's layout (section 4.1). |

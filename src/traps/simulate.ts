@@ -213,6 +213,8 @@ export interface SimEvent {
   bladeSwing?: { id: string; spinTurns?: number };
   /** Set on a gas trap's release event: the puff the session adds to the level's gas (its cell, size in cells' worth, fade turns, gas type). */
   gas?: { x: number; z: number; size: number; fadeTurns: number; variant: GasVariant };
+  /** Set on the first event of an effect as it goes off, once per firing; not on what it does on later turns. */
+  fired?: true;
   /** A visual effect to start (attached to the first event an effect emits). */
   fx?: TrapFx;
   /** Stop the lingering effect started by this source id (e.g. a wall of flame dying down). */
@@ -2500,6 +2502,7 @@ export function createSimulator(level: Level, rng: Rng, itemDefs: readonly ItemD
     runEffectInner(o, def, st);
     const fx = fxFor(o, def);
     const ev = events.slice(start).find((e) => e.sourceId === o.id);
+    if (ev) ev.fired = true;
     if (fx && ev) ev.fx = fx;
   }
 

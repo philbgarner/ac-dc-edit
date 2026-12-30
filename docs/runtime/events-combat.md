@@ -126,6 +126,22 @@ A placed Light, or furniture that gives light, was lit (`on: true`) or put out, 
 `setLight` (`by: "host"`). `x`/`z` is where it stands now. Fires only when the state changes. A light that is destroyed
 goes out without this event (see `furnituredestroyed`).
 
+### `door`
+
+*Payload:* `id, name, x, z, change, open, locked, by, text`
+
+A door changed. `change` is `"open"`, `"close"`, `"lock"` or `"unlock"`, and `open` and `locked` are its state now.
+There is one event per change: a locked door opened with a key is one `"open"`, and locking an open door is a `"close"`
+with `locked: true`. `by`: `"party"` (by hand, or with a key or tokens), `"link"`, or `"host"` (`patchObject`). A door
+that the party opens says so before that action's `turn`. `text` is `""`. A level that is built, revisited, restored or
+restarted puts its doors as they were without this event.
+
+### `doorlocked`
+
+*Payload:* `id, name, x, z, text`
+
+The party used a locked door, or walked forward into it, and has nothing that opens it. `text` is the log line.
+
 ### `furnituredestroyed`
 
 *Payload:* `id, name, x, z, sourceId?, damageType, destroyedSprite, dropped, text`
@@ -218,4 +234,4 @@ or restored a checkpoint; `left` lists the monsters still in the order). `order`
 clock stops on `"start"` and resumes on `"end"`. On `"start"` a `log` line of kind `"combat_initiative"` ("Combat!
 (initiative: …)") follows, then the opening strike (if any monster beat the party) plays out as one turn; `"end"` is
 followed by a `"combat_over"` line ("Combat over"). Not the same as `combat`, which is one attack roll. Doesn't fire for
-a level rebuilt by `setShowHidden`.
+a level rebuilt by `setShowHidden`. The `music` event (section 11.10) follows when the fight starts and ends.

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { layeredCue } from "../audio/testing/studioCue";
 import { createLevel, createProject } from "./ops";
+import type { ProjectMusic } from "./music";
 import type { ItemDef, ItemSpell, Level, Link, PlacedObject } from "./types";
 import { checkProject, reachOf } from "./projectCheck";
 
@@ -272,6 +274,47 @@ describe("what monsters and tides give", () => {
     const lv = hall({ keyTokens: "tide=low" });
     put(lv, "sea", "trap", 4, 1, { tide: true }, "sea");
     expect(said(lv)).toEqual([]);
+  });
+});
+
+describe("music", () => {
+  it("warns of a deleted piece, areas the level's piece doesn't have, and missing files once per piece", () => {
+    const lv = hall({ keyItemIds: ["gold"] });
+    lv.music = "gone";
+    lv.rooms = { 1: { id: 1, name: "Crypt", type: "normal", color: "#000000", music: "9" } as never, 2: { id: 2, name: "Hall", type: "normal", color: "#000000", music: "1" } as never };
+    put(lv, "area", "trap", 1, 0, { music: "8" }, "areaTrigger");
+    put(lv, "fine", "trap", 1, 0, { music: "2" }, "areaTrigger");
+    put(lv, "plate", "trap", 1, 0, { music: "8" }, "pressurePlate");
+    const cue = layeredCue("a");
+    const sounds = cue.stems.slice(1).map((s) => ({ name: s.assetId, data: "data:audio/ogg;base64,AA==" }));
+    const check = (music: ProjectMusic | undefined) => checkProject({ ...project(lv), sounds, music }).filter((p) => /music/i.test(p.message)).map((p) => [p.severity, p.levelId, p.objectId, p.message]);
+    expect(check({ cues: [{ cue }], defaultCue: "a" })).toEqual([
+      ["warning", null, undefined, 'The project doesn\'t have the sound "pad.ogg" of the music "My music". Fine if your game has the file.'],
+      ["warning", "hall", undefined, "Its music was deleted, so it plays the project's default."],
+      ["warning", "hall", undefined, 'Crypt: Music area "9" isn\'t in "My music", so it changes nothing.'],
+      ["warning", "hall", "area", 'Music area "8" isn\'t in "My music", so it changes nothing.'],
+    ]);
+    lv.music = null;
+    expect(check({ cues: [{ cue }], defaultCue: "a" })).toHaveLength(1);
+    delete lv.music;
+    expect(check(undefined)).toEqual([]);
+  });
+});
+
+describe("missing sounds", () => {
+  it("warns of those of the project, an object and a Broadcast, but not of a URL or a path", () => {
+    const lv = hall({ keyItemIds: ["gold"] });
+    put(lv, "torch", "decoration", 1, 0, { sounds: { ambient: { sound: "fire.ogg" }, lightOff: { sound: "have.ogg" }, lightOn: { sound: "" } } });
+    put(lv, "horn", "trap", 1, 0, { sound: " horn.ogg ", sounds: { trap: { sound: "toot.ogg" } } }, "broadcast");
+    put(lv, "web", "trap", 1, 0, { sound: "https://x.test/a.ogg" }, "broadcast");
+    put(lv, "path", "trap", 1, 0, { sound: "creaks/a.ogg" }, "broadcast");
+    const sounds = [{ name: "have.ogg", data: "data:audio/ogg;base64,AA==" }];
+    const found = checkProject({ ...project(lv), sounds, sfx: { step: { sound: "step.ogg" }, blocked: { sound: "have.ogg" } } }).filter((p) => p.message.includes("sound"));
+    expect(found.map((p) => [p.severity, p.levelId, p.objectId, p.message])).toEqual([
+      ["warning", null, undefined, 'The project doesn\'t have the sound "step.ogg" of the Audio tab. Fine if your game has the file.'],
+      ["warning", "hall", "torch", 'The project doesn\'t have the sound "fire.ogg". Fine if your game has the file.'],
+      ["warning", "hall", "horn", 'The project doesn\'t have the sounds "horn.ogg", "toot.ogg". Fine if your game has the file.'],
+    ]);
   });
 });
 

@@ -97,28 +97,6 @@ export async function loadAutosave(): Promise<Project | null> {
   return deserializeProject(data);
 }
 
-export function downloadText(filename: string, text: string, mime = "application/json"): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export function pickTextFile(accept = ".json,application/json"): Promise<string | null> {
-  return new Promise((resolve) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = accept;
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      resolve(file ? await file.text() : null);
-    };
-    input.click();
-  });
-}
-
 export function safeFilename(name: string): string {
   return name.trim().replace(/[^a-z0-9_-]+/gi, "_").replace(/^_+|_+$/g, "") || "dungeon";
 }

@@ -2,11 +2,13 @@
  * Sounds: the recordings a project holds, such as an NPC's spoken lines. Pure (no DOM; `atob` and `btoa` exist in
  * browsers and Node).
  *
- * A sound is known by its file name: a dialogue line's `voice` and a trap's `sound` hold it, and it is the file's name
- * in the export zip.
+ * A sound is known by its file name: a dialogue line's `voice`, a trap's `sound`, the sound effects (./sfx) and the
+ * music (./music) hold it,
+ * and it is the file's name in the export zip.
  */
-import type { Level } from "./types";
+import type { Level, PlacedObject, Project } from "./types";
 import { normaliseDialogue } from "./dialogue";
+import { stemSounds } from "./music";
 
 export interface SoundDef {
   /** The file name, unique in the project. */
@@ -57,16 +59,48 @@ export function soundDataUrl(name: string, bytes: Uint8Array): string {
 
 export const soundBytes = (data: string): Uint8Array => Uint8Array.from(atob(data.slice(data.indexOf(",") + 1)), (c) => c.charCodeAt(0));
 
+/** The file's size in bytes, from its data URL. */
+export const soundSize = (data: string): number => Math.floor(((data.length - data.indexOf(",") - 1) * 3) / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
+
 export const soundData = (sounds: readonly SoundDef[] | undefined, name: string): string | undefined => sounds?.find((s) => s.name === name.trim())?.data;
 
-/** What the levels name as a voice or a trap's sound, once per use. */
-export function soundUses(levels: readonly Pick<Level, "objects">[]): string[] {
+/** The names of the given ones that the project doesn't have, once each. */
+export const missingSounds = (sounds: readonly SoundDef[] | undefined, names: readonly string[]): string[] =>
+  [...new Set(names)].filter((name) => soundData(sounds, name) === undefined);
+
+/** The sounds in a project's `sfx` or an object's `props.sounds`, once per use. */
+export function sfxSoundNames(sfx: unknown): string[] {
+  if (!sfx || typeof sfx !== "object") return [];
+  return Object.values(sfx).flatMap((def: { sound?: unknown } | null | undefined) => (typeof def?.sound === "string" && def.sound ? [def.sound] : []));
+}
+
+/** What the project names as a voice, a trap's sound, a sound effect or a part of a piece of music, once per use. */
+export function soundUses(project: Pick<Project, "levels" | "sfx" | "music">): string[] {
   const out: string[] = [];
-  for (const { objects } of levels) for (const { kind, props } of objects) {
+  for (const { objects } of project.levels) for (const { kind, props } of objects) {
     if (kind === "npc") for (const { voice } of normaliseDialogue(props.dialogue).lines) if (voice) out.push(voice);
     if (typeof props.sound === "string" && props.sound.trim()) out.push(props.sound.trim());
+    out.push(...sfxSoundNames(props.sounds));
   }
+  out.push(...sfxSoundNames(project.sfx));
+  for (const piece of project.music?.cues ?? []) out.push(...stemSounds(piece));
   return out;
+}
+
+/** An object whose sounds are called something else (old name to new); the same object when it plays none of them. */
+export function renameObjectSounds(o: PlacedObject, names: ReadonlyMap<string, string>): PlacedObject {
+  if (!soundUses({ levels: [{ objects: [o] } as unknown as Level] }).some((n) => names.has(n))) return o;
+  const now = (n: string) => names.get(n) ?? n;
+  const props = { ...o.props };
+  if (o.kind === "npc" && props.dialogue) {
+    const flow = normaliseDialogue(props.dialogue);
+    props.dialogue = { ...flow, lines: flow.lines.map((l) => (l.voice ? { ...l, voice: now(l.voice) } : l)) };
+  }
+  if (typeof props.sound === "string") props.sound = names.get(props.sound.trim()) ?? props.sound;
+  if (props.sounds && typeof props.sounds === "object")
+    props.sounds = Object.fromEntries(Object.entries(props.sounds as Record<string, { sound?: unknown } | null>).map(([k, def]) =>
+      [k, typeof def?.sound === "string" ? { ...def, sound: now(def.sound) } : def]));
+  return { ...o, props };
 }
 
 /**

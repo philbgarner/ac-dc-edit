@@ -10,11 +10,13 @@ import { droppedFurnitureOf, isSealPieceId, sealBlockIdOf } from "../../traps/se
 import { Checkbox } from "../controls/Checkbox";
 import { DamageTypeChecks } from "../controls/DamageTypeChecks";
 import { Row } from "../controls/Panel";
+import { Select } from "../controls/Select";
 import { FloatInput, IntInput, TextInput } from "../controls/Inputs";
 import { PaletteColorPicker } from "../controls/PaletteColorPicker";
 import { SpritePicker } from "../controls/SpritePicker";
 import { normaliseHex } from "../controls/paletteColor";
 import { ANY_FLUID, effectiveFluids } from "../../model/fluids";
+import { levelCue, musicAreaOptions, musicOf } from "../../model/music";
 import { VISUAL_PROP_KEYS, type PropOverlay } from "./propOverlay";
 import base from "../../styles/base.module.css";
 import styles from "../../styles/preview.module.css";
@@ -379,7 +381,7 @@ function PropsEditor({ o, levelId, overlay, store, atlas, onOverlay, tryDo }: {
         return (
           <div key={p.key} className={changed ? styles.debugChanged : undefined}>
             <Row label={`${changed ? "● " : ""}${p.label}`} title={p.help}>
-              <PropInput p={p} value={o.props[p.key]} onChange={(v) => set(p.key, v)} store={store} atlas={atlas} />
+              <PropInput p={p} value={o.props[p.key]} onChange={(v) => set(p.key, v)} store={store} atlas={atlas} levelId={levelId} />
               {changed && <button title="Save to project (undoable in the editor)" onClick={() => save(rowKeys)}>⤒</button>}
               {changed && <button title="Revert to the project's value" onClick={() => revert(rowKeys)}>↺</button>}
             </Row>
@@ -391,7 +393,7 @@ function PropsEditor({ o, levelId, overlay, store, atlas, onOverlay, tryDo }: {
   );
 }
 
-function PropInput({ p, value, onChange, store, atlas }: { p: ParamSchema; value: unknown; onChange: (v: unknown) => void; store: EditorStore; atlas: AtlasBundle }) {
+function PropInput({ p, value, onChange, store, atlas, levelId }: { p: ParamSchema; value: unknown; onChange: (v: unknown) => void; store: EditorStore; atlas: AtlasBundle; levelId: string }) {
   switch (p.type) {
     case "damageTypes":
       return <div className={base.grow}><DamageTypeChecks label="" title={p.help} options={p.options ?? []} value={value} onChange={onChange} /></div>;
@@ -420,7 +422,12 @@ function PropInput({ p, value, onChange, store, atlas }: { p: ParamSchema; value
     }
     case "dice":
       return <TextInput value={String(value ?? p.default)} onChange={onChange} validate={isValidDice} />;
-    case "text":
+    case "musicArea": {
+      const name = musicOf(value);
+      const piece = levelCue(store.project.music, store.levelById(levelId) ?? {});
+      return <Select className={base.grow} value={name} options={musicAreaOptions(piece, name)} onChange={onChange} />;
+    }
+    case "text": case "sound":
       return <TextInput value={String(value ?? "")} onChange={onChange} />;
     case "color":
       return <PaletteColorPicker value={normaliseHex(value) ?? (p.optional ? undefined : normaliseHex(p.default))} onChange={(h) => (h !== undefined ? onChange(h) : p.optional && onChange(""))} palette={store.activePalette} allowNone={p.optional} noneLabel="None" />;

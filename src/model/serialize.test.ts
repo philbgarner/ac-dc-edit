@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { layeredCue } from "../audio/testing/studioCue";
 import { createLevel, createProject } from "./ops";
 import { levelPalette, PALETTE } from "../palette";
 import { PROJECT_VERSION } from "./types";
@@ -1272,11 +1273,55 @@ describe("max step", () => {
   });
 });
 
+describe("music in a project file", () => {
+  it("round-trips with Silence and a room's area, is absent from an older file, and is cleaned", () => {
+    const p = createProject();
+    p.levels.push(createLevel("Two", 4, 4), createLevel("Three", 4, 4));
+    const load = () => deserializeProject(JSON.parse(projectToJson(p)));
+    expect(load()).not.toHaveProperty("music");
+    expect(load().levels[0]).not.toHaveProperty("music");
+    p.music = { cues: [{ cue: layeredCue("a"), battle: "s4", credits: "Me" }], defaultCue: "a" };
+    p.levels[0].music = null;
+    p.levels[1].music = "a";
+    p.levels[2].music = "gone";
+    p.levels[0].rooms = { 1: { id: 1, name: "Hall", type: "normal", color: "#000000", music: "2" } as never };
+    const got = load();
+    expect(got.music).toEqual(p.music);
+    expect(got.levels.map((l) => l.music)).toEqual([null, "a", undefined]);
+    expect(got.levels[2]).not.toHaveProperty("music");
+    expect(got.levels[0].rooms[1].music).toBe("2");
+    p.music = { cues: [{ cue: { id: "x" } }] } as never;
+    expect(load()).not.toHaveProperty("music");
+    expect(load().levels.map((l) => l.music)).toEqual([null, undefined, undefined]);
+  });
+});
+
 describe("sounds in a project file", () => {
   it("round-trip, and are absent from an older file", () => {
     const p = createProject();
     expect(deserializeProject(JSON.parse(projectToJson(p)))).not.toHaveProperty("sounds");
     p.sounds = [{ name: "hi.ogg", data: "data:audio/ogg;base64,AQI=" }];
     expect(deserializeProject(JSON.parse(projectToJson(p))).sounds).toEqual(p.sounds);
+  });
+  it("sound effects round-trip, are absent from an older file, and are cleaned", () => {
+    const p = createProject();
+    const load = () => deserializeProject(JSON.parse(projectToJson(p)));
+    expect(load()).not.toHaveProperty("sfx");
+    p.sfx = { doorOpen: { sound: "a.ogg", volume: 0.5, range: 4 } };
+    const sounds = { doorOpen: { sound: "" }, ambient: { sound: "b.ogg" } };
+    p.levels[0].objects.push(
+      { id: "d", kind: "trap", trapType: "door", x: 1, z: 1, props: { sounds } },
+      { id: "bad", kind: "trap", trapType: "door", x: 2, z: 1, props: { name: "x", sounds: { doorOpen: 3, nope: { sound: "a.ogg" } } } },
+      { id: "part", kind: "trap", trapType: "door", x: 3, z: 1, props: { sounds: { doorOpen: { sound: "a.ogg", volume: 99 }, ambient: { sound: "x/y.ogg" } } } },
+    );
+    const got = load();
+    expect(got.sfx).toEqual(p.sfx);
+    const props = (id: string) => got.levels[0].objects.find((o) => o.id === id)!.props;
+    expect(props("d").sounds).toEqual(sounds);
+    expect(props("bad")).not.toHaveProperty("sounds");
+    expect(props("bad").name).toBe("x");
+    expect(props("part").sounds).toEqual({ doorOpen: { sound: "a.ogg", volume: 2 } });
+    p.sfx = { nope: 3, step: { sound: "" } } as never;
+    expect(load()).not.toHaveProperty("sfx");
   });
 });

@@ -7,9 +7,10 @@ The pack's wall, floor and ceiling roles are the fallback for every level that h
 Skirts take the same textures as the cell they are attached to.
 
 The editor keeps any number of packs and uses one at a time: the one open in the texture pack editor, which is also the
-one **Export for game** puts in the zip. Packs are stored in the browser, not in the project file. The project only
-notes which pack it is made with (`Project.texturePack`, section 3): the one last opened or added in the editor, or, if
-it has none, the one open when it is saved, exported or its pack is edited.
+one **Export for game** puts in the zip. Packs are stored in the browser. The project notes which pack it is made with
+(`Project.texturePack`, section 3): the one last opened or added in the editor, or, if it has none, the one open when it
+is saved, exported or its pack is edited. **Save** puts a copy of that pack in the project's zip, and **Open…** brings
+it back (section 10.3).
 
 - **On load** the autosaved project's pack opens with it.
 - **Open** asks when the project's pack is saved here but another is open: OK opens it, Cancel makes the open one the

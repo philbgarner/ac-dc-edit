@@ -210,6 +210,8 @@ export interface MakeSessionOptions extends Partial<Omit<SessionOptions, "levels
   start?: Partial<SessionOptions["start"]>;
   /** Levels by id; default: two open 8x8 levels "A" and "B" (the session starts on A at 2,2 facing north). */
   levels?: Level[];
+  /** Gets the session before its first level is up, as load()'s `on` does. */
+  onCreate?: (s: Session) => void;
 }
 
 /** A session on the fake: fresh `fake` state each call. Always `await s.ready` and `s.destroy()` in tests. */
@@ -219,7 +221,7 @@ export async function makeSession(over: MakeSessionOptions = {}): Promise<{ s: S
   const list = over.levels ?? [createLevel("A", 8, 8), createLevel("B", 8, 8)];
   if (!over.levels) for (const lv of list) lv.cells.solid.fill(0);
   const levels = new Map(list.map((l) => [l.id, l]));
-  const { levels: _levels, start, ...rest } = over;
+  const { levels: _levels, start, onCreate, ...rest } = over;
   players = [];
   const fake: FakeLive = {
     built: [],
@@ -258,5 +260,6 @@ export async function makeSession(over: MakeSessionOptions = {}): Promise<{ s: S
     start: { levelId: list[0].id, x: 2, z: 2, facing: 0, ...start }, keys: false, mode: "turnBased",
     ...rest, levels: (id) => levels.get(id),
   });
+  onCreate?.(s);
   return { s, fake, levels };
 }

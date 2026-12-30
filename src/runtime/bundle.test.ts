@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { layeredCue } from "../audio/testing/studioCue";
 import { applyBrush, cellIndex, createLevel, createProject, defaultBrush, rectCells } from "../model/ops";
 import { exportGame, GAME_EXPORT_VERSION, type GameExport } from "../export/exportGame";
 import { levelPalette, PALETTE } from "../palette";
@@ -632,6 +633,17 @@ describe("max step in a game export", () => {
     expect(levelsFromExport(parseGameExport(raw)).get(id)!.maxStep).toBe(0);
     (raw.levels[0].Roguelike as { maxStep?: unknown }).maxStep = "2";
     expect(levelsFromExport(parseGameExport(raw)).get(id)).not.toHaveProperty("maxStep");
+  });
+});
+
+describe("music in a game export", () => {
+  it("bad pieces and choices are dropped on read", async () => {
+    const p = project();
+    const raw = viaJson(await exportGame(p));
+    expect(parseGameExport(raw)).not.toHaveProperty("music");
+    const read = parseGameExport({ ...raw, music: { cues: [{ cue: layeredCue("a"), battle: "nope" }, { cue: { id: "b" } }], defaultCue: "b" }, levels: raw.levels.map((l) => ({ ...l, Roguelike: { ...l.Roguelike, music: "b" } })) });
+    expect(read.music).toEqual({ cues: [{ cue: layeredCue("a") }] });
+    for (const l of levelsFromExport(read).values()) expect(l).not.toHaveProperty("music");
   });
 });
 

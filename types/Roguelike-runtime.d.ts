@@ -351,6 +351,15 @@ export interface Game {
    * export zip, as a blob: URL that lasts until destroy(), else the name under `sfxBase`.
    */
   soundUrl(name: string): string
+  /** The volume of the sound effects or the music, 0..1 (clamped). */
+  setVolume(channel: AudioChannel, volume: number): void
+  /** Silence all the game's sound, or let it be heard again. The volumes are kept. */
+  setMuted(on: boolean): void
+  /**
+   * Play a sound at the effects volume, for your own menus: its name in the editor, a file under `sfxBase`, or a URL. False
+   * when it couldn't be played: also before the page's first click or key, and with `sound: false`.
+   */
+  playSfx(name: string): Promise<boolean>
 
   /** The traps the party could try to disarm now. */
   disarmable(): DisarmableTrap[]
@@ -1100,6 +1109,8 @@ export interface GameEvents {
   furnituremove: FurnitureMoveEvent
   /** Furniture that gives light was lit or put out, by a link or by setLight ("host"). */
   light: { levelId: string; turn: number; id: string; name: string; x: number; z: number; on: boolean; by: "link" | "host"; text: string }
+  door: DoorEvent
+  doorlocked: DoorLockedEvent
   /** The current level's fluid changed; `party`: the fluid on the party's cell. */
   fluidchange: { levelId: string; turn: number; reason: FluidChangeReason; wetCells: number; party: FluidAt | null }
   /** The current level's sea moved, changed, appeared or went (`height` null: the last of it has gone). */
@@ -1108,10 +1119,40 @@ export interface GameEvents {
   tidechange: At & { phase: TidePhase; sourceId: string }
   /** The camera went below a flowing fluid's surface, or came up again. */
   underwater: { levelId: string; turn: number; under: boolean; type: string }
+  /** What music to play: on every level, then only when something in it changes. */
+  music: MusicEvent
   /** The party is dead and its death effect is over. */
   partyremoved: At & { effect: DeathEffectType | 'none'; interrupted: boolean }
   error: { error: Error }
 }
+
+/** The music for where the party is. load() plays it, unless `music` is false. */
+export type MusicEvent = At & {
+  /** The level's piece (an id in the export's `music.cues`); null: Silence, or no default. */
+  cue: string | null
+  /** The piece's name; "" with no piece. */
+  name: string
+  /** The music area on top: the last one entered that the piece knows. With no piece, the last one entered. */
+  area: string | null
+  /** Every music area the party is in, the last one entered first. */
+  areas: string[]
+  /** A fight is on. Its music is added to the areas' layers, or plays over them. */
+  battle: boolean
+  /** The game went back (a restart or a checkpoint). */
+  restarted: boolean
+}
+
+/** What setVolume() changes. */
+export type AudioChannel = 'effects' | 'music'
+
+/**
+ * A door changed; `open` and `locked` are its state now. One event per change: a locked door opened with a key is one
+ * "open", and locking an open door is a "close" with `locked`. `by`: the party (its hands, a key or tokens), a link, or
+ * "host" (patchObject). `text` is "".
+ */
+export type DoorEvent = At & { id: string; name: string; x: number; z: number; change: 'open' | 'close' | 'lock' | 'unlock'; open: boolean; locked: boolean; by: 'party' | 'link' | 'host'; text: string }
+/** The party tried a locked door and has nothing that opens it. `text`: the log line. */
+export type DoorLockedEvent = At & { id: string; name: string; x: number; z: number; text: string }
 
 export interface LoadOptions {
   /** Render into this canvas, or have one added to `container`. One of the two is needed. */
@@ -1119,9 +1160,14 @@ export interface LoadOptions {
   container?: HTMLElement
   /** Default "integer", or "none" with a `canvas`. */
   scale?: 'integer' | 'fit' | 'none'
+  /** Effects: the game's sound effects and broadcast sounds. false turns them off for the whole game. Default true. */
   sound?: boolean
-  /** 0..1. */
+  /** Effects: the volume to begin with, 0..1; setVolume() changes it. Default 1. */
   volume?: number
+  /** Play the levels' music. false = play your own by the "music" event. Default true. */
+  music?: boolean
+  /** The music's volume to begin with, 0..1; setVolume() changes it. Default 1. */
+  musicVolume?: number
   /** Where sound names are looked up. Default "sfx/". */
   sfxBase?: string
   /** Keys per action, as KeyboardEvent.code; false = call act() yourself (and no look keys; the drag stays). */

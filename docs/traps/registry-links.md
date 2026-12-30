@@ -20,7 +20,7 @@ interface TrapTypeDef {
 interface ParamSchema {
   key: string;
   label: string;
-  type: "dice" | "enum" | "int" | "bool" | "text" | "levelCell" | "sprite"; // sprite: "" = placeholder or default art, null = none (nothing drawn); `noNone: true` on a param means none isn't offered (a door's frame and panes)
+  type: "dice" | "enum" | "int" | "bool" | "text" | "levelCell" | "sprite" | "sound" | "musicArea"; // musicArea: a music area's name; sound: a project sound's name, a file or a URL; sprite: "" = placeholder or default art, null = none (nothing drawn); `noNone: true` on a param means none isn't offered (a door's frame and panes)
   default: unknown;
   options?: readonly string[];   // enum
   min?: number; max?: number;    // int

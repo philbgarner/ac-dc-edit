@@ -14,6 +14,8 @@ interface Project {
   coins?: { bands: { upTo: number; sprite: string }[]; lots: string }; // CoinLook: the sprites coin piles draw: 0..8 bands ascending by upTo (whole gp, 1..100000), then `lots` above them; absent = the item sheet's (section 7.4a). Cleaned on load
   skies?: SkyDef[];           // skyboxes the levels can show, at most 16; absent = none. Replaced as a whole on every change (the autosave compares by reference)
   sounds?: { name: string; data: string }[]; // recordings (src/model/sound.ts), at most 512 of 4 MB: file name and audio data URL; absent = none. Replaced as a whole, like the skies
+  sfx?: ProjectSfx;           // what the game's events sound like: an SfxDef per event id (section 11.10); absent = silent. Not in undo
+  music?: ProjectMusic;       // the pieces of music: { cues: { cue, credits?, battle? }[]; defaultCue? }. `cue` is an undersong Cue whose stems' `assetId` are sound names; `battle` a state's id. Not in undo
   texturePack?: { id: string; name: string }; // the texture pack it is made with (section 9); the pack is stored apart. Absent = not known
 }
 
@@ -95,6 +97,7 @@ interface Level {
   hideOuterWalls?: true;   // the walls at the edge of the map aren't drawn (they still block); absent = drawn
   rain?: { amount: number; speed: number; colour: string }; // rain over open sky cells: drops per cell (1–100), cells per second (1–100), `#rrggbb`; absent = none; cleaned on load
   maxStep?: number;        // largest floor height difference (floor steps, 0–128, up or down) the party, monsters and NPCs can walk across; furniture can't be pushed up more; absent = no limit; cleaned on load
+  music?: string | null;   // the piece it plays: an id in Project.music, null = Silence, absent = the default
 }
 
 interface CellLayers {

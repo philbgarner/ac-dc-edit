@@ -20,6 +20,8 @@ import { clampHurtThreshold } from "../model/partySprite";
 import { normaliseDeathEffect, type DeathEffect } from "../model/deathEffects";
 import { cleanTint } from "../model/tint";
 import { normaliseEffects, type SpriteEffect } from "../model/spriteEffects";
+import { usedMusic, type ProjectMusic } from "../model/music";
+import type { ProjectSfx } from "../model/sfx";
 import { soundBytes, soundUses } from "../model/sound";
 import { levelSky, pngDataUrlBytes, SKY_FACES, skyFileName, type SkyDef } from "../model/sky";
 import { partyStatsOf } from "../traps/registry";
@@ -40,8 +42,8 @@ import { DEFAULT_CEIL, DEFAULT_FLOOR, DEFAULT_WALL, itemBrushesFor, type AtlasBu
  * So is `graphics.cornerShading` (0..1, absent = 0).
  * `graphics.mipmaps` (boolean, absent = off), `graphics.underwater` (0..1, absent = 1) and `graphics.underwaterSway`
  * (boolean, absent = on) are optional with no version bump; older runtimes ignore them.
- * `Roguelike.graph`, `Roguelike.hideOuterWalls`, `Roguelike.rain`, `Roguelike.maxStep`, `coins` and the
- * `water` (starting water, absent = dry) and `topH` (rock top heights, absent = automatic) cell layers are optional with no version bump.
+ * `Roguelike.graph`, `Roguelike.hideOuterWalls`, `Roguelike.rain`, `Roguelike.maxStep`, `Roguelike.music`, `coins`,
+ * `sfx`, `music` and the `water` (starting water, absent = dry) and `topH` (rock top heights, absent = automatic) cell layers are optional with no version bump.
  */
 export const GAME_EXPORT_VERSION = 11;
 
@@ -79,6 +81,8 @@ export interface RoguelikeLevelExt {
   rain?: Level["rain"];
   /** The largest floor height difference (floor steps, up or down) the party and monsters can walk across. Absent = no limit (and in older exports). */
   maxStep?: number;
+  /** The piece of music it plays (an id in GameExport.music), null = Silence. Absent = the default one, and in older exports. */
+  music?: string | null;
 }
 
 export interface GameExport {
@@ -115,7 +119,11 @@ export interface GameExport {
   coins?: CoinLook;
   /** The skies the levels show. Each face is the **name** of a PNG file beside this JSON (in the zip). Absent when no level has one, and in older exports. */
   skies?: SkyDef[];
-  /** Credit lines a host must show when it ships art from the editor's built-in packs (the ASCII glyphs). Omitted when none are used; absent in older exports. */
+  /** What the game's events sound like, by event id (Project.sfx). Absent = silent, and in older exports. */
+  sfx?: ProjectSfx;
+  /** The pieces of music the levels play, and the default one. Each stem's `assetId` is the name of a sound file. Absent = none, and in older exports. */
+  music?: ProjectMusic;
+  /** Credit lines a host must show when it ships art from the editor's built-in packs (the ASCII glyphs), and those of the music. Omitted when none are used; absent in older exports. */
   credits?: string[];
 }
 
@@ -223,6 +231,7 @@ async function exportLevel(project: Project, level: Level, atlas?: AtlasBundle):
         ...(level.hideOuterWalls ? { hideOuterWalls: true as const } : {}),
         ...(level.rain ? { rain: { ...level.rain } } : {}),
         ...(level.maxStep !== undefined ? { maxStep: level.maxStep } : {}),
+        ...(level.music !== undefined ? { music: level.music } : {}),
       },
     };
   } finally {
@@ -249,9 +258,9 @@ export function skyFilesFor(project: Project, game: GameExport): Map<string, Uin
   return out;
 }
 
-/** The project's sounds that its levels play, as file name → bytes. */
-export function soundFilesFor(project: Pick<Project, "levels" | "sounds">): Map<string, Uint8Array> {
-  const used = new Set(soundUses(project.levels));
+/** The project's sounds that the game uses, as file name → bytes. */
+export function soundFilesFor(project: Pick<Project, "levels" | "sounds" | "sfx" | "music">): Map<string, Uint8Array> {
+  const used = new Set(soundUses({ ...project, music: usedMusic(project.music, project.levels) }));
   return new Map((project.sounds ?? []).filter((s) => used.has(s.name)).map((s) => [s.name, soundBytes(s.data)]));
 }
 
@@ -263,6 +272,7 @@ export async function exportGame(project: Project, atlas?: AtlasBundle): Promise
     const ps = l.objects.find((o) => o.kind === "playerStart");
     if (ps) { playerStart = { levelId: l.id, x: ps.x, z: ps.z, facing: ps.facing ?? 0, ...playerStartSpriteOf(ps.props), ...playerStartStatsOf(ps.props) }; break; }
   }
+  const music = usedMusic(project.music, project.levels);
   const out: GameExport = {
     format: "Roguelike-game",
     version: GAME_EXPORT_VERSION,
@@ -276,6 +286,8 @@ export async function exportGame(project: Project, atlas?: AtlasBundle): Promise
     items: structuredClone(project.items),
     fluids: effectiveFluids(project),
     ...(project.coins ? { coins: structuredClone(project.coins) } : {}),
+    ...(project.sfx ? { sfx: structuredClone(project.sfx) } : {}),
+    ...(music ? { music: structuredClone(music) } : {}),
     textureRoles: {
       wallTile: atlas?.wallTile ?? DEFAULT_WALL,
       floorTile: atlas?.floorTile ?? DEFAULT_FLOOR,
@@ -289,6 +301,6 @@ export async function exportGame(project: Project, atlas?: AtlasBundle): Promise
   // Credit the ASCII glyph pack (CC BY-SA) in every export: the runtime draws the floating damage and healing
   // numbers from its glyphs (automatic ones, and the host's showFloatingText, which works whatever the
   // settings), so any shipped game can show them. Scanning for sprite use is no longer needed to decide.
-  out.credits = [ASCII_CREDIT];
+  out.credits = [...new Set([ASCII_CREDIT, ...(music?.cues ?? []).flatMap((m) => m.credits?.trim() || [])])];
   return out;
 }

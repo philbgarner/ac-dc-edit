@@ -88,7 +88,7 @@ function take(store: EditorStore, { levelId, objectId, rows }: VoiceSetup, files
     if (!mine.length) continue;
     const file = voiceFile(id);
     // A new take replaces the old one, unless something else plays that file too.
-    const uses = soundUses(store.project.levels).filter((s) => s === file).length;
+    const uses = soundUses(store.project).filter((s) => s === file).length;
     const own = now.filter((l) => l.voice === file && mine.includes(l.id)).length;
     const name = store.addSound({ name: file, data: `data:audio/ogg;base64,${data}` }, uses <= own);
     if (name) for (const r of rows) if (mine.includes(r.lineId)) voices.set(r.lineId, { voice: name, ...(wordsOf(r.text) === r.words ? {} : { voiceFor: r.words }) });

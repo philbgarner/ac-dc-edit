@@ -6,7 +6,7 @@
 
 The window is divided into these areas:
 - **Top bar:** **File ▾** (New, which opens the New project dialog (4.6), Open…, Save, Export for game), **Edit ▾**
-  (Cut, Copy, Paste and the editor's font), the project title, Undo and Redo, the five tabs, Textures… and Preview.
+  (Cut, Copy, Paste and the editor's font), the project title, Undo and Redo, the six tabs, Textures… and Preview.
 - **Tool strip:** the editing tools (see 4.3).
 - **Left column:** the active tab.
 - **Centre:** a strip with what the map shows (**Show ▾**, **Targets**, **Tilt**, **Tops**, **Palette check**, and the
@@ -22,6 +22,7 @@ The window is divided into these areas:
 | **Objects** | **Place**: a find box, the last four types used (Recent), then every type in groups: Basics, Triggers, Logic gates, Traps, and Magic, sound and other |
 | **Level** | The active level's settings (titled with its name), Colour palette, Level file (export, import, delete) (4.6) |
 | **Project** | Gameplay, Graphics, Fluids, Items, Coins |
+| **Audio** | Sound effects, Sound files, Music (4.9) |
 
 **What switches tabs.** Click a tab, or use Left and Right on a focused one. Picking Brush, Rectangle, Fill or
 Eyedropper shows Map, and Place shows Objects, by button or key; the other tools leave the tab alone. A new Proposal or

@@ -6,7 +6,8 @@
  * Only rock, locked doors and illusory walls that never open are in the way.
  */
 import type { CellRef, Level, Link, PlacedObject, Project } from "./types";
-import { soundData } from "./sound";
+import { knowsArea, levelCue, musicOf, stemSounds } from "./music";
+import { isSoundFileName, missingSounds, sfxSoundNames, soundData } from "./sound";
 import { itemIdsOf } from "./items";
 import { normaliseDialogue } from "./dialogue";
 import { destinationOf, EXIT_LABELS, exitsOf, playerStartOf, travelKind, type Exit } from "./dungeonLinks";
@@ -214,13 +215,25 @@ function doorProblem(project: Pick<Project, "levels" | "items">, level: Level, d
 }
 
 /** Every problem: those of the project first, then level by level. */
-export function checkProject(project: Pick<Project, "levels" | "items" | "sounds">): Problem[] {
+export function checkProject(project: Pick<Project, "levels" | "items" | "sounds" | "sfx" | "music">): Problem[] {
   const { levels } = project;
   const out: Problem[] = [];
   const start = playerStartOf(levels);
   if (!start) out.push({ severity: "error", levelId: null, message: "No level has a player start." });
   const saves = levels.some((l) => l.objects.some(isCheckpoint));
   if (!saves) out.push({ severity: "warning", levelId: null, message: "No level has a checkpoint, so the game is never saved." });
+
+  const notThere = (names: readonly string[]) => {
+    const missing = missingSounds(project.sounds, names);
+    return missing.length ? `The project doesn't have the sound${missing.length === 1 ? "" : "s"} ${missing.map((n) => `"${n}"`).join(", ")}` : "";
+  };
+  const effects = notThere(sfxSoundNames(project.sfx));
+  if (effects) out.push({ severity: "warning", levelId: null, message: `${effects} of the Audio tab. Fine if your game has the file.` });
+
+  for (const piece of project.music?.cues ?? []) {
+    const silent = notThere(stemSounds(piece));
+    if (silent) out.push({ severity: "warning", levelId: null, message: `${silent} of the music "${piece.cue.name}". Fine if your game has the file.` });
+  }
 
   const reach = reachOf(levels);
   const exits = new Map(levels.map((l) => [l.id, exitsOf(levels, l)]));
@@ -241,7 +254,21 @@ export function checkProject(project: Pick<Project, "levels" | "items" | "sounds
     }
     if (saves && !level.objects.some(isCheckpoint)) add("warning", "This level has no checkpoint.");
 
+    if (typeof level.music === "string" && !project.music?.cues.some((m) => m.cue.id === level.music)) {
+      add("warning", "Its music was deleted, so it plays the project's default.");
+    }
+    const piece = levelCue(project.music, level);
+    const noArea = (name: string) =>
+      (piece && name && !knowsArea(piece.cue, name) ? `Music area "${name}" isn't in "${piece.cue.name}", so it changes nothing.` : "");
+    for (const room of Object.values(level.rooms)) {
+      const why = noArea(musicOf(room.music));
+      if (why) add("warning", `${room.name}: ${why}`);
+    }
+
     for (const o of level.objects) {
+      const lost = o.kind === "trap" && o.trapType === "areaTrigger" ? noArea(musicOf(o.props.music)) : "";
+      if (lost) add("warning", lost, o.id);
+
       if (o.kind === "playerStart" && start && o !== start.object) add("warning", `This player start isn't used: the game begins on "${start.level.name}".`, o.id);
 
       if (o.kind === "monster" && typeof o.props.castItemId === "string" && o.props.castItemId) {
@@ -255,6 +282,11 @@ export function checkProject(project: Pick<Project, "levels" | "items" | "sounds
         const missing = normaliseDialogue(o.props.dialogue).lines.filter((l) => l.voice && soundData(project.sounds, l.voice) === undefined);
         if (missing.length) add("warning", `The project doesn't have the voice of ${missing.map((l) => `line ${l.id} ("${l.voice}")`).join(", ")}. Fine if your game has the file.`, o.id);
       }
+
+      // A path or a URL is the game's own business.
+      const own = typeof o.props.sound === "string" && isSoundFileName(o.props.sound.trim()) ? [o.props.sound.trim()] : [];
+      const silent = notThere([...own, ...sfxSoundNames(o.props.sounds)]);
+      if (silent) add("warning", `${silent}. Fine if your game has the file.`, o.id);
 
       const kind = travelKind(o);
       if (kind) {

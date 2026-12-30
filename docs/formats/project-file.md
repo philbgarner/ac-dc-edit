@@ -4,7 +4,8 @@
 
 ## 10.1 Project file (`*.Roguelike.json`)
 
-This is the editable source of truth, written by **Save** and read by **Open**.
+This is the editable source of truth, read by **Open**. **Save** puts it in a zip, with its sounds and images as files
+(section 10.3); older versions saved it as below.
 
 ```ts
 interface SerializedProject {
@@ -15,6 +16,8 @@ interface SerializedProject {
   items?: ItemDef[];     // v3; absent in v2 files (loads as [])
   skies?: SkyDef[];      // v15; the images are PNG data URLs, so a detailed sky adds 0.5 to 1 MB
   sounds?: SoundDef[];   // optional, no version bump; { name, data }: the file name and an audio data URL
+  sfx?: ProjectSfx;      // optional, no version bump; the sound effects by event id (section 11.10)
+  music?: ProjectMusic;  // optional, no version bump; the pieces of music and the default one (section 3a)
   startLevelId: string;
   levels: Array<Omit<Level, "cells"> & {
     cells: Record<LayerKey, string>; // base64; floorRot/wallRot/ceilRot added in project 13 (absent = zeros); topTile/topRot/water/topH optional, no version bump (absent = zeros)
@@ -69,8 +72,8 @@ bump) is kept only when it is `true`, also in level files and game exports. `Lev
 `coins` (project and game export, no version bump) is cleaned by `normaliseCoinLook`: malformed bands and repeated
 amounts are dropped, and a missing part gets the default; it is absent when it equals the default. `Level.maxStep` (no
 version bump) is rounded and clamped to 0–128 in all three; anything but a number is dropped, which means no limit. The
-texture pack is **not** included: the optional `texturePack` (`{ id, name }`, no version bump, dropped on load without a
-string id and name) only says which one the project is made with (section 9).
+texture pack is a file beside it in the zip: the optional `texturePack` (`{ id, name }`, no version bump, dropped on
+load without a string id and name) only says which one the project is made with (section 9).
 
 `ItemDef.tint`, `ItemDef.tintStrength` and `ItemDef.effects` (written only when set, cleaned by `normaliseItem` on load;
 no version bump; the exported catalogue carries them), `ItemDef.variableQuality`, `ItemDef.article`, `ItemDef.use` and
@@ -109,6 +112,12 @@ Death effects are stored in a monster's `props.deathEffect` (section 3) the same
 on load (project and level file import; a bad value is dropped or fixed rather than failing the load). Older projects
 have none, so every monster is removed at once as before; an older editor keeps the key and ignores it.
 
+`sfx` and an object's `props.sounds` (section 11.10) are optional too, with no version bump: `normaliseProjectSfx` and
+`normaliseObjectSounds` clean them on load (unknown events and bad names are dropped, numbers clamped). Older projects
+are silent until something is assigned. So are the project's `music`, a level's and a room's: `normaliseMusic` drops a
+piece that undersong can't play, and a level's choice of a piece that isn't there. A level file carries `props.sounds`
+and the choices of music, but no sound files and no pieces; an unknown piece becomes the default.
+
 A monster's `props.attackEvery` (section 7.5 "Cadence") is optional, with no version bump: on load a monster without it
 whose `speed` is above 1 gets the same number, so it stays slow at both. An older editor ignores it.
 
@@ -138,8 +147,8 @@ cloud from its anchor cell.
 
 ### Level file (`<level-name>.Roguelike-level.json`)
 
-The Level tab's **Level file** panel has **Export level** (the active level) and **Import level**. This is editor-only;
-the runtime and `.game.json` are unaffected.
+The Level tab's **Level file** panel has **Export level** (the active level, as a zip: section 10.3) and
+**Import level**. The runtime and `.game.json` are unaffected.
 
 ```ts
 interface SerializedLevelFile {
@@ -150,6 +159,7 @@ interface SerializedLevelFile {
   items: ItemDef[];                       // only the items the level references (loot itemIds, Item objects, door keyItemIds), plus the empty bottle (use.empty) of each
   levelNames: Record<string, string>;     // destination level id to its name in the source project
   sky?: SkyDef;                           // the level's sky with its images; level.skyId is its id (if they differ, both are dropped)
+  sounds?: SoundDef[];                    // the sounds its objects play
 }
 ```
 

@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditorStore, useEditor } from "./model/store";
-import { loadAutosave, saveAutosave, downloadBlob, downloadText, pickTextFile, safeFilename } from "./model/persistence";
-import { projectFromJson, projectToJson } from "./model/serialize";
+import { loadAutosave, saveAutosave, downloadBlob, pickFiles, safeFilename } from "./model/persistence";
+import { deserializeProject, projectFromJson, serializeProject } from "./model/serialize";
 import { rotatedNamesNeeded, type AtlasBundle, type RotationNeed } from "./engine/placeholderAtlas";
 import {
-  addTileCopies, bundleForPack, copyPack, deletePack, emptyPack, exportPacks, listPacks, loadActivePack, loadPack, packFiles, savePack, setActivePack,
+  addTileCopies, bundleForPack, copyPack, deletePack, emptyPack, exportPacks, isSamePack, listPacks, loadActivePack, loadPack, newId, packFiles, readPackFiles, savePack, setActivePack,
 } from "./pixelEditor/texturePack";
-import { findProjectPack, packAfterDelete, packInfo, uniquePackName, withOpenPack, type PackInfo } from "./pixelEditor/packLibrary";
+import { findProjectPack, packAfterDelete, packInfo, packsLike, uniquePackName, withOpenPack, type PackInfo } from "./pixelEditor/packLibrary";
 import type { AtlasDraft, TileDraft } from "./pixelEditor/types";
+import type { TexturePackRef } from "./model/types";
 import { exportGame, skyFilesFor, soundFilesFor } from "./export/exportGame";
-import { buildGameZip, ZIP_PACK_NAME } from "./export/gameZip";
+import { buildGameZip, isZip, ZIP_PACK_NAME } from "./export/gameZip";
+import type { NamedPack } from "./export/packZip";
+import { buildProjectZip, PROJECT_ZIP_EXT, readProjectZip } from "./export/projectZip";
 import EditorViewport from "./components/viewport/EditorViewport";
 import TopBar from "./components/shell/TopBar";
 import Workspaces from "./components/shell/Workspaces";
@@ -163,7 +166,7 @@ export default function App() {
           case "KeyC": e.preventDefault(); store.copy(); return;
           case "KeyX": e.preventDefault(); store.cut(); return;
           case "KeyV": e.preventDefault(); store.startPaste(); return;
-          case "KeyS": e.preventDefault(); saveFile(); return;
+          case "KeyS": e.preventDefault(); void saveFile(); return;
           case "KeyA": e.preventDefault(); selectAll(); return;
         }
         return;
@@ -352,6 +355,36 @@ export default function App() {
     return "";
   }
 
+  /**
+   * After a project is opened with a pack in its zip: use the saved pack that is the same, else add this one. A saved
+   * pack that was changed since stays as it is, and this one gets a number. Returns a note for the status line.
+   */
+  async function openZipPack({ name, files }: NamedPack): Promise<string> {
+    const project = store.project;
+    const ref = project.texturePack ?? { id: newId(), name };
+    const { tiles, roles } = await readPackFiles(files);
+    const open = packRef.current;
+    const saved = await listPacks();
+    const packs = open ? withOpenPack(saved, packInfo(open)) : saved;
+    for (const { id } of packsLike(packs, ref)) {
+      const p = id === open?.id ? open : await loadPack(id, store.activePalette).catch(() => null);
+      if (!p || !(await isSamePack(p, files))) continue;
+      if (project !== store.project) return "";
+      if (id !== open?.id) await showPack(p, false);
+      setProjectPack(p, project);
+      return ` with texture pack "${p.name}"`;
+    }
+    if (project !== store.project) return "";
+    const fresh = emptyPack(store.activePalette);
+    const next: AtlasDraft = {
+      ...fresh, tiles, roles: { ...fresh.roles, ...roles },
+      id: packs.some((p) => p.id === ref.id) ? fresh.id : ref.id, name: uniquePackName(packs, ref.name),
+    };
+    await showPack(next, true);
+    setProjectPack(next, project);
+    return ` and added its texture pack "${next.name}"`;
+  }
+
   async function deleteOpenPack() {
     if (!pack) return;
     const nextId = packAfterDelete(allPacks, pack.id);
@@ -408,24 +441,63 @@ export default function App() {
     store.setSelection(cells);
   }
 
-  function saveFile() {
+  /** The project's texture pack for its file, and what to say when it can't go along. */
+  async function packToSave(ref: TexturePackRef | undefined): Promise<{ pack: NamedPack | null; note: string }> {
+    const open = packRef.current; // null while the packs are still loading
+    if (!ref) return { pack: null, note: "" };
+    const without = (why: string) => ({ pack: null, note: `, without its texture pack "${ref.name}", which ${why}` });
+    try {
+      const saved = await listPacks();
+      const own = findProjectPack(open ? withOpenPack(saved, packInfo(open)) : saved, ref);
+      const p = !own ? null : own.id === open?.id ? open : await loadPack(own.id, store.activePalette);
+      if (!p) return without("isn't saved in this browser");
+      const name = uniquePackName([], p.name);
+      const files = await packFiles(p, name);
+      return { pack: files && { name, files }, note: "" };
+    } catch (e) {
+      console.warn("Couldn't read the project's texture pack:", e);
+      return without("can't be read");
+    }
+  }
+
+  async function saveFile() {
     setUnknownProjectPack();
-    downloadText(`${safeFilename(store.project.meta.title)}.Roguelike.json`, projectToJson(store.project));
-    store.setStatus("Project saved");
+    // Now, before any wait: this is the project that was asked for.
+    const name = safeFilename(store.project.meta.title);
+    const data = serializeProject(store.project);
+    try {
+      store.setStatus("Saving…");
+      const { pack, note } = await packToSave(data.texturePack);
+      const zip = buildProjectZip(name, data, pack) as Uint8Array<ArrayBuffer>;
+      downloadBlob(name + PROJECT_ZIP_EXT, new Blob([zip], { type: "application/zip" }));
+      store.setStatus(`Project saved${note}`);
+    } catch (e) {
+      console.error(e);
+      alert(`Couldn't save the project: ${(e as Error).message}`);
+      store.setStatus("The project was NOT saved");
+    }
   }
 
   async function openFile() {
-    const text = await pickTextFile();
-    if (!text) return;
+    const [file] = await pickFiles(".zip,.json,application/zip,application/json", false);
+    if (!file) return;
+    let zipPack: NamedPack | null = null;
+    let missing = "";
     try {
-      store.replaceProject(projectFromJson(text));
-      store.setStatus("Project opened");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (isZip(bytes)) {
+        const zip = readProjectZip(bytes);
+        store.replaceProject(deserializeProject(zip.data));
+        zipPack = zip.pack;
+        if (zip.missing.length) missing = ` — warning: missing from the zip: ${zip.missing.join(", ")}`;
+      } else store.replaceProject(projectFromJson(new TextDecoder().decode(bytes)));
+      store.setStatus(`Project opened${missing}`);
     } catch (e) {
       alert(`Couldn't open project: ${(e as Error).message}`);
       return;
     }
     try {
-      store.setStatus(`Project opened${await offerProjectPack()}`);
+      store.setStatus(`Project opened${zipPack ? await openZipPack(zipPack) : await offerProjectPack()}${missing}`);
     } catch (e) {
       store.setStatus(`Project opened, but not its texture pack: ${(e as Error).message}`);
     }
@@ -467,7 +539,7 @@ export default function App() {
     <div className={base.app} data-ui="editor">
       <TopBar
         store={store} uiFont={uiFont} onUiFont={changeUiFont} canOpenTextures={!!pack}
-        onNew={openNewGame} onOpen={() => void openFile()} onSave={saveFile} onExport={() => void exportForGame()} onTextures={openTextures}
+        onNew={openNewGame} onOpen={() => void openFile()} onSave={() => void saveFile()} onExport={() => void exportForGame()} onTextures={openTextures}
       />
 
       <ToolBar store={store} />
@@ -501,7 +573,7 @@ export default function App() {
         />
       )}
       {showDungeon && <DungeonModal store={store} onClose={closeDungeon} />}
-      {showNewGame && <NewGameModal store={store} atlas={atlas} onSave={saveFile} onClose={closeNewGame} />}
+      {showNewGame && <NewGameModal store={store} atlas={atlas} onSave={() => void saveFile()} onClose={closeNewGame} />}
     </div>
   );
 }

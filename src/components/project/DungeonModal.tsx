@@ -9,6 +9,7 @@ import { isCheckpoint } from "../../traps/registry";
 import { objectLabel } from "../../traps/simulate";
 import Modal from "../controls/Modal";
 import DungeonLoot, { gp } from "./DungeonLoot";
+import DungeonMusic, { type MarkedCells } from "./DungeonMusic";
 import base from "../../styles/base.module.css";
 import styles from "../../styles/level.module.css";
 
@@ -65,8 +66,8 @@ function lineOf({ at, middle: centre }: ReturnType<typeof place>, c: Connection)
 
 const leads = (c: Connection, way: "there" | "back") => c.ways.some((w) => w[way] > 0);
 
-/** The level seen from above, one pixel a cell. */
-function Plan({ level }: { level: Level }) {
+/** The level seen from above, one pixel a cell. `marked`: cells that stand out. */
+function Plan({ level, marked }: { level: Level; marked?: MarkedCells["cells"] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");
@@ -80,7 +81,9 @@ function Plan({ level }: { level: Level }) {
       else if (isCheckpoint(o)) mark(o, "#5fcde4");
       else if (o.kind === "playerStart") mark(o, "#99e550");
     }
-  }, [level]);
+    ctx.fillStyle = "#d77bba";
+    for (const c of marked ?? []) ctx.fillRect(c.x, c.z, 1, 1);
+  }, [level, marked]);
   const scale = Math.min(PLAN.w / level.width, PLAN.h / level.height);
   return <canvas ref={ref} className={styles.dungeonPlan} width={level.width} height={level.height} style={{ width: level.width * scale, height: level.height * scale }} />;
 }
@@ -92,6 +95,7 @@ export default function DungeonModal({ store, onClose }: { store: EditorStore; o
   const { project } = store;
   // The window covers the editor, so only its own loot tools change the project while this is open.
   const [edits, setEdits] = useState(0);
+  const [marked, setMarked] = useState<MarkedCells | null>(null);
   const { problems, lines, map, startId, worth } = useMemo(() => {
     const startId = playerStartOf(project.levels)?.level.id ?? project.startLevelId;
     const { rows, apart } = levelRows(project.levels, startId);
@@ -145,7 +149,7 @@ export default function DungeonModal({ store, onClose }: { store: EditorStore; o
                   style={{ left: x, top: y, width: NODE.w, height: NODE.h }} onClick={() => goTo({ levelId: l.id })}
                 >
                   <span className={styles.roomName}>{l.id === startId ? "★ " : ""}{l.name}</span>
-                  <Plan level={l} />
+                  <Plan level={l} marked={marked?.levelId === l.id ? marked.cells : undefined} />
                   <span className={base.muted}>{gp(worth.get(l.id)!)} of loot</span>
                   <span className={own.length ? (bad ? styles.dungeonError : base.warn) : base.muted}>
                     {own.length ? `${own.length} to look at` : `${l.width}×${l.height}`}
@@ -161,6 +165,7 @@ export default function DungeonModal({ store, onClose }: { store: EditorStore; o
         </div>
         <div className={styles.dungeonProblems}>
           <DungeonLoot store={store} onEdit={() => setEdits((n) => n + 1)} />
+          <DungeonMusic store={store} onMark={setMarked} onGo={(levelId, cell) => { onClose(); store.showCell(levelId, cell); }} />
           <div className={problems.length ? "" : base.muted}>
             {problems.length ? `${errors} problem${errors === 1 ? "" : "s"}, ${warnings} to check` : "Nothing wrong found."}
           </div>

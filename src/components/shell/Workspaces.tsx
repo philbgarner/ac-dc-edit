@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import type { EditorStore } from "../../model/store";
 import type { AtlasBundle } from "../../engine/placeholderAtlas";
 import { WORKSPACES, type Workspace } from "../../model/layoutPrefs";
+import MusicSection from "../audio/MusicSection";
+import SfxPanel from "../audio/SfxPanel";
 import BarrowGroup from "../barrow/BarrowGroup";
 import ColourPalettePanel from "../level/ColourPalettePanel";
 import LevelFilePanel from "../level/LevelFilePanel";
@@ -28,6 +30,7 @@ export default function Workspaces({ store, atlas }: { store: EditorStore; atlas
     objects: <ObjectPalette store={store} />,
     level: <><LevelSettingsPanel store={store} atlas={atlas} /><ColourPalettePanel store={store} /><LevelFilePanel store={store} atlas={atlas} /></>,
     project: <><GameplayPanel store={store} /><GraphicsPanel store={store} /><FluidsPanel store={store} atlas={atlas} /><ItemsPanel store={store} atlas={atlas} /><CoinsPanel store={store} atlas={atlas} /></>,
+    audio: <><SfxPanel store={store} /><MusicSection store={store} /></>,
   };
   return (
     <div className={styles.workspaces}>

@@ -6,6 +6,7 @@
  */
 import { applyLevelImport, importStatusText, type LevelFile, type LevelImportPlan, type PlayerStartChoice } from "./levelFile";
 import { useSyncExternalStore } from "react";
+import type { Project as MusicFile } from "undersong";
 import type { Brush, CellRef, Facing, ItemDef, Level, LevelDefaultTextures, Link, LinkAction, LinkEvent, PlacedObject, Project, Room } from "./types";
 import {
   addRoom, applyBrush, ensureRoomId, cellIndex, createProject, defaultBrush, extractRegion, fillSolid, tileLayers, applySpan,
@@ -34,8 +35,11 @@ import type { QuarterTurns } from "./cellRotation";
 import { TOP_NONE, topHeightAt } from "./cellTops";
 import { isDefaultCoinLook, normaliseCoinLook, type CoinLook } from "./coins";
 import { normaliseMaxStep } from "./maxStep";
+import { MAX_CUES, normaliseLevelMusic, stemSounds, type MusicCue, type ProjectMusic } from "./music";
+import { planMusicImport } from "./musicImport";
 import { normaliseRain, type RainSettings } from "./rain";
-import { isSoundFileName, MAX_SOUND_BYTES, MAX_SOUNDS, soundBytes, withSound, type SoundDef } from "./sound";
+import { normaliseObjectSounds, normaliseProjectSfx, type ObjectSounds, type SfxDef, type SfxEventId } from "./sfx";
+import { isSoundFileName, MAX_SOUND_BYTES, MAX_SOUNDS, soundBytes, soundUses, withSound, type SoundDef } from "./sound";
 import { MAX_SKIES, normaliseSkyWalls, SKY_CEIL, type SkyDef } from "./sky";
 import { clampAmbient, isPlacedLight } from "./lights";
 import { pruneRoomGraph, type GeneratedLevel } from "./roomGraph";
@@ -69,6 +73,15 @@ export interface PendingFurnish { levelId: string; theme: string; avoid: string[
 
 /** A random 32-bit seed for a brush stroke's "random" rotations (kept here so the ops stay deterministic). */
 const randomSeed = (): number => (Math.random() * 0x100000000) >>> 0;
+
+/** Set `props.sounds` of these objects; none takes it away. */
+function giveSounds(level: Level, ids: ReadonlySet<string>, sounds: ObjectSounds | undefined): void {
+  for (const o of level.objects) {
+    if (!ids.has(o.id)) continue;
+    const { sounds: _old, ...rest } = o.props;
+    o.props = sounds ? { ...rest, sounds: structuredClone(sounds) } : rest;
+  }
+}
 
 /** A level's sky settings as an undo step holds them: only the ones that are set. */
 const skySettings = ({ skyId, skyWalls, hideOuterWalls, rain }: LevelSkySettings): LevelSkySettings =>
@@ -857,6 +870,26 @@ export class EditorStore {
     return ids.size;
   }
 
+  /** Set or clear (undefined, or an empty one) an object's own sounds, as one undoable step. */
+  setObjectSounds(id: string, sounds: ObjectSounds | undefined): void {
+    if (!this.level.objects.some((k) => k.id === id)) return;
+    this.editObjects("object sounds", (l) => giveSounds(l, new Set([id]), normaliseObjectSounds(sounds)));
+    this.changed();
+  }
+
+  /** Give an object's own sounds (or its having none) to every other object that applySpriteToMatching would match, as one undoable step. Returns how many. */
+  applySoundsToMatching(id: string, by: SpriteMatch): number {
+    const src = this.level.objects.find((k) => k.id === id);
+    if (!src) return 0;
+    const ids = new Set(objectsMatching(this.level, src, by).map((o) => o.id));
+    if (!ids.size) return 0;
+    const what = by === "type" ? spriteTypeOf(src) : String(src.props.name).trim();
+    this.editObjects(`sounds to every ${what}`, (l) => giveSounds(l, ids, src.props.sounds as ObjectSounds | undefined));
+    this.status = `Sounds set on ${ids.size} other ${what} object${ids.size === 1 ? "" : "s"} on this level`;
+    this.changed();
+    return ids.size;
+  }
+
   /** Set which sound each of an NPC's lines plays (by line id; `voiceFor` as in DialogueLine), on any level, as one undoable step. Returns how many lines changed. */
   setLineVoices(levelId: string, objectId: string, voices: ReadonlyMap<string, { voice: string; voiceFor?: string }>): number {
     const npc = this.levelById(levelId)?.objects.find((o) => o.id === objectId && o.kind === "npc");
@@ -1241,6 +1274,15 @@ export class EditorStore {
     this.selectObject(objectId);
   }
 
+  /** Open the level with the map centred on this cell. */
+  showCell(levelId: string, cell: CellRef) {
+    if (!this.levelById(levelId)) return;
+    if (this.pickTarget) this.cancelPick();
+    if (levelId !== this.activeLevelId) this.setActiveLevel(levelId);
+    this.focus = { levelId, x: cell.x, z: cell.z };
+    this.changed();
+  }
+
   /**
    * Add a level (not undoable; it can be deleted). With `generated` (src/engine/generateLevel.ts, run by the
    * "+ Level" form) it takes the generated cells, rooms and graph, gets down-stairs, and gets the player start
@@ -1351,6 +1393,17 @@ export class EditorStore {
     this.commit({ label: "level max step", levelId: id, maxStep: { before, after } });
   }
 
+  /** Pick the piece of music a level plays (null = Silence, undefined = the project's default). Undoable. */
+  setLevelMusic(id: string, value: string | null | undefined): void {
+    const l = this.levelById(id);
+    if (!l) return;
+    const before = l.music, after = normaliseLevelMusic(value, this.project.music);
+    if (before === after) return;
+    if (after !== undefined) l.music = after;
+    else delete l.music;
+    this.commit({ label: "level music", levelId: id, music: { before, after } });
+  }
+
   // ── Sky ────────────────────────────────────────────────────────────────────────
 
   /**
@@ -1442,10 +1495,89 @@ export class EditorStore {
     return name;
   }
 
-  /** Delete a sound file. Lines and traps that name it play nothing. */
+  /** What an event of the game sounds like, on the whole project; null = nothing. Not undoable, like the sounds. */
+  setSfx(id: SfxEventId, def: SfxDef | null): void {
+    const { [id]: _old, ...rest } = this.project.sfx ?? {};
+    const sfx = normaliseProjectSfx(def ? { ...rest, [id]: def } : rest);
+    if (sfx) this.project.sfx = sfx;
+    else delete this.project.sfx;
+    this.changed();
+  }
+
+  /** Delete a sound file. What names it plays nothing. */
   removeSound(name: string): void {
     const sounds = this.project.sounds ?? [];
     if (sounds.some((s) => s.name === name)) this.setSounds(sounds.filter((s) => s.name !== name));
+  }
+
+  // ── Music ──────────────────────────────────────────────────────────────────────
+
+  /** Always a new object. Not undoable, like the sounds. */
+  private setMusic(cues: MusicCue[], defaultCue: string | undefined): void {
+    if (cues.length) this.project.music = { cues, ...(defaultCue !== undefined ? { defaultCue } : {}) } satisfies ProjectMusic;
+    else delete this.project.music;
+    this.changed();
+  }
+
+  /**
+   * Add the pieces of a file of undersong's studio, with their audio, or put its one piece in the place of `replaceId`.
+   * Returns the ids; none, with a status message, when it can't be used (then nothing has changed).
+   */
+  importMusic(file: MusicFile, audio: ReadonlyMap<string, Uint8Array> | null, replaceId?: string): string[] {
+    const refuse = (why: string) => { this.setStatus(why); return []; };
+    const { cues: old = [], defaultCue } = this.project.music ?? {};
+    const replace = old.find((m) => m.cue.id === replaceId);
+    if (replaceId !== undefined && !replace) return refuse("That piece of music is gone");
+    const plan = planMusicImport(file, audio, { sounds: this.project.sounds ?? [], uses: soundUses(this.project), newId: () => newId("cue"), ...(replace ? { replace } : {}) });
+    if (!plan.ok) return refuse(plan.problems.join(". "));
+    if (!replace && old.length + plan.cues.length > MAX_CUES) return refuse(`A project holds at most ${MAX_CUES} pieces of music`);
+    if (plan.sounds.length) this.project.sounds = plan.sounds;
+    // The first piece a project gets is its default.
+    this.setMusic(replace ? old.map((m) => (m === replace ? plan.cues[0]! : m)) : [...old, ...plan.cues], old.length ? defaultCue : plan.cues[0]!.cue.id);
+    const missing = plan.missing.length ? [`The project doesn't have ${plan.missing.join(", ")}: add ${plan.missing.length === 1 ? "it" : "them"} in the Audio tab`] : [];
+    this.setStatus([`Imported ${plan.cues.map((m) => m.cue.name).join(", ")}`, ...plan.notes, ...missing].join(". "));
+    return plan.cues.map((m) => m.cue.id);
+  }
+
+  /** Rename a piece, change its credits (blank = none) or its battle music (null = no change in a fight). */
+  updateMusicCue(id: string, patch: { name?: string; credits?: string; battle?: string | null; battleAlone?: boolean }): void {
+    const { cues = [], defaultCue } = this.project.music ?? {};
+    if (!cues.some((m) => m.cue.id === id)) return;
+    this.setMusic(cues.map((m) => {
+      if (m.cue.id !== id) return m;
+      const name = patch.name?.trim();
+      const credits = patch.credits ?? m.credits;
+      const battle = patch.battle === undefined ? m.battle : m.cue.states.find((s) => s.id === patch.battle)?.id;
+      return { cue: name ? { ...m.cue, name } : m.cue, ...(credits?.trim() ? { credits } : {}), ...(battle !== undefined ? { battle } : {}), ...(patch.battleAlone ?? m.battleAlone ? { battleAlone: true as const } : {}) };
+    }), defaultCue);
+  }
+
+  /** The piece of the levels that choose none; null = silence. */
+  setDefaultMusic(id: string | null): void {
+    const { cues = [] } = this.project.music ?? {};
+    if (cues.length) this.setMusic(cues, cues.find((m) => m.cue.id === id)?.cue.id);
+  }
+
+  /** The sounds that go when this piece is deleted: those that nothing else uses. */
+  soundsOnlyIn(id: string): string[] {
+    const cues = this.project.music?.cues ?? [];
+    const piece = cues.find((m) => m.cue.id === id);
+    if (!piece) return [];
+    const others = new Set(soundUses({ ...this.project, music: { cues: cues.filter((m) => m !== piece) } }));
+    const held = new Set((this.project.sounds ?? []).map((s) => s.name));
+    return stemSounds(piece).filter((name) => held.has(name) && !others.has(name));
+  }
+
+  /** Delete a piece, with the sounds that nothing else uses. The levels that chose it play the default. */
+  removeMusicCue(id: string): void {
+    const { cues = [], defaultCue } = this.project.music ?? {};
+    if (!cues.some((m) => m.cue.id === id)) return;
+    const gone = new Set(this.soundsOnlyIn(id));
+    const sounds = (this.project.sounds ?? []).filter((s) => !gone.has(s.name));
+    if (sounds.length) this.project.sounds = sounds;
+    else delete this.project.sounds;
+    for (const l of this.project.levels) if (l.music === id) delete l.music;
+    this.setMusic(cues.filter((m) => m.cue.id !== id), defaultCue === id ? undefined : defaultCue);
   }
 
   // ── Level colour palette ───────────────────────────────────────────────────────

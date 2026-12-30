@@ -13,8 +13,10 @@ import { SpritePicker, SpriteThumb } from "../controls/SpritePicker";
 import { PaletteColorPicker } from "../controls/PaletteColorPicker";
 import { normaliseHex } from "../controls/paletteColor";
 import { ANY_FLUID, effectiveFluids } from "../../model/fluids";
+import { levelCue, musicAreaOptions, musicOf } from "../../model/music";
 import { DialogueField } from "../dialogueFlow/DialogueField";
 import { Select } from "../controls/Select";
+import { SoundField } from "../audio/SoundField";
 import { AddRow } from "../controls/AddRow";
 import base from "../../styles/base.module.css";
 
@@ -113,6 +115,20 @@ export function ParamField({ param, value: rawValue, onChange, store, objectId, 
           </Row>
           {tokenErrors.length > 0 && <div className={base.warn}>Can't read: {tokenErrors.join(", ")} (use name, name=value or name&gt;=n)</div>}
         </>
+      );
+    }
+    case "sound":
+      return (
+        <Row label={p.label} title={p.help}>
+          <SoundField store={store} value={String(value ?? "")} onChange={onChange} mixed={mixed} />
+        </Row>
+      );
+    case "musicArea": {
+      const name = musicOf(value);
+      return (
+        <Row label={p.label} title={p.help} extra={extra}>
+          <Select className={base.grow} value={name} options={musicAreaOptions(levelCue(store.project.music, store.level), name)} onChange={onChange} disabled={disabled} mixed={mixed} />
+        </Row>
       );
     }
     case "tokenMap": {

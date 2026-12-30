@@ -92,11 +92,21 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   destruction and checkpoints in a session (`src/runtime/lights.session.test.ts`). `scripts/fxcheck` checks the picture.
 - sounds: names, data URLs and namesakes (`src/model/sound.test.ts`), the autosave's separate record, project file,
   export and zip round trips, the store's edits and the project check (the test files of those modules);
+- sound effects: settings, events and distance (`src/model/sfx.test.ts`), on a fake `AudioContext` the unlock, volumes
+  and mute (`src/audio/context.test.ts`) and the player (`src/audio/player.test.ts`), which event makes which sound
+  (`src/runtime/sfxCues.test.ts`), ambient and held loops (`src/runtime/sfxDriver.test.ts`), and in a session the `door`
+  events (`src/runtime/doors.session.test.ts`), `fired` and the places of sounds (`src/runtime/sfx.session.test.ts`).
+  What they sound like is checked by ear;
+- music: clean-up, choices and areas (`src/model/music.test.ts`), importing (`src/model/musicImport.test.ts`), the areas
+  at a cell (`src/runtime/musicAreas.test.ts`), what the player sends undersong, also with the real engine
+  (`src/runtime/musicPlayer.test.ts`), the `music` event (`src/runtime/music.session.test.ts`), and
+  the Dungeon window's overlaps and hints (`src/model/musicOverlaps.test.ts`, `src/audio/mixHints.test.ts`);
 - skies: clean-up, file names and matching (`src/model/sky.test.ts`), the autosave's separate record
   (`src/model/persistence.test.ts`), save, level file, export and zip round trips (`src/model/serialize.test.ts`,
   `src/model/levelFile.test.ts`, `src/export/exportGame.test.ts`, `src/export/gameZip.test.ts`,
   `src/runtime/bundle.test.ts`), the store's edits (`src/model/store.test.ts`), and the cell data and sky wall paint
   (`src/engine/liveLevel.test.ts`). Which image shows in which direction is checked by `scripts/fxcheck`.
+- project and level zips: round trips, missing files, a level's sounds on import (`src/export/projectZip.test.ts`);
 - floating numbers: the pure text, layout, curve and stagger queue (`src/engine/floatingText.test.ts`), the `numberFade`
   effect (`src/engine/billboardEffects.test.ts`), the driver's placement bookkeeping (`src/engine/liveLevel.test.ts`),
   the settings (`src/model/ops.test.ts`, `src/runtime/bundle.test.ts`), the credit (`src/export/exportGame.test.ts`) and

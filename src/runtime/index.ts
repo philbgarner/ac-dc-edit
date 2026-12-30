@@ -24,9 +24,13 @@ import type { ItemDef } from "../model/types";
 import { createAtlasBundle, rotatedNamesNeeded } from "../engine/placeholderAtlas";
 import { HeightLoadError, type HeightSource } from "../engine/normalAtlas";
 import type { TileRoles } from "../pixelEditor/types";
-import { playSfx, sfxUrl } from "../audio/sfx";
+import { createGameAudio, type AudioChannel } from "../audio/context";
+import { createSfxPlayer } from "../audio/player";
+import { sfxUrl } from "../audio/sfx";
 import { soundType } from "../model/sound";
 import { levelsFromExport, parseGameExport, partySpriteOf, partyStatsOfBundle, removedObjectIds, startLocation } from "./bundle";
+import { createMusicPlayer } from "./musicPlayer";
+import { attachSfx } from "./sfxDriver";
 import { partyDefOf, validateParty } from "./party";
 import type { DamageType } from "../model/damage";
 import { startingTokens, type TokenValue } from "./tokens";
@@ -37,6 +41,10 @@ import { withHostItems } from "../model/items";
 import { inventoryOptions, type InventoryOptions } from "./inventory";
 import { resolvePaletteCheck, validatePaletteTolerance } from "../engine/paletteCheck";
 
+export type { AudioChannel } from "../audio/context";
+export type { ObjectSounds, ProjectSfx, SfxDef, SfxEventId } from "../model/sfx";
+export type { MusicCue, ProjectMusic } from "../model/music";
+export type MusicEvent = SessionEvents["music"];
 export { DAMAGE_TYPES } from "../model/damage";
 export type { DamageType } from "../model/damage";
 export { MINIMAP_COLORS, MINIMAP_SIZE } from "./minimap";
@@ -64,6 +72,10 @@ export type EncounterEvent = SessionEvents["encounter"];
 /** The payload of the "rest" event (resting at a rest point: start, each turn, end or refused). */
 export type RestEvent = SessionEvents["rest"];
 export type RestInterruptEvent = SessionEvents["restinterrupt"];
+/** The payload of the "door" event (a door opened, closed, was locked or unlocked). */
+export type DoorEvent = SessionEvents["door"];
+/** The payload of the "doorlocked" event (the party tried a door it can't open). */
+export type DoorLockedEvent = SessionEvents["doorlocked"];
 /** The payload of the "blocked" event (the party walked into something standing in a cell). */
 export type BlockedEvent = SessionEvents["blocked"];
 export type { RestAmbusher, RestPhase, RestRefusal, RestStopReason } from "./rest";
@@ -129,10 +141,14 @@ export interface LoadOptions {
   skyBase?: string;
   /** Folder/URL that bare sound names resolve against. Default "sfx/". */
   sfxBase?: string;
-  /** Play broadcast sounds. Default true. */
+  /** Effects: play the game's sound effects and its broadcasts' sounds. false turns them off for the whole game; to let the player switch them, use setMuted() or setVolume(). Default true. */
   sound?: boolean;
-  /** Sound volume, 0–1. Default 1. */
+  /** Effects: the volume to begin with, 0–1 (setVolume("effects", …) changes it). Default 1. */
   volume?: number;
+  /** Play the levels' music. false = play your own by the "music" event, which fires either way. Default true. */
+  music?: boolean;
+  /** The music's volume to begin with, 0–1 (setVolume("music", …) changes it). Default 1. */
+  musicVolume?: number;
   /** Keyboard controls (merged over DEFAULT_KEYS); false = call game.act() yourself. false also turns off the look keys, not the right-button drag (graphics.lookControls does both). */
   keys?: Partial<KeyMap> | false;
   /** While paused, the built-in keys do nothing ("ignore", default) or each press runs one step() ("step"). */
@@ -217,7 +233,7 @@ export interface LoadOptions {
   on?: { [K in keyof SessionEvents]?: (e: SessionEvents[K]) => void };
 }
 
-export interface Game extends Omit<Session, "setPaletteCheck"> {
+export interface Game extends Omit<Session, "setPaletteCheck" | "soundSource" | "soundObjects"> {
   /** The loaded export. */
   readonly bundle: GameExport;
   /** The item catalogue (bundle.items with the `items` option's); look up sprites/names by an entry's `defId`. */
@@ -227,6 +243,16 @@ export interface Game extends Omit<Session, "setPaletteCheck"> {
    * export zip, as a blob: URL that lasts until destroy(), else the name under `sfxBase`. A URL comes back as it is.
    */
   soundUrl(name: string): string;
+  /** The volume of the sound effects or the music, 0 to 1 (clamped). Throws on another channel, or anything but a finite number. */
+  setVolume(channel: AudioChannel, volume: number): void;
+  /** Silence all the game's sound, or let it be heard again. The volumes are kept. Throws on anything but true or false. */
+  setMuted(on: boolean): void;
+  /**
+   * Play a sound at the effects volume, for your own menus: its name in the editor, a file under `sfxBase`, or a URL.
+   * Resolves false when it couldn't be played: also before the first click or key, and with `sound: false`. Throws on a
+   * name that isn't a non-empty string.
+   */
+  playSfx(name: string): Promise<boolean>;
   /** destroy() also removes the runtime's canvas (a `canvas` you passed in stays). */
   destroy(): void;
 }
@@ -365,6 +391,11 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     if (height !== undefined && typeof height !== "string") throw new Error(`texturePack.height must be a URL string (got ${height === null ? "null" : typeof height})`);
     const skyBase: unknown = options.skyBase;
     if (skyBase !== undefined && typeof skyBase !== "string") throw new Error(`skyBase must be a folder or URL string (got ${skyBase === null ? "null" : typeof skyBase})`);
+    const music: unknown = options.music;
+    if (music !== undefined && typeof music !== "boolean") throw new Error(`music must be true or false (got ${music === null ? "null" : typeof music})`);
+    const musicVolume: unknown = options.musicVolume;
+    if (musicVolume !== undefined && (typeof musicVolume !== "number" || !Number.isFinite(musicVolume)))
+      throw new Error(`musicVolume must be a number from 0 to 1 (got ${musicVolume === null ? "null" : typeof musicVolume === "number" ? String(musicVolume) : typeof musicVolume})`);
     paletteCheck = resolvePaletteCheck(options.paletteCheck, options.paletteTolerance);
   } catch (e) {
     throw new Error(`Roguelike.load: ${e instanceof Error ? e.message : String(e)}`);
@@ -424,7 +455,6 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
   };
 
   const sfxBase = options.sfxBase ?? "sfx/";
-  const volume = options.volume ?? 1;
   const soundUrls = new Map<string, string>();
   const soundUrl = (sound: string): string => {
     const name = sound.trim();
@@ -434,7 +464,20 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     if (!url) soundUrls.set(name, url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: soundType(name) })));
     return url;
   };
-  const session = createSession({
+  const audio = createGameAudio({ effects: options.volume });
+  audio.setVolume("music", options.musicVolume ?? 1);
+  const player = createSfxPlayer({
+    audio,
+    url: soundUrl,
+    async bytes(name) {
+      const zipped = read.sounds?.get(name.trim());
+      if (zipped) return zipped.slice().buffer as ArrayBuffer;
+      const res = await fetch(soundUrl(name));
+      return res.ok ? res.arrayBuffer() : null;
+    },
+  });
+  const effectsOn = options.sound !== false;
+  const makeSession = () => createSession({
     container,
     canvas: hostCanvas,
     renderSize: { width: WIDTH, height: HEIGHT },
@@ -448,6 +491,7 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     graphics: { ...bundle.graphics, ...options.graphics },
     atlas,
     start,
+    music: bundle.music,
     party: partyDefOf(partyStatsOfBundle(bundle), options),
     tokens: options.tokens ?? startingTokens([...levels.values()]),
     hasItem: options.hasItem,
@@ -464,8 +508,31 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     floatingColours: { damage: bundle.gameplay.floatingDamageColour, heal: bundle.gameplay.floatingHealColour, neutral: bundle.gameplay.floatingNeutralColour },
     paletteCheck,
     partySprite: partySpriteOf(bundle),
-    playSound: options.sound === false ? undefined : (s) => playSfx(soundUrl(s), volume, ""),
+    playSound: effectsOn ? (s) => player.playFile(s) : undefined,
+  });  let session: ReturnType<typeof makeSession>;
+  try {
+    session = makeSession();
+  } catch (e) {
+    audio.destroy(); // it listens for the first click
+    throw e;
+  }
+
+  const effects = effectsOn ? attachSfx(session, { sfx: () => bundle.sfx, audio, player }) : null;
+  const musicBus = options.music !== false && bundle.music ? audio.bus("music") : null;
+  const musicPlayer = musicBus && createMusicPlayer({
+    context: musicBus.context as AudioContext,
+    output: musicBus,
+    cue: (id) => bundle.music?.cues.find((m) => m.cue.id === id),
+    async bytes(name) {
+      const zipped = read.sounds?.get(name.trim());
+      if (zipped) return zipped.slice().buffer as ArrayBuffer;
+      const res = await fetch(soundUrl(name));
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.arrayBuffer();
+    },
+    onMissing: (name) => console.warn(`Roguelike: couldn't load "${name}" of the music`),
   });
+  if (musicPlayer) session.on("music", musicPlayer.play);
   // Before the host's handlers, so the canvas is sized when they run.
   session.on("levelchange", fit);
   const observer = mode !== "none" && typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
@@ -475,7 +542,10 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
 
   const teardown = () => {
     observer?.disconnect();
+    effects?.destroy();
     session.destroy();
+    musicPlayer?.dispose();
+    audio.destroy();
     for (const url of soundUrls.values()) URL.revokeObjectURL(url);
     soundUrls.clear();
   };
@@ -485,7 +555,16 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     teardown();
     throw e;
   }
-  // setPaletteCheck is the editor preview's (internal); hosts set the check with load()'s options.
-  const { setPaletteCheck: _internal, ...api } = session;
-  return { ...api, bundle, items, soundUrl, destroy: teardown };
+  // setPaletteCheck is the editor preview's (internal); hosts set the check with load()'s options. The other two are the sound effects'.
+  const { setPaletteCheck: _internal, soundSource: _source, soundObjects: _objects, ...api } = session;
+  return {
+    ...api, bundle, items, soundUrl,
+    setVolume: (channel, volume) => audio.setVolume(channel, volume),
+    setMuted: (on) => audio.setMuted(on),
+    playSfx(name) {
+      if (typeof name !== "string" || !name.trim()) throw new Error(`Roguelike: playSfx(name) needs a sound's name (got ${typeof name === "string" ? "an empty one" : name === null ? "null" : typeof name})`);
+      return effectsOn ? player.playFile(name) : Promise.resolve(false);
+    },
+    destroy: teardown,
+  };
 }

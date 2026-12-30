@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { layeredCue } from "../audio/testing/studioCue";
 import { EditorStore } from "./store";
 import { cellIndex, createLevel, createProject } from "./ops";
 import {
@@ -1027,6 +1028,24 @@ describe("hidden outer walls and rain", () => {
     const plain = through(proj(), "a");
     expect(applyLevelImport(src, plain, planLevelImport(src, plain)).level).not.toHaveProperty("hideOuterWalls");
     expect(applyLevelImport(src, plain, planLevelImport(src, plain)).level).not.toHaveProperty("rain");
+  });
+});
+
+describe("music", () => {
+  it("a level's choice and its rooms' areas travel; a piece the project doesn't have becomes the default", () => {
+    const src = proj();
+    src.levels[0].music = "a";
+    src.levels[0].rooms = { 1: { id: 1, name: "Hall", type: "normal", color: "#000000", music: " 2 " } as never, 2: { id: 2, name: "Cell", type: "normal", color: "#000000", music: 3 } as never };
+    const file = through(src, "a");
+    const dst = proj();
+    const into = (f = file) => applyLevelImport(dst, f, planLevelImport(dst, f)).level;
+    expect(into()).not.toHaveProperty("music");
+    expect(into().rooms[1].music).toBe("2");
+    expect(into().rooms[2]).not.toHaveProperty("music");
+    dst.music = { cues: [{ cue: layeredCue("a") }] };
+    expect(into().music).toBe("a");
+    src.levels[0].music = null;
+    expect(into(through(src, "a")).music).toBeNull();
   });
 });
 

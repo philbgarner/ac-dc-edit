@@ -14,7 +14,7 @@ import type { HeightSource } from "../engine/normalAtlas";
 import type { PackFiles } from "../export/gameZip";
 import { PALETTE } from "../palette";
 import { buildPackZip, readPackZip, type NamedPack } from "../export/packZip";
-import { packInfo, sortPacks, uniquePackName, type PackInfo } from "./packLibrary";
+import { packInfo, sortPacks, uniquePackName, type PackInfo, samePackContent, type PackContent } from "./packLibrary";
 
 /** Each pack is a record of its own, so two tabs editing different packs don't overwrite each other. */
 const PACK_PREFIX = "texturePack:";
@@ -308,12 +308,29 @@ export interface ImportedPack {
   roles?: Partial<AtlasDraft["roles"]>;
 }
 
+/** A pack in a zip, as tiles. */
+export const readPackFiles = (files: PackFiles) => tilesFromAtlas(pngBlob(files.image), JSON.stringify(files.json), files.height ? pngBlob(files.height) : undefined);
+
+const contentOf = ({ tiles, roles }: { tiles: readonly TileDraft[]; roles?: Partial<AtlasDraft["roles"]> }): PackContent => {
+  const pixels = (c: HTMLCanvasElement) => c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+  return {
+    roles,
+    tiles: tiles.map((t) => ({ name: t.name, width: t.width, height: t.height, attributes: t.attributes, bump: t.bump, pixels: pixels(t.canvas), heights: t.heightMap ? pixels(t.heightMap) : null })),
+  };
+};
+
+/** Is `draft` what `files` holds? Both are compared as they come out of a file, since writing one can round a see-through colour. */
+export async function isSamePack(draft: AtlasDraft, files: PackFiles): Promise<boolean> {
+  const mine = await packFiles(draft, "pack");
+  return !!mine && samePackContent(contentOf(await readPackFiles(mine)), contentOf(await readPackFiles(files)));
+}
+
 /** The packs in a zip from exportPacks (or a game's zip). One that can't be read fails them all, by name. */
 export async function packsFromZip(zip: Blob): Promise<ImportedPack[]> {
   const out: ImportedPack[] = [];
   for (const { name, files } of readPackZip(new Uint8Array(await zip.arrayBuffer()))) {
     try {
-      out.push({ name, ...(await tilesFromAtlas(pngBlob(files.image), JSON.stringify(files.json), files.height ? pngBlob(files.height) : undefined)) });
+      out.push({ name, ...(await readPackFiles(files)) });
     } catch (e) {
       throw new Error(`"${name}" in the zip can't be read (${(e as Error).message})`);
     }

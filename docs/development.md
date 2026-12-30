@@ -13,8 +13,8 @@ IndexedDB database `Roguelike-dc-edit`, object store `projects`:
 | `activeTexturePack` | The id of the pack in use | With each pack save, and when another pack opens |
 | `texturePack` | The single pack of older versions. Copied into the list once, when there is no `activeTexturePack`, and otherwise left alone; deleted along with its copy | Never |
 
-The autosave is restored on load. Persistence is per browser profile. Use project files and pack exports to move work
-between machines or collaborators.
+The autosave is restored on load. Persistence is per browser profile. Use project files, which hold their texture
+pack (section 10.3), to move work between machines or collaborators.
 
 ## 13a Development
 
@@ -103,3 +103,9 @@ palette check pass: the `paletteCheck` option, `renderer.setPaletteCheck(palette
 `LiveLevel.setPaletteCheck`; the session runs atomic-core turn-based and keeps its own realtime idle clock in
 `src/runtime/clock.ts`). `vite.config.js` aliases it to the ESM build, because the package's `browser` export condition
 resolves to an IIFE bundle.
+
+undersong, which plays the music, is pinned the same way (`github:philbgarner/undersong#v0.1.0`). It is released by a
+tag on its repository; npm builds its `dist` on install. To move to another release, change the tag in `package.json`,
+and in `package-lock.json` the tag, the version and the commit in `resolved`, by hand, and run `npm ci`. Don't keep the
+lock file that `npm install` writes: it drops `@emnapi` entries that newer versions of npm need, and `npm ci` then fails
+in the GitHub Pages build.

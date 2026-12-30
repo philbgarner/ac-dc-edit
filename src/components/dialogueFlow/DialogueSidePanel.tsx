@@ -5,8 +5,7 @@
  */
 import { useEffect, useId, useRef } from "react";
 import { startSfx } from "../../audio/sfx";
-import { pickFiles } from "../../model/persistence";
-import { SOUND_ACCEPT, soundData, soundDataUrl, soundUses } from "../../model/sound";
+import { soundData } from "../../model/sound";
 import type { EditorStore } from "../../model/store";
 import {
   CHOICE_ACTIONS, dialogueProblems, lineById, MAX_DIALOGUE_LINES, MAX_LINE_CHOICES, openingLines, type DialogueChoice, type DialogueFlow, type DialogueLine,
@@ -19,6 +18,7 @@ import {
 import { dialogueTextKeys } from "../../model/dialogueText";
 import { COL, freeSpot, LINE_H } from "../../model/dialogueLayout";
 import { formatTokenValue, parseTokenValue, type TokenOp } from "../../runtime/tokens";
+import { chooseSound, confirmDeleteSound, soundUseCount } from "../audio/chooseSound";
 import { Checkbox } from "../controls/Checkbox";
 import { Row } from "../controls/Panel";
 import { TextArea, TextInput } from "../controls/Inputs";
@@ -106,21 +106,14 @@ function VoiceField({ flow, line, onChange, store }: { flow: DialogueFlow; line:
   const { voice } = line;
   const data = voice && soundData(sounds, voice);
   const set = (name: string) => latest.current.onChange(updateLine(latest.current.flow, line.id, { voice: name }));
-  const uses = (name: string) => soundUses(store.project.levels).filter((s) => s === name).length;
 
   const choose = async () => {
-    const [file] = await pickFiles(SOUND_ACCEPT, false);
-    if (!file) return;
-    try {
-      const added = { name: file.name, data: soundDataUrl(file.name, new Uint8Array(await file.arrayBuffer())) };
+    const name = await chooseSound(store, (file) => {
       const now = lineById(latest.current.flow.lines, line.id);
-      if (!now) return;
       // A new take of this line's own recording takes its place; one that something else plays stays.
-      const name = store.addSound(added, uses(file.name) <= (now.voice === file.name ? 1 : 0));
-      if (name) set(name);
-    } catch (e) {
-      store.setStatus(`The sound wasn't added: ${(e as Error).message}`);
-    }
+      return now ? soundUseCount(store, file) <= (now.voice === file ? 1 : 0) : null;
+    });
+    if (name) set(name);
   };
   const play = () => {
     playing.current?.stop();
@@ -129,7 +122,7 @@ function VoiceField({ flow, line, onChange, store }: { flow: DialogueFlow; line:
     void playing.current.started.then((ok) => { if (!ok) store.setStatus(`${voice} can't be played in this browser`); });
   };
   const remove = () => {
-    if (!voice || !window.confirm(`Delete the sound "${voice}" from the project? ${uses(voice)} line(s) or trap(s) use it and will play nothing. This can't be undone.`)) return;
+    if (!voice || !confirmDeleteSound(store, voice)) return;
     playing.current?.stop();
     store.removeSound(voice);
     set("");

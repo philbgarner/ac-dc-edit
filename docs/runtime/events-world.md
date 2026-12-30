@@ -14,11 +14,11 @@ gone too (`damage.lost` is new).
 
 *Payload:* `from, to, name, reason, x, z, facing, turn, palette`
 
-A level is built and playable (including the first). `palette` is the level's colour palette, as `getPalette()` returns
-it (a copy). `from` is `null` for the first level. `reason` (`TravelReason`) is one of `start`, `stairs`, `teleport` (a
-trap), `restart`, `host` (`teleport()`), `rebuild` (`setShowHidden`, `rebuild()`), `checkpoint` (`restoreCheckpoint()`)
-or `fall` (a pit dropped the party to the level below, section 6.4; it follows the pit's `damage` event and log line, so
-a host can play a falling effect).
+A level is built and playable (including the first). The `music` event (section 11.10) follows. `palette` is the level's
+colour palette, as `getPalette()` returns it (a copy). `from` is `null` for the first level. `reason` (`TravelReason`)
+is one of `start`, `stairs`, `teleport` (a trap), `restart`, `host` (`teleport()`), `rebuild` (`setShowHidden`,
+`rebuild()`), `checkpoint` (`restoreCheckpoint()`) or `fall` (a pit dropped the party to the level below, section 6.4;
+it follows the pit's `damage` event and log line, so a host can play a falling effect).
 
 ### `checkpoint`
 
@@ -40,13 +40,13 @@ for the opening strike.
 *Payload:* `channel, message?, sound?, sourceId?, text, token?`
 
 A Broadcast or Alarm went off, or a Sign was read. This is the hook for cutscenes and screen changes. `message` is the
-designer's text as written; `text` is the log line. **Reserved channel `sign`:** reading a Sign broadcasts its Note on
-channel `sign` with `sourceId` = the sign's object id and `message` = the Note (no `sound`). Receivers listening on
-`sign` fire as well, and the level's `channels` list includes `sign` while it has a sign. Avoid using `sign` as a
-channel name of your own. **Reserved channel `quest`:** every quest token change is followed by a `broadcast` on `quest`
-with `message` = `"key=value"` (just `"key"` when the token was cleared), `token` = the `TokenChange`
-(`{ key, value, prev, op, sourceId? }`), `sourceId` = the setter that caused it (absent for `setToken`) and no `sound`;
-`text` reads e.g.
+designer's text as written; `text` is the log line; `sound` already plays, at the effects volume (section
+11.10). **Reserved channel `sign`:** reading a Sign broadcasts its Note on channel `sign` with `sourceId` = the sign's
+object id and `message` = the Note (no `sound`). Receivers listening on `sign` fire as well, and the level's `channels`
+list includes `sign` while it has a sign. Avoid using `sign` as a channel name of your own. **Reserved channel
+`quest`:** every quest token change is followed by a `broadcast` on `quest` with `message` = `"key=value"` (just `"key"`
+when the token was cleared), `token` = the `TokenChange` (`{ key, value, prev, op, sourceId? }`), `sourceId` = the
+setter that caused it (absent for `setToken`) and no `sound`; `text` reads e.g.
 
 "Quest: red_key = true" or "Quest: red_key cleared". It goes to the host only: it fires **no** Receiver traps (so an
 increment can't loop through one), and it is not in the level's `channels` list. An authored Broadcast trap on `quest`
@@ -188,7 +188,7 @@ after the turn. It fires with the view turned off (`setUnderwater(0)`) too. Leav
 `under: false` first, and the next level fires its own. Use it to muffle the sound, for example:
 
 ```js
-game.on("underwater", ({ under }) => { music.volume = under ? 0.3 : 1; });
+game.on("underwater", ({ under }) => { game.setVolume("music", under ? 0.3 : 1); });
 ```
 
 ### `npcmove`

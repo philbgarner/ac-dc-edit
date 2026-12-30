@@ -40,7 +40,7 @@ export default function TopBar({ store, uiFont, onUiFont, canOpenTextures, onNew
             <>
               <MenuItem onPick={run(onNew)}>New</MenuItem>
               <MenuItem onPick={run(onOpen)}>Open…</MenuItem>
-              <MenuItem onPick={run(onSave)} shortcut="Ctrl+S">Save</MenuItem>
+              <MenuItem onPick={run(onSave)} shortcut="Ctrl+S" title="A zip with the project, its sounds, skies and texture pack">Save</MenuItem>
               <MenuItem onPick={run(onExport)} title="A zip with the game JSON and the texture pack (PNG + JSON), ready for the runtime">Export for game</MenuItem>
             </>
           );

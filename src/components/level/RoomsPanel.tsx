@@ -1,13 +1,14 @@
 import { useState } from "react";
 import type { EditorStore } from "../../model/store";
 import { ROOM_TYPES, type RoomType } from "../../model/types";
+import { levelCue, musicAreaOptions, musicOf } from "../../model/music";
 import { roomCells } from "../../model/ops";
 import { graphNote } from "../../model/roomGraph";
 import { levelPalette, PAL } from "../../palette";
 import { Checkbox } from "../controls/Checkbox";
 import { TextInput } from "../controls/Inputs";
 import { PaletteColorPicker } from "../controls/PaletteColorPicker";
-import { Panel } from "../controls/Panel";
+import { Panel, Row } from "../controls/Panel";
 import { Select } from "../controls/Select";
 import base from "../../styles/base.module.css";
 import styles from "../../styles/level.module.css";
@@ -20,6 +21,7 @@ export default function RoomsPanel({ store }: { store: EditorStore }) {
   const level = store.level;
   const rooms = Object.values(level.rooms);
   const palette = levelPalette(level);
+  const piece = levelCue(store.project.music, level);
   const counts = new Map<number, number>();
   const { roomId, solid } = level.cells;
   for (let i = 0; i < roomId.length; i++) if (roomId[i] && !solid[i]) counts.set(roomId[i], (counts.get(roomId[i]) ?? 0) + 1);
@@ -50,7 +52,7 @@ export default function RoomsPanel({ store }: { store: EditorStore }) {
                   <span className={base.muted}>{r.id}</span>
                   <span className={styles.roomName} title={r.name}>{r.name}</span>
                   <button title="Paint with this room" onClick={() => store.updateBrush({ room: { enabled: true, value: r.id } })}>Paint</button>
-                  <button title={expanded ? "Hide this room's details" : "Name, type, cells and delete"} aria-label={`Details of ${r.name || `room ${r.id}`}`} aria-expanded={expanded} className={expanded ? base.active : ""} onClick={() => toggle(key)}>⋯</button>
+                  <button title={expanded ? "Hide this room's details" : "Name, type, music, cells and delete"} aria-label={`Details of ${r.name || `room ${r.id}`}`} aria-expanded={expanded} className={expanded ? base.active : ""} onClick={() => toggle(key)}>⋯</button>
                 </div>
                 {expanded && (
                   <div className={styles.roomDetails}>
@@ -64,6 +66,12 @@ export default function RoomsPanel({ store }: { store: EditorStore }) {
                       />
                       <span className={base.muted}>{counts.get(r.id) ?? 0} cells</span>
                     </div>
+                    <Row label="Music" title="The music area this room is, in the level's piece: it plays while the party is in the room">
+                      <Select
+                        className={base.grow} value={musicOf(r.music)} options={musicAreaOptions(piece, musicOf(r.music))}
+                        onChange={(name) => store.editRooms("room music", (rs) => { if (name) rs[r.id].music = name; else delete rs[r.id].music; })}
+                      />
+                    </Row>
                     <div className={base.row}>
                       <button
                         className={base.grow} disabled={!store.selection.length}

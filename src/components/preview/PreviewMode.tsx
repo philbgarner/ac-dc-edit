@@ -13,7 +13,11 @@ import { effectiveMode, levelDepth } from "../../model/ops";
 import { effectiveFluids } from "../../model/fluids";
 import { equipSlotOf } from "../../model/gear";
 import { SIGN_CHANNEL, startingPartyStats } from "../../traps/registry";
-import { playSfx, startSfx } from "../../audio/sfx";
+import { createGameAudio } from "../../audio/context";
+import { startSfx } from "../../audio/sfx";
+import { createMusicPlayer } from "../../runtime/musicPlayer";
+import { attachSfx } from "../../runtime/sfxDriver";
+import { projectMusicBytes, projectPlayer } from "../audio/editorAudio";
 import { soundData } from "../../model/sound";
 import DebugPane from "./DebugPane";
 import Splitter from "./Splitter";
@@ -144,6 +148,8 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
   useEffect(() => {
     const container = stageRef.current;
     if (!container) return;
+    const audio = createGameAudio();
+    const player = projectPlayer(store, audio);
     const session = createSession({
       container,
       // Session-only copies: debugger prop edits stay out of the project until saved.
@@ -151,6 +157,7 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
       tiles: store.project.tiles,
       skies: (id) => skiesRef.current.get(id),
       items: store.project.items,
+      music: store.project.music,
       depthOf: (id) => levelDepth(store.project.levels, id),
       levelOrder: store.project.levels.map((l) => l.id),
       graphics: store.project.graphics,
@@ -166,9 +173,23 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
       floatingNumbers: store.project.gameplay.floatingNumbers,
       floatingColours: { damage: store.project.gameplay.floatingDamageColour, heal: store.project.gameplay.floatingHealColour, neutral: store.project.gameplay.floatingNeutralColour },
       pausedKeys: "step",
-      playSound: (sound) => playSfx(soundData(store.project.sounds, sound) ?? sound),
+      playSound: (sound) => player.playFile(sound),
       paletteCheck: resolvePaletteCheck(paletteCheckRef.current.on, paletteCheckRef.current.tolerance),
       partySprite: partySpriteConfigOf(store.project.levels.flatMap((l) => l.objects).find((o) => o.kind === "playerStart")?.props),
+    });
+    const effects = attachSfx(session, { sfx: () => store.project.sfx, audio, player });
+    const addLine = (text: string) => setLog((prev) => [...prev, { id: lineId.current++, kind: "info" as const, text }].slice(-LOG_LINES));
+    const musicBus = audio.bus("music");
+    const music = musicBus && createMusicPlayer({
+      context: musicBus.context as AudioContext,
+      output: musicBus,
+      cue: (id) => store.project.music?.cues.find((m) => m.cue.id === id),
+      bytes: projectMusicBytes(store),
+      onMissing: (name) => addLine(`The music's "${name}" couldn't be played (not among the project's sounds?)`),
+    });
+    session.on("music", (e) => {
+      music?.play(e);
+      if (store.project.music) addLine(`Music: ${[e.name || "silence", e.areas.length ? `area ${[...e.areas].reverse().join(" + ")}` : "", e.battle ? "battle" : ""].filter(Boolean).join(", ")}`);
     });
     sessionRef.current = session;
     session.setClickDamage(clickDamageRef.current.on ? clickDamageRef.current.amount : null);
@@ -278,6 +299,9 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
     session.ready.catch((e: Error) => store.setStatus(`Preview failed: ${e.message}`));
     return () => {
       hush();
+      effects.destroy();
+      music?.dispose();
+      audio.destroy();
       session.destroy();
       sessionRef.current = null;
       setSession(null);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findProjectPack, packAfterDelete, sortPacks, uniquePackName, withOpenPack, type PackInfo } from "./packLibrary";
+import { findProjectPack, packAfterDelete, sortPacks, packsLike, samePackContent, uniquePackName, withOpenPack, type PackInfo } from "./packLibrary";
 
 const info = (id: string, name = id, tileCount = 0): PackInfo => ({ id, name, tileCount });
 const ids = (packs: PackInfo[]) => packs.map((p) => p.id);
@@ -37,5 +37,24 @@ describe("texture pack list", () => {
     expect(uniquePackName(packs, "bricks")).toBe("bricks-3");
     expect(uniquePackName(packs, "my pack!")).toBe("my_pack_");
     expect(uniquePackName([], "")).toBe("pack");
+  });
+});
+
+describe("a project's pack against the saved ones", () => {
+  const info = (id: string, name: string) => ({ id, name, tileCount: 1 });
+  it("packsLike: the one with its id first, then its name, also numbered", () => {
+    const packs = [info("a", "Bricks"), info("b", "bricks-2"), info("c", "bricks-old"), info("d", "other"), info("p", "renamed")];
+    expect(packsLike(packs, { id: "p", name: "bricks" }).map((p) => p.id)).toEqual(["p", "a", "b"]);
+  });
+  const tile = (name: string, over = {}) => ({ name, width: 1, height: 1, attributes: [], pixels: [1, 2, 3, 4], heights: null, ...over });
+  const pack = (tiles: ReturnType<typeof tile>[], roles = {}) => ({ roles, tiles });
+  it("samePackContent: order and empty roles don't count; anything else does", () => {
+    const a = pack([tile("x"), tile("y")], { wall: "x", floor: "" });
+    expect(samePackContent(a, pack([tile("y"), tile("x")], { wall: "x" }))).toBe(true);
+    for (const other of [
+      pack([tile("x")], { wall: "x" }), pack([tile("x"), tile("z")], { wall: "x" }), pack([tile("x"), tile("y")], { wall: "y" }),
+      pack([tile("x"), tile("y", { pixels: [1, 2, 3, 5] })], { wall: "x" }), pack([tile("x"), tile("y", { heights: [0, 0, 0, 0] })], { wall: "x" }),
+      pack([tile("x"), tile("y", { bump: 2 })], { wall: "x" }), pack([tile("x"), tile("y", { attributes: [{ key: "a", value: "1" }] })], { wall: "x" }),
+    ]) expect(samePackContent(a, other)).toBe(false);
   });
 });

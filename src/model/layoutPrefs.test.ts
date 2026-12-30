@@ -15,6 +15,10 @@ describe("parseLayout", () => {
   it("drops unknown sections and non-boolean values", () => {
     expect(parseLayout('{"sections":{"objects.gates":1,"objects.traps":true,"nope":true,"__proto__":{"objects.other":true}}}').sections).toEqual({ "objects.traps": true });
   });
+  it("reads a layout from before the Audio tab", () => {
+    const p = parseLayout('{"workspace":"project","sections":{"project.items":true},"recent":[]}');
+    expect([p.workspace, isSectionOpen(p, "audio.sfx"), isSectionOpen(p, "audio.files")]).toEqual(["project", true, false]);
+  });
   it("cleans Recent", () => {
     expect(parseLayout('{"recent":["a",1,"a",null,"b","c","d","e"]}').recent).toEqual(["a", "b", "c", "d"]);
   });
@@ -31,7 +35,7 @@ describe("layout helpers", () => {
     expect(() => writeLayout(defaultLayout())).not.toThrow();
     expect(readLayout()).toEqual(defaultLayout());
   });
-  it("labels every tab", () => expect(WORKSPACES.map((w) => WORKSPACE_LABELS[w])).toEqual(["Map", "Rooms", "Objects", "Level", "Project"]));
+  it("labels every tab", () => expect(WORKSPACES.map((w) => WORKSPACE_LABELS[w])).toEqual(["Map", "Rooms", "Objects", "Level", "Project", "Audio"]));
   it("opens a section by the user's choice, else its default", () => {
     const p = defaultLayout();
     for (const [id, open] of Object.entries(SECTION_DEFAULTS)) expect(isSectionOpen(p, id as keyof typeof SECTION_DEFAULTS)).toBe(open);
