@@ -1182,6 +1182,36 @@ describe("generated levels (addLevel with a GeneratedLevel)", () => {
     store.undo();
     expect(level.rooms[id]).toBeTruthy();
   });
+  it("sets the selection to a room as one undo step: open cells only, taken from other rooms, the room's own kept", () => {
+    const { store } = fresh();
+    const l = store.addLevel("Gen", 6, 4, generated());
+    const at = (x: number, z: number) => l.cells.roomId[z * 6 + x];
+    // The top row is rock; of row 1, x 2 is room 1's and x 3 is room 2's.
+    store.setSelection([{ x: 2, z: 0 }, { x: 3, z: 0 }, { x: 2, z: 1 }, { x: 3, z: 1 }]);
+    store.setSelectionToRoom(1);
+    expect([at(2, 0), at(3, 0), at(2, 1), at(3, 1)]).toEqual([0, 0, 1, 1]);
+    expect([at(1, 2), at(3, 2)]).toEqual([1, 2]);
+    expect(store.status).toBe("Set 1 cell to Room 1");
+    expect(store.selection).toHaveLength(4);
+    store.undo();
+    expect(at(3, 1)).toBe(2);
+    store.redo();
+    expect(at(3, 1)).toBe(1);
+  });
+  it("setting a selection to a room changes nothing without open cells, a selection or the room", () => {
+    const { store } = fresh();
+    const l = store.addLevel("Gen", 6, 4, generated());
+    const before = Array.from(l.cells.roomId);
+    store.setSelectionToRoom(1);
+    store.setSelection([{ x: 0, z: 0 }]);
+    store.setSelectionToRoom(1);
+    expect(store.status).toMatch(/all rock/);
+    store.setSelection([{ x: 1, z: 1 }]);
+    store.setSelectionToRoom(9);
+    store.setSelectionToRoom(1);
+    expect(store.status).toBe("The selection is already in Room 1");
+    expect(Array.from(l.cells.roomId)).toEqual(before);
+  });
 });
 
 describe("LLM proposal (applyProposal)", () => {

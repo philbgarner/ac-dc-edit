@@ -50,7 +50,7 @@ export default function RoomsPanel({ store }: { store: EditorStore }) {
                   <span className={base.muted}>{r.id}</span>
                   <span className={styles.roomName} title={r.name}>{r.name}</span>
                   <button title="Paint with this room" onClick={() => store.updateBrush({ room: { enabled: true, value: r.id } })}>Paint</button>
-                  <button title={expanded ? "Hide this room's details" : "Name, type, select and delete"} aria-label={`Details of ${r.name || `room ${r.id}`}`} aria-expanded={expanded} className={expanded ? base.active : ""} onClick={() => toggle(key)}>⋯</button>
+                  <button title={expanded ? "Hide this room's details" : "Name, type, cells and delete"} aria-label={`Details of ${r.name || `room ${r.id}`}`} aria-expanded={expanded} className={expanded ? base.active : ""} onClick={() => toggle(key)}>⋯</button>
                 </div>
                 {expanded && (
                   <div className={styles.roomDetails}>
@@ -63,6 +63,15 @@ export default function RoomsPanel({ store }: { store: EditorStore }) {
                         onChange={(type) => store.editRooms("room type", (rs) => { rs[r.id].type = type; })}
                       />
                       <span className={base.muted}>{counts.get(r.id) ?? 0} cells</span>
+                    </div>
+                    <div className={base.row}>
+                      <button
+                        className={base.grow} disabled={!store.selection.length}
+                        title={store.selection.length ? "Give the selected open cells to this room; it keeps the cells it has" : "Select cells on the map first (Marquee or Lasso)"}
+                        onClick={() => store.setSelectionToRoom(r.id)}
+                      >
+                        Set current selection to room
+                      </button>
                     </div>
                     <div className={base.row}>
                       <button title="Select this room's cells" onClick={() => { store.setSelection(roomCells(level, r.id)); store.setTool("marquee"); }}>Select</button>

@@ -4,9 +4,13 @@
 
 The Rooms panel (Rooms tab) lists the active level's rooms, one line each: colour (from the level's colour palette), id,
 name, **Paint** and **⋯**, which opens the room's details under it. **+ Room** adds one.
-- **Details:** name, type, open-cell count, **Select** and **Delete room**. A new room's colour is
-  `palette[id % palette.length]` of the level palette, so room 1 gets the second colour (`#0000aa` in VGA 16).
+- **Details:** name, type, open-cell count, **Set current selection to room**, **Select** and **Delete room**. A new
+  room's colour is `palette[id % palette.length]` of the level palette, so room 1 gets the second colour (`#0000aa` in
+  VGA 16).
 - **Paint:** sets the brush to this room.
+- **Set current selection to room:** gives the open cells of the Marquee or Lasso selection to this room, taking them
+  from the rooms they were in, as one undo step. The room keeps its other cells, and selected rock is left alone. Off
+  while no cells are selected.
 - **Select:** selects the room's open cells.
 - **Delete room:** removes the room and resets its cells to the null room (and prunes it from a generated level's room
   graph, below).

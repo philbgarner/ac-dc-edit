@@ -1152,6 +1152,22 @@ export class EditorStore {
     return room;
   }
 
+  /**
+   * Give the selected open cells to a room of the active level (the Rooms panel's Set current selection to room), taking
+   * them from the rooms they were in; the room keeps its other cells. Rock is left alone. One undo step.
+   */
+  setSelectionToRoom(id: number) {
+    const level = this.level;
+    if (!this.selection.length || !Object.prototype.hasOwnProperty.call(level.rooms, id)) return;
+    const { solid } = level.cells;
+    const open = this.selection.map((c) => cellIndex(level, c.x, c.z)).filter((i) => !solid[i]);
+    const name = level.rooms[id].name || `room ${id}`;
+    if (!open.length) return this.setStatus("The selection is all rock: dig it out before giving it to a room");
+    const cells = writeCells(level, open.map((idx) => ({ idx, values: { roomId: id } })));
+    if (cells) this.commit({ label: "set selection to room", levelId: level.id, cells });
+    this.setStatus(cells ? `Set ${cells.idx.length} cell${cells.idx.length === 1 ? "" : "s"} to ${name}` : `The selection is already in ${name}`);
+  }
+
   // ── Levels ───────────────────────────────────────────────────────────────────
 
   setActiveLevel(id: string) {
