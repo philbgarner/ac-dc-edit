@@ -3,13 +3,30 @@
 ## 4.8 Dungeon window
 
 **Dungeon…** beside the level tabs opens a window with a diagram of the project's levels and a list of what is wrong
-with how they fit together. It only reads the project.
+with how they fit together, and counts each level's loot. Only the loot tools change the project.
 
 **Diagram.** Each level is a box with its plan: grey is open floor, yellow stairs, teleporters and slides, blue
 checkpoints, and green the player start. ★ marks the level the game starts on. The rows go by how many levels away from
 the start a level is; what nothing connects to the start stands below them, under "Not connected to the start". A line
 says what connects two levels (stairs, teleporters, slides, pits), and its arrows which ways it leads. Click a level to
 open it.
+
+**Loot.** Each box shows what its level's loot is worth, and the Loot section lists it for the level chosen there (the
+open one at first): coins, gems and items, by container type, floor item and what monsters and breakables drop. Under
+each kind stands where its worth comes from, such as the items inside, which count at their catalogue value. The
+numbers are averages of what the game rolls, at the level's depth. Click a line to use the tools on that kind only, and
+again for all of it. Each tool is one undo step, and **Undo** in the section takes back the last.
+- **Halve coins**, **Double coins** and **Set**, which changes the coins until everything chosen is worth about that
+  much. Piles keep their proportions, and dice stay dice (3d6 halved is 1d6+2). Gems and items aren't changed, so the
+  worth can't go below theirs. With no coins anywhere, the containers share the new amount evenly.
+- **Empty** takes the coins and gems out of containers picked at random until that share of them is empty.
+- **Remove** takes that share of the containers and floor loot off the level, picked at random.
+
+The **Items** list below them has every item in what is chosen, also those deleted from the catalogue. **−1** takes out
+the last one placed and says where it was, **All** takes out every one; what held them stays. These do take keys.
+
+Empty and Remove leave alone containers that hold items, and Remove also leaves keys and anything with a link. To add
+loot, use **Decorate…** (4.6c). The numbers and tools are in `src/model/levelLoot.ts`.
 
 **Problems.** Red ones can't work; orange ones may be meant that way. Click one to go to the object: its level opens,
 the object is selected and the map centres on it. The check finds:

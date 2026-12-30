@@ -1,16 +1,18 @@
 // The Dungeon window: a diagram of the levels and what connects them, and the problems the project check finds.
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { EditorStore } from "../../model/store";
 import type { Level, PlacedObject } from "../../model/types";
 import { connectionsOf, connectionText, levelRows, playerStartOf, travelKind, type Connection } from "../../model/dungeonLinks";
+import { levelLoot } from "../../model/levelLoot";
 import { checkProject, type Problem } from "../../model/projectCheck";
 import { isCheckpoint } from "../../traps/registry";
 import { objectLabel } from "../../traps/simulate";
 import Modal from "../controls/Modal";
+import DungeonLoot, { gp } from "./DungeonLoot";
 import base from "../../styles/base.module.css";
 import styles from "../../styles/level.module.css";
 
-const NODE = { w: 176, h: 136 };
+const NODE = { w: 176, h: 156 };
 const GAP = { x: 96, y: 72 };
 const PAD = 24;
 /** How far beside the boxes a line goes around them, and the room that it and its text need there. */
@@ -88,13 +90,15 @@ const objectText = (o: PlacedObject) =>
 
 export default function DungeonModal({ store, onClose }: { store: EditorStore; onClose: () => void }) {
   const { project } = store;
-  // The window covers the editor, so the project stays as it is while this is open.
-  const { problems, lines, map, startId } = useMemo(() => {
+  // The window covers the editor, so only its own loot tools change the project while this is open.
+  const [edits, setEdits] = useState(0);
+  const { problems, lines, map, startId, worth } = useMemo(() => {
     const startId = playerStartOf(project.levels)?.level.id ?? project.startLevelId;
     const { rows, apart } = levelRows(project.levels, startId);
     const lines = connectionsOf(project.levels);
-    return { problems: checkProject(project), lines, map: place(rows, apart, lines), startId };
-  }, [project]);
+    return { problems: checkProject(project), lines, map: place(rows, apart, lines), startId, worth: new Map(project.levels.map((l) => [l.id, levelLoot(project, l).total])) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the project is changed in place: `edits` says when
+  }, [project, edits]);
   const errors = problems.filter((p) => p.severity === "error").length;
   const warnings = problems.length - errors;
 
@@ -142,6 +146,7 @@ export default function DungeonModal({ store, onClose }: { store: EditorStore; o
                 >
                   <span className={styles.roomName}>{l.id === startId ? "★ " : ""}{l.name}</span>
                   <Plan level={l} />
+                  <span className={base.muted}>{gp(worth.get(l.id)!)} of loot</span>
                   <span className={own.length ? (bad ? styles.dungeonError : base.warn) : base.muted}>
                     {own.length ? `${own.length} to look at` : `${l.width}×${l.height}`}
                   </span>
@@ -155,6 +160,7 @@ export default function DungeonModal({ store, onClose }: { store: EditorStore; o
           </div>
         </div>
         <div className={styles.dungeonProblems}>
+          <DungeonLoot store={store} onEdit={() => setEdits((n) => n + 1)} />
           <div className={problems.length ? "" : base.muted}>
             {problems.length ? `${errors} problem${errors === 1 ? "" : "s"}, ${warnings} to check` : "Nothing wrong found."}
           </div>

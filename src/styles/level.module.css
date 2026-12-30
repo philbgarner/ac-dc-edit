@@ -124,6 +124,40 @@
   border-left: 1px solid #3f3f74;
 }
 
+.dungeonLoot {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #3f3f74;
+}
+
+.dungeonLootList {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+[data-ui="editor"] button.dungeonLootRow {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  text-align: left;
+  white-space: normal;
+}
+
+.dungeonLootRow > :last-child {
+  flex: none;
+}
+
+.dungeonLootParts {
+  display: block;
+}
+
+[data-ui="editor"] button.dungeonLootRow:hover,
+[data-ui="editor"] button.dungeonLootChosen {
+  border-color: #5b6ee1;
+}
+
 .dungeonGroup {
   margin-top: 12px;
   color: #fbf236;

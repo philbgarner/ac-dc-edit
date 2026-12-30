@@ -271,6 +271,21 @@ export class EditorStore {
     });
   }
 
+  /** Change the loot of any level (the Dungeon window's tools, src/model/levelLoot.ts) as one undo step. `change` returns how many objects it changed; with none, nothing is stored. */
+  editLoot(label: string, levelId: string, change: (level: Level) => number): number {
+    const level = this.levelById(levelId);
+    if (!level) return 0;
+    const before = structuredClone(level.objects);
+    const linksBefore = structuredClone(level.links);
+    const n = change(level);
+    if (!n) return 0;
+    const links = level.links.length === linksBefore.length ? {} : { links: { before: linksBefore, after: structuredClone(level.links) } };
+    const left = new Set(level.objects.map((o) => o.id));
+    this.selectedObjectIds = this.selectedObjectIds.filter((id) => levelId !== this.activeLevelId || left.has(id));
+    this.commit({ label, levelId, objects: { before, after: structuredClone(level.objects) }, ...links });
+    return n;
+  }
+
   editRooms(label: string, mutate: (rooms: Record<number, Room>, level: Level) => void) {
     const level = this.level;
     const before = structuredClone(level.rooms);
