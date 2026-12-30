@@ -9,8 +9,9 @@ billboard traps, stairs, placed items and a tripwire's sprites) has a **Scale %*
 4, default 1), shown in the Inspector only while the object is displayed as a billboard; it is ignored for objects
 displayed on a wall, floor or ceiling. Monsters always draw at 100% (a `scale` saved on one is ignored). It is visual
 only (no effect on gameplay, clicks, detection or footprint). Furniture, monsters and loot also have offsets. The
-editor's flat markers follow the scale up to full size. The remaining parameters come from the type's schema (section
-6.1).
+editor's flat markers follow the scale up to full size. The buttons beside **Scale %** give this object's scale to all
+others of its kind on the level: **⇶** to those of the same type, **N** (when it has a name) to those of the same name.
+The remaining parameters come from the type's schema (section 6.1).
 
 ### `playerStart`
 

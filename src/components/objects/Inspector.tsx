@@ -108,6 +108,20 @@ export default function Inspector({ store, atlas }: { store: EditorStore; atlas:
       >⇶</button>
     );
   };
+  /** The same for its scale, by type and (when it has a name) by name. */
+  const scaleToAll = (by: SpriteMatch) => {
+    const what = by === "type" ? spriteTypeOf(o) : String(o.props.name ?? "").trim();
+    if (!what) return null;
+    const n = objectsMatching(level, o, by).filter(hasScale).length;
+    return (
+      <button
+        className={base.miniBtn}
+        disabled={!n}
+        title={n ? `Use this scale on the ${n} other ${title.toLowerCase()} object${n === 1 ? "" : "s"} of ${by} "${what}" on this level` : `No other ${title.toLowerCase()} objects with this ${by} to scale on this level`}
+        onClick={() => store.applyScaleToMatching(o.id, by)}
+      >{by === "type" ? "⇶" : "N"}</button>
+    );
+  };
   const title = def ? def.label : { playerStart: "Player start", stairs: "Stairs", decoration: "Furniture", monster: "Monster", npc: "NPC", loot: "Loot", trap: "Trap", item: "Item" }[o.kind];
 
   return (
@@ -145,7 +159,7 @@ export default function Inspector({ store, atlas }: { store: EditorStore; atlas:
         />
       </Row>}
       {hasScale(o) && (
-        <Row label="Scale %" title="Sprite size in percent (10 to 400). It grows up from the floor; billboards only">
+        <Row label="Scale %" title="Sprite size in percent (10 to 400). It grows up from the floor; billboards only" extra={<>{scaleToAll("type")}{scaleToAll("name")}</>}>
           <IntInput value={Math.round(scaleOf(o) * 100)} min={10} max={400} onChange={(v) => store.updateObject(o.id, { scale: v / 100 }, "scale")} />
         </Row>
       )}

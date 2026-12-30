@@ -12,6 +12,7 @@ import {
   inBounds, roomCells, writeCells, DEFAULT_BACKGROUND, isLevelDepth, MAX_TEXTURE_NAME, normaliseBackground, mergeCellPatches, newId, objectsMatching, objectsOutside, spriteTypeOf, pasteRegion, type CellPatch, type Clipboard, type SpriteMatch,
 } from "./ops";
 import { mergeItems, normaliseItem, itemIdsOf } from "./items";
+import { hasScale, scaleOf } from "../engine/liveLevel";
 import { BUILTIN_FLUIDS, customFluidDefaults, effectiveFluids, isDefaultFluids, MAX_FLUID_TYPES, newCustomFluidId, normaliseFluidLook, normaliseFluidLooks, normaliseFluids, type FluidLook, type FluidTypeDef } from "./fluids";
 import { atlasCatalogue, ITEM_FRAME_NAMES } from "./quality";
 import { type LevelSkySettings, applyPatch, History, type Patch } from "./history";
@@ -831,6 +832,22 @@ export class EditorStore {
       for (const o of l.objects) if (ids.has(o.id)) o.props = { ...o.props, ...structuredClone(sprites) };
     });
     this.status = `Sprite set on ${ids.size} other ${what} object${ids.size === 1 ? "" : "s"} on this level`;
+    this.changed();
+    return ids.size;
+  }
+
+  /** Give an object's scale to every other object that applySpriteToMatching would match and that has a scale, as one undoable step. Returns how many. */
+  applyScaleToMatching(id: string, by: SpriteMatch): number {
+    const src = this.level.objects.find((k) => k.id === id);
+    if (!src || !hasScale(src)) return 0;
+    const ids = new Set(objectsMatching(this.level, src, by).filter(hasScale).map((o) => o.id));
+    if (!ids.size) return 0;
+    const scale = scaleOf(src);
+    const what = by === "type" ? spriteTypeOf(src) : String(src.props.name).trim();
+    this.editObjects(`scale to every ${what}`, (l) => {
+      for (const o of l.objects) if (ids.has(o.id)) o.scale = scale;
+    });
+    this.status = `Scale ${Math.round(scale * 100)}% set on ${ids.size} other ${what} object${ids.size === 1 ? "" : "s"} on this level`;
     this.changed();
     return ids.size;
   }

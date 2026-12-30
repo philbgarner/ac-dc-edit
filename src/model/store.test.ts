@@ -225,6 +225,27 @@ describe("applySpriteToMatching", () => {
   });
 });
 
+describe("applyScaleToMatching", () => {
+  it("copies the scale by type or name to those that have one, as one undo step", () => {
+    const { store, level } = fresh();
+    const deco = (id: string, type: string, name: string, more: object = {}) => ({ id, kind: "decoration" as const, x: 1, z: 1, props: { type, name, display: "billboard" }, ...more });
+    level.objects.push(deco("a", "urn", "Old urn", { scale: 0.5 }), deco("b", "urn", ""), deco("c", "urn", "", { scale: 2 }), deco("d", "table", "Old urn"));
+    level.objects.push({ ...deco("wall", "urn", ""), props: { type: "urn", name: "", display: "wall" } });
+    const scales = () => level.objects.map((o) => o.scale);
+    expect(store.applyScaleToMatching("a", "type")).toBe(2);
+    expect(scales()).toEqual([0.5, 0.5, 0.5, undefined, undefined]);
+    store.undo();
+    expect(scales()).toEqual([0.5, undefined, 2, undefined, undefined]);
+    expect(store.applyScaleToMatching("a", "name")).toBe(1);
+    expect(scales()).toEqual([0.5, undefined, 2, 0.5, undefined]);
+    // One never scaled gives its 100%.
+    expect(store.applyScaleToMatching("b", "type")).toBe(2);
+    expect(scales()).toEqual([1, undefined, 1, 0.5, undefined]);
+    expect(store.applyScaleToMatching("b", "name")).toBe(0);
+    expect(store.applyScaleToMatching("wall", "type")).toBe(0);
+  });
+});
+
 describe("itemUsage", () => {
   it("counts loot slots and placed Item objects", () => {
     const { store, level } = fresh();

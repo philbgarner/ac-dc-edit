@@ -668,7 +668,7 @@ export function fillSolid(level: Level, cells: CellRef[]): CellPatch | null {
   );
 }
 
-/** What "use this sprite on matching objects" matches on: the object's type, or its `name` prop. */
+/** What "use this sprite (or scale) on matching objects" matches on: the object's type, or its `name` prop. */
 export type SpriteMatch = "type" | "name";
 
 /**
@@ -683,7 +683,7 @@ export function spriteTypeOf(o: PlacedObject): string {
 
 /**
  * Other objects on `level` of the same kind (and trap type) as `src` whose type (spriteTypeOf),
- * or trimmed non-empty `name` prop, equals src's. Used to copy src's sprites onto all of them.
+ * or trimmed non-empty `name` prop, equals src's. Used to copy src's sprites or scale onto all of them.
  */
 export function objectsMatching(level: Level, src: PlacedObject, by: SpriteMatch): PlacedObject[] {
   const key = (o: PlacedObject) => (by === "type" ? spriteTypeOf(o) : typeof o.props.name === "string" ? o.props.name.trim() : "");
