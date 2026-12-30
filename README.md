@@ -10,6 +10,8 @@ The level editor and game runtime for [atomic-core](https://github.com/philbgarn
 
 The runtime's global name and file format are called `Roguelike`, from the project this editor grew out of.
 
+**Try it in the browser:** https://philbgarner.github.io/ac-dc-edit/ (the latest `master`, put there by `.github/workflows/pages.yml`). Your work stays in your browser, apart from that of a copy you run yourself: move a project between them with **Save** and **Open**.
+
 ## Getting started
 
 Requirements: Node.js 22.12 or later, npm.

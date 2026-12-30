@@ -1,0 +1,52 @@
+# Puts the editor on https://philbgarner.github.io/ac-dc-edit/ at each push to master. It is built from the repository
+# alone, so tile art that is only on someone's computer can't get in.
+name: GitHub Pages
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      # The lock file names atomic-core by an ssh address, for which there is no key here.
+      - run: git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc -b
+      - run: npx vite build --base ./
+      # The font and glyphs in the site are CC BY-SA: their credit and licence go with them.
+      - run: |
+          mkdir dist/licenses
+          cp LICENSE THIRD_PARTY_NOTICES.md src/assets/LICENSE-ascii-atlas.txt src/assets/fonts/LICENSE-IBM-VGA.txt dist/licenses/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
