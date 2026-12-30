@@ -200,6 +200,25 @@ export async function barrowSuggest(settings: BarrowSettings, req: SuggestReques
   return { suggestions: j.suggestions, warnings: stringList(j.warnings), meta: isPlainObject(j.meta) ? j.meta : {} };
 }
 
+// ── Voices (barrow's batch): the replies are read by ./voices ───────────────────────
+
+export const VOICE_ROUTE = "POST /v1/voice/batch";
+
+export const barrowVoiceCast = (settings: BarrowSettings, opts?: ClientOpts) => barrowRequest(settings, "GET", "/v1/voice/cast", undefined, { timeoutMs: 15_000, ...opts });
+/** How far the batch is. */
+export const barrowVoiceProgress = (settings: BarrowSettings, opts?: ClientOpts) => barrowRequest(settings, "GET", "/v1/voice/batch", undefined, { timeoutMs: 10_000, ...opts });
+/** Answers once the batch is under way, not when it is done. */
+export const barrowVoiceStart = (settings: BarrowSettings, character: string, lines: readonly { id: string; text: string; mood: string; again: boolean }[], opts?: ClientOpts) =>
+  barrowRequest(settings, "POST", "/v1/voice/batch", { character, lines }, { timeoutMs: 30_000, ...opts });
+export const barrowVoiceStop = (settings: BarrowSettings, opts?: ClientOpts) => barrowRequest(settings, "POST", "/v1/voice/stop", {}, { timeoutMs: 10_000, ...opts });
+
+/** A finished line's OGG, in base64. */
+export async function barrowVoiceAudio(settings: BarrowSettings, character: string, id: string, opts?: ClientOpts): Promise<string> {
+  const j = await barrowRequest(settings, "POST", "/v1/voice/audio", { character, id }, { timeoutMs: 30_000, ...opts });
+  if (typeof j.data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(j.data)) throw new BarrowError("bad_output", "the recording can't be read");
+  return j.data;
+}
+
 /** The message the modals show for a failed call. */
 export function barrowErrorMessage(e: unknown, url: string): string {
   if (!(e instanceof BarrowError)) return `Unexpected error: ${String((e as Error)?.message ?? e)}`;

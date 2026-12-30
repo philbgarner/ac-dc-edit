@@ -47,6 +47,8 @@ export interface DialogueLine {
   pages: string;
   /** The recording of this line: the name of one of the project's sounds (sound.ts). The "talk" event carries it, and the game plays it. */
   voice?: string;
+  /** The words on screen when it was recorded, where the recording says something else on purpose (src/llm/voices.ts). For the editor only. */
+  voiceFor?: string;
   /** Skipped by line picking once it has played. */
   once: boolean;
   choices: DialogueChoice[];
@@ -146,6 +148,7 @@ function cleanLines(rawLines: readonly unknown[]): { lines: DialogueLine[]; raws
         when: null,
         pages: typeof v.pages === "string" ? v.pages.slice(0, MAX_PAGES_TEXT) : "",
         ...(voice ? { voice } : {}),
+        ...(voice && typeof v.voiceFor === "string" && v.voiceFor ? { voiceFor: v.voiceFor.slice(0, MAX_PAGES_TEXT) } : {}),
         once: v.once === true,
         choices,
         ...(next ? { next } : {}),

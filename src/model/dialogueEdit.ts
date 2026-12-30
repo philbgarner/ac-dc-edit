@@ -310,13 +310,15 @@ export function updateBranch(flow: DialogueFlow, branchId: string, patch: Partia
 }
 
 /** Patch a line's own fields and its choices; a blank `voice` takes the recording off. */
-export function updateLine(flow: DialogueFlow, lineId: string, patch: Partial<Pick<DialogueLine, "pages" | "voice" | "once" | "choices">>): DialogueFlow {
+export function updateLine(flow: DialogueFlow, lineId: string, patch: Partial<Pick<DialogueLine, "pages" | "voice" | "voiceFor" | "once" | "choices">>): DialogueFlow {
   const { choices, ...own } = patch;
   const next = mapLine(flow, lineId, (l) => {
     const out = { ...l, ...own };
     const voice = out.voice?.trim();
     if (voice) out.voice = voice;
     else delete out.voice;
+    // It is about the recording it was saved with.
+    if (!out.voiceFor || !voice || ("voice" in own && !own.voiceFor)) delete out.voiceFor;
     return out;
   });
   return choices ? mapChoices(next, lineId, (l) => ({ ...l, choices })) : next;

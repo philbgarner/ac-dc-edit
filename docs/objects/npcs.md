@@ -94,13 +94,13 @@ Clicking a block edits it in the side panel:
 - **Start**: the opening lines, with ▲ / ▼ and ✕ (**Take off Start**).
 - **Line**: **Text** (blank lines split it into pages, which the host pages through; quest tokens in braces are filled
   in, see below), **Voice** (a recording of the line, one for all its pages: **Choose file…** adds a sound file to the
-  project, up to 4 MB, and the list picks one that is there. **Export for game** puts it in the zip. The preview plays
-  it; in a game the runtime names it in `talk` and the page plays it) and **Once** ("Only once (skipped after it has
-  played)"; the NPC remembers the lines it has played, saved in checkpoints; hidden for a reply unless it is set).
-  Without choices, **Leads to** shows the line that follows, with **New line** when there is none and **End talk** to
-  unwire it. Then **Add choices** when it has none, **Take off Start** or **Put on Start** (which makes it last in
-  priority), **Delete line**, and ▲ / ▼ for an opening. A line taken off Start keeps its condition and Once, but a jump
-  ignores both (and marks the line played).
+  project, up to 4 MB, and the list picks one that is there; **Record voices…**, below, makes them. **Export for game**
+  puts it in the zip. The preview plays it; in a game the runtime names it in `talk` and the page plays it) and **Once**
+  ("Only once (skipped after it has played)"; the NPC remembers the lines it has played, saved in checkpoints; hidden
+  for a reply unless it is set). Without choices, **Leads to** shows the line that follows, with **New line** when there
+  is none and **End talk** to unwire it. Then **Add choices** when it has none, **Take off Start** or **Put on Start**
+  (which makes it last in priority), **Delete line**, and ▲ / ▼ for an opening. A line taken off Start keeps its
+  condition and Once, but a jump ignores both (and marks the line played).
 - **Choices** (up to 4): for each a **Label**, an optional **Token** change (None, set, increment, decrement, clear,
   with a key and, except for clear, a value; a blank value means `true` for set and 1 for increment/decrement), an
   optional **Action** for the game (None, Buy, Sell, or Other with a name of your own; the runtime sends it as
@@ -124,6 +124,26 @@ Clicking a block edits it in the side panel:
   holds, OR when any does, NOT when none does (NOT with several inputs is NOR). A gate with no inputs never holds, and a
   gate in a loop never holds.
 - With nothing selected the panel explains the wiring. Conditions are data, never evaluated as code.
+
+**Record voices…** in the toolbar has barrow (`barrow serve`) speak the lines. Characters, with their voice, mood, mix
+and number of takes, are made in barrow (F6, then F7). The window picks the one that already speaks this NPC's lines,
+else the one called like it. Each line with something to say has a row:
+- **What it needs**: new to barrow, not recorded yet, recorded in barrow and only to be added, up to date, its words
+  have changed since, or it plays another sound. The first three and changed ones are ticked to begin with. Ticking one
+  that is up to date asks for new takes.
+- **What is said**, which can differ from the text on screen: tags such as `<chuckle>` are acted out. To begin with it
+  is the text without its quest tokens (as if none were set), with a stage direction such as `*chuckles*` as a tag and
+  others, such as `*sneering*`, left out. A line that says something else on purpose is remembered (`voiceFor`) until
+  its text changes.
+- **Mood**, and **Play** for the recording it has.
+
+**Record** puts the lines in barrow's cast and records what is missing, which takes about twice a line's length for each
+take. It goes on when the window or the dialogue is closed. At the end the files join the project's sounds, each named
+after the line's id in barrow, and the lines play them, as one undo step (the files stay). **Export for game** puts them
+in the zip. **Stop** uses what is finished. If the page is closed, barrow goes on: open the window again and add the
+lines. A line marked "listen to it" was recorded, but barrow couldn't make out a word, often a made-up name. barrow
+never replaces a line that was edited by hand in its final cut. The code is in `src/llm/voices.ts` and
+`voiceSession.ts`.
 
 **Quest tokens in the text.** A line's text and a choice's label can show the session's quest tokens, in braces:
 

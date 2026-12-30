@@ -17,6 +17,26 @@
   min-height: 0;
 }
 
+.voicesModal {
+  width: min(760px, 96vw);
+  height: auto;
+  max-height: 92vh;
+}
+
+.voiceRow {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding-top: 6px;
+  border-top: 1px solid #3f3f74;
+}
+
+.voiceRow textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
 .promptFields {
   display: flex;
   flex-direction: column;

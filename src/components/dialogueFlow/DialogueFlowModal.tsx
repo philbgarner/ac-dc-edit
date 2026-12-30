@@ -18,6 +18,7 @@ import { addBranch, addCondition, addLine, clearChoices, connect, moveItems, mov
 import { arrange, placeChoices } from "../../model/dialogueLayout";
 import { setTokenKeys, usedTokenKeys } from "../../runtime/tokens";
 import { npcName } from "../../traps/registry";
+import VoicesModal from "../barrow/VoicesModal";
 import Modal from "../controls/Modal";
 import { BranchNode, ChoicesNode, CompareNode, GateNode, LineNode, StartNode } from "./DialogueFlowNodes";
 import { DialogueSidePanel } from "./DialogueSidePanel";
@@ -49,10 +50,11 @@ const pinsKey = (s: ReactFlowState) => [...s.nodeLookup.values()]
 /** The store's flag that turns the editor's global shortcuts off (a plain field, like SpritePicker sets). */
 const setModalOpen = (store: EditorStore, open: boolean) => { store.modalOpen = open; };
 
-function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClose">) {
+function FlowEditor({ store, objectId, name, value, onChange }: Omit<Props, "onClose"> & { name: string }) {
   // Choices blocks an older chart never placed get a spot here; it is stored with the first real edit.
   const flow = useMemo(() => placeChoices(normaliseDialogue(value)), [value]);
   const [selected, setSelected] = useState<string | null>(null);
+  const [voicing, setVoicing] = useState(false);
   /** Why the last dropped wire was refused. */
   const [notice, setNotice] = useState<string | null>(null);
   const rf = useReactFlow();
@@ -177,6 +179,7 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
         <button disabled={fullNodes} onClick={() => addCond("not")} title="Holds when no input holds (NOR with several)">NOT</button>
         <button disabled={flow.lines.length === 0 && !flow.branches} onClick={onArrange} title="Lay the conversation out from left to right">Arrange</button>
         <button onClick={() => rf.fitView({ duration: 200 })}>Fit view</button>
+        <button disabled={flow.lines.length === 0} onClick={() => setVoicing(true)} title="Have barrow speak the lines, and add the recordings to them">{store.voices?.running ? "Recording voices…" : "Record voices…"}</button>
         {notice !== null
           ? <span role="status" className={styles.flowNotice}>{notice}</span>
           : <span className={base.muted}>{flow.lines.length} lines, {flow.branches ? `${flow.branches.length} branches, ` : ""}{flow.nodes.length} conditions · Delete removes the selected node or wire · Ctrl+Z undoes</span>}
@@ -199,7 +202,7 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
             onDelete={onDelete}
             onNodeClick={(_e, n) => setSelected(n.id)}
             onPaneClick={() => { setSelected(null); setNotice(null); }}
-            deleteKeyCode={["Delete", "Backspace"]}
+            deleteKeyCode={voicing ? null : ["Delete", "Backspace"]}
             edgesReconnectable={false}
             colorMode="dark"
             fitView
@@ -213,6 +216,7 @@ function FlowEditor({ store, value, onChange }: Omit<Props, "objectId" | "onClos
         </div>
         <DialogueSidePanel flow={flow} selected={selected} onChange={commit} tokenKeys={usedTokenKeys(store.project.levels)} setKeys={setTokenKeys(store.project.levels)} store={store} />
       </div>
+      {voicing && <VoicesModal store={store} objectId={objectId} npc={name} flow={flow} onClose={() => setVoicing(false)} />}
     </div>
   );
 }
@@ -246,7 +250,7 @@ export default function DialogueFlowModal({ store, objectId, value, onChange, on
   return (
     <Modal title={`Dialogue: ${npcName(npc)}`} className={styles.flowModal} onClose={onClose}>
       <ReactFlowProvider>
-        <FlowEditor store={store} value={value} onChange={onChange} />
+        <FlowEditor store={store} objectId={objectId} name={npcName(npc)} value={value} onChange={onChange} />
       </ReactFlowProvider>
     </Modal>
   );

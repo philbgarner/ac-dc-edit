@@ -11,6 +11,8 @@ import {
   addRoom, applyBrush, ensureRoomId, cellIndex, createProject, defaultBrush, extractRegion, fillSolid, tileLayers, applySpan,
   inBounds, roomCells, writeCells, DEFAULT_BACKGROUND, isLevelDepth, MAX_TEXTURE_NAME, normaliseBackground, mergeCellPatches, newId, objectsMatching, objectsOutside, spriteTypeOf, pasteRegion, type CellPatch, type Clipboard, type SpriteMatch,
 } from "./ops";
+import { normaliseDialogue } from "./dialogue";
+import { updateLine } from "./dialogueEdit";
 import { mergeItems, normaliseItem, itemIdsOf } from "./items";
 import { hasScale, scaleOf } from "../engine/liveLevel";
 import { BUILTIN_FLUIDS, customFluidDefaults, effectiveFluids, isDefaultFluids, MAX_FLUID_TYPES, newCustomFluidId, normaliseFluidLook, normaliseFluidLooks, normaliseFluids, type FluidLook, type FluidTypeDef } from "./fluids";
@@ -38,6 +40,7 @@ import { MAX_SKIES, normaliseSkyWalls, SKY_CEIL, type SkyDef } from "./sky";
 import { clampAmbient, isPlacedLight } from "./lights";
 import { pruneRoomGraph, type GeneratedLevel } from "./roomGraph";
 import { applyProposalToLevel, checkRows, type ApplyResult, type Proposal } from "../llm/proposal";
+import type { VoiceSession } from "../llm/voiceSession";
 import { keepPlaces, markApplied, newSession, sessionProposal, syncRooms, type FurnishSession } from "../llm/furnishSession";
 
 export type Tool =
@@ -115,6 +118,8 @@ export class EditorStore {
   llmProposal: Proposal | null = null;
   /** Editor-only (never saved): the open Furnish session; `llmProposal` is then built from it (setFurnish). */
   furnish: FurnishSession | null = null;
+  /** Editor-only: the lines barrow is recording, or the outcome of the last time (src/llm/voiceSession.ts). A new object at each step. */
+  voices: VoiceSession | null = null;
   /** Editor-only: a level made From prompt… whose Furnish session opens once its proposal is applied or discarded. */
   pendingFurnish: PendingFurnish | null = null;
   status = "";
@@ -850,6 +855,17 @@ export class EditorStore {
     this.status = `Scale ${Math.round(scale * 100)}% set on ${ids.size} other ${what} object${ids.size === 1 ? "" : "s"} on this level`;
     this.changed();
     return ids.size;
+  }
+
+  /** Set which sound each of an NPC's lines plays (by line id; `voiceFor` as in DialogueLine), on any level, as one undoable step. Returns how many lines changed. */
+  setLineVoices(levelId: string, objectId: string, voices: ReadonlyMap<string, { voice: string; voiceFor?: string }>): number {
+    const npc = this.levelById(levelId)?.objects.find((o) => o.id === objectId && o.kind === "npc");
+    if (!npc) return 0;
+    let flow = normaliseDialogue(npc.props.dialogue);
+    const changed = flow.lines.filter((l) => voices.has(l.id) && (l.voice !== voices.get(l.id)!.voice || l.voiceFor !== voices.get(l.id)!.voiceFor));
+    for (const l of changed) flow = updateLine(flow, l.id, voices.get(l.id)!);
+    if (changed.length) this.updateObjectPropsOn(levelId, objectId, { dialogue: flow }, `voices for ${changed.length} line${changed.length === 1 ? "" : "s"}`);
+    return changed.length;
   }
 
   /**
