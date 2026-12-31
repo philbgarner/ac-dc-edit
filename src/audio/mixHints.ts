@@ -47,14 +47,17 @@ export function sketchSound(channels: readonly Float32Array[], duration: number)
   return { duration, samples, bass };
 }
 
-/** `bars`: those it is heard in, out of `of`, in a composition. */
-interface Part { sketch: SoundSketch; volume: number; bars?: readonly number[]; of?: number }
+/** `bars`: those it is heard in, out of `of`, in an arrangement. */
+interface Part { sketch: SoundSketch; volume: number; /** The length of its loop in bars, if the piece says it. */ own?: number; bars?: readonly number[]; of?: number }
+
+/** The length of a part's loop. The tail that its file has after it is left out here. */
+const ownSeconds = (grid: Grid, { sketch, own }: Part) => fitLength(grid, sketch.duration, own).seconds;
 
 /** `length` steps of a part that repeats every `loop` steps, silent where its file is shorter. */
 const at = (data: Float32Array, i: number, loop: number) => data[i % loop] ?? 0;
 
-/** Seconds until a part repeats: its sound, or the composition it is in. */
-const loopSeconds = (grid: Grid, p: Part) => (p.of ? p.of * barSeconds(grid) : fitLength(grid, p.sketch.duration).seconds);
+/** Seconds until a part repeats: its sound, or the arrangement it is in. */
+const loopSeconds = (grid: Grid, p: Part) => (p.of ? p.of * barSeconds(grid) : ownSeconds(grid, p));
 
 /** Is a part heard at step `i`, of which there are `rate` a second? */
 function heardAt(grid: Grid, { bars, of }: Part, rate: number): (i: number) => boolean {
@@ -66,7 +69,7 @@ function heardAt(grid: Grid, { bars, of }: Part, rate: number): (i: number) => b
 /** How far these go over full volume together, in dB; 0 = not enough to hear. */
 export function tooLoud(grid: Grid, parts: readonly Part[]): number {
   const step = Math.round(MOMENT * HINT_RATE);
-  const loops = parts.map((p) => Math.round(fitLength(grid, p.sketch.duration).seconds * HINT_RATE));
+  const loops = parts.map((p) => Math.round(ownSeconds(grid, p) * HINT_RATE));
   const length = Math.max(0, ...parts.map((p) => Math.round(loopSeconds(grid, p) * HINT_RATE)));
   const mix = new Float32Array(length);
   parts.forEach((part, n) => {
@@ -85,7 +88,7 @@ export function tooLoud(grid: Grid, parts: readonly Part[]): number {
 
 /** Do these two layers both hold a bass, at the same time? */
 export function bassesClash(grid: Grid, a: readonly Part[], b: readonly Part[]): boolean {
-  const loopOf = (p: Part) => Math.max(1, Math.round(fitLength(grid, p.sketch.duration).seconds / MOMENT));
+  const loopOf = (p: Part) => Math.max(1, Math.round(ownSeconds(grid, p) / MOMENT));
   const length = Math.max(0, ...[...a, ...b].map((p) => Math.round(loopSeconds(grid, p) / MOMENT)));
   const levels = (parts: readonly Part[]) => {
     const loops = parts.map(loopOf), heard = parts.map((p) => heardAt(grid, p, 1 / MOMENT));
@@ -107,8 +110,8 @@ export function mixHints(piece: MusicCue, areas: readonly string[], battle: bool
   const sketchOf = (id: string) => sketches.get(cue.stems.find((s) => s.id === id)?.assetId ?? "");
   const all = heardParts(piece, { areas, battle }).concat(heardParts(piece, { areas, battle: false }));
   const partsOf = (stems: ReadonlyMap<string, number>) => [...stems].flatMap(([id, volume]): Part[] => {
-    const sketch = sketchOf(id), part = all.find((p) => p.stem === id);
-    return sketch ? [{ sketch, volume, ...(part?.bars ? { bars: part.bars, of: part.of } : {}) }] : [];
+    const sketch = sketchOf(id), own = cue.stems.find((s) => s.id === id)?.bars, part = all.find((p) => p.stem === id);
+    return sketch ? [{ sketch, volume, ...(own ? { own } : {}), ...(part?.bars ? { bars: part.bars, of: part.of } : {}) }] : [];
   });
   const out: string[] = [];
   const base = heardStems(piece, { areas: [], battle: false });
@@ -137,8 +140,9 @@ export function mixHints(piece: MusicCue, areas: readonly string[], battle: bool
   for (const s of cue.stems) {
     const sketch = fight.has(s.id) || alone.has(s.id) ? sketchOf(s.id) : undefined;
     if (!sketch) continue;
-    const { bars, offBy } = fitLength(cue, sketch.duration);
-    if (Math.abs(offBy) > OFF_BY) out.push(`${s.name} is ${Math.abs(offBy).toFixed(2)} s ${offBy > 0 ? "longer" : "shorter"} than ${bars} bar${bars === 1 ? "" : "s"}, so it ${offBy > 0 ? "is cut off" : "has a gap"} where it repeats.`);
+    // What is longer has a tail, which rings on over the start.
+    const { bars, offBy } = fitLength(cue, sketch.duration, s.bars);
+    if (offBy < -OFF_BY) out.push(`${s.name} is ${(-offBy).toFixed(2)} s shorter than ${bars} bar${bars === 1 ? "" : "s"}, so it has a gap where it repeats.`);
   }
   return out;
 }

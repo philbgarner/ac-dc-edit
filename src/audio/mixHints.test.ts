@@ -36,16 +36,27 @@ it("two basses: only when both hold on at the same time", () => {
 });
 
 it("a part that doesn't fit whole bars", () => {
-  const at = (seconds: number) => mixHints(piece, ["1", "2"], false, sounds({ ...quiet, a1: tone(700, 0.1, { seconds }) }));
+  const at = (seconds: number, bars?: number) => {
+    const cue = { ...piece.cue, stems: piece.cue.stems.map((s) => (s.id === "a1" && bars ? { ...s, bars } : s)) };
+    return mixHints({ cue }, ["1", "2"], false, sounds({ ...quiet, a1: tone(700, 0.1, { seconds }) }));
+  };
   expect(at(4.05)).toEqual([]); // an mp3
-  expect(at(4.5)).toEqual(["a1 is 0.50 s longer than 2 bars, so it is cut off where it repeats."]);
+  expect([at(4.5), at(5.9, 2)]).toEqual([[], []]); // a tail
+  expect(at(4, 3)).toEqual(["a1 is 2.00 s shorter than 3 bars, so it has a gap where it repeats."]);
   expect(at(1.7)).toEqual(["a1 is 0.30 s shorter than 1 bar, so it has a gap where it repeats."]);
 });
 
-it("goes by the bars of a composition", () => {
+it("a tail doesn't count as a part of the loop", () => {
+  const cue = { ...piece.cue, stems: piece.cue.stems.map((s) => ({ ...s, bars: 1 })) };
+  // Loud only after its one bar of 2 s.
+  const late = (level: number) => ({ ...sketchSound([Float32Array.from({ length: 3 * HINT_RATE }, (_, i) => (i < 2 * HINT_RATE ? 0 : level))], 3) });
+  expect(mixHints({ cue }, ["1", "2"], false, sounds({ ...quiet, a1: late(1), a2: late(1) }))).toEqual([]);
+});
+
+it("goes by the bars of an arrangement", () => {
   const cue = liveCue();
   // Two loud ones in one: too loud only when they share a bar.
-  const mix = (bars: number[]) => ({ cue: { ...cue, stems: cue.stems.map((s) => (s.composition ? { ...s, composition: { bars: 2, tracks: [{ stem: "pad", volume: 1, bars: [0] }, { stem: "tune", volume: 1, bars }] } } : s)) } });
+  const mix = (bars: number[]) => ({ cue: { ...cue, stems: cue.stems.map((s) => (s.arrangement ? { ...s, arrangement: { bars: 2, tracks: [{ stem: "pad", volume: 1, bars: [0] }, { stem: "tune", volume: 1, bars }] } } : s)) } });
   const loud = sounds({ pad: tone(500, 0.9), tune: tone(500, 0.9), a1: tone(700, 0.1) });
   expect(mixHints(mix([1]), ["1", "2"], false, loud)).toEqual([]);
   expect(mixHints(mix([0]), ["1", "2"], false, loud)).toEqual([expect.stringMatching(/^Too loud together/)]);

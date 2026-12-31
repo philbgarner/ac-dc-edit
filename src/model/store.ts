@@ -1404,7 +1404,7 @@ export class EditorStore {
     this.commit({ label: "level music", levelId: id, music: { before, after } });
   }
 
-  /** Pick what a level plays of its piece: ids of stems and compositions. None = all of it, as it was made. Undoable. */
+  /** Pick what a level plays of its piece: ids of stems and arrangements. None = all of it, as it was made. Undoable. */
   setLevelStems(id: string, stems: readonly string[]): void {
     const l = this.levelById(id);
     const piece = l && levelPiece(this.project.music, l);

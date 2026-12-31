@@ -104,7 +104,7 @@ palette check pass: the `paletteCheck` option, `renderer.setPaletteCheck(palette
 `src/runtime/clock.ts`). `vite.config.js` aliases it to the ESM build, because the package's `browser` export condition
 resolves to an IIFE bundle.
 
-undersong, which plays the music, is pinned the same way (`github:philbgarner/undersong#v0.1.0`). It is released by a
+undersong, which plays the music, is pinned the same way (`github:philbgarner/undersong#v0.3.0`). It is released by a
 tag on its repository; npm builds its `dist` on install. To move to another release, change the tag in `package.json`,
 and in `package-lock.json` the tag, the version and the commit in `resolved`, by hand, and run `npm ci`. Don't keep the
 lock file that `npm install` writes: it drops `@emnapi` entries that newer versions of npm need, and `npm ci` then fails

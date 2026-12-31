@@ -19,8 +19,8 @@ import SkyPanel from "./SkyPanel";
 import base from "../../styles/base.module.css";
 
 /** What to know about a stem before ticking it. */
-function noteOf({ composition, areas, within }: StemChoice): string {
-  const notes = [composition && "composition", areas.length > 0 && `in area ${areas.join(", ")}`, within.length > 0 && "already in the composition"].filter(Boolean);
+function noteOf({ arrangement, areas, within }: StemChoice): string {
+  const notes = [arrangement && "arrangement", areas.length > 0 && `in area ${areas.join(", ")}`, within.length > 0 && "already in the arrangement"].filter(Boolean);
   return notes.length ? ` (${notes.join("; ")})` : "";
 }
 
@@ -83,7 +83,7 @@ export default function LevelSettingsPanel({ store, atlas }: { store: EditorStor
       {piece && piece.cue.stems.length > 1 && (
         <Section title="What plays" summary={picked.length ? `${picked.length} picked` : "all, as made"} open={isSectionOpen(store.layout, "level.stems")} onToggle={(open) => store.setSectionOpen("level.stems", open)}>
           <div className={base.help}>
-            Tick compositions, single tracks or any mix of them. With no tick the piece plays as it was made in the studio. What belongs to a music area is still heard only there.
+            Tick arrangements, single tracks or any mix of them. With no tick the piece plays as it was made in the studio. What belongs to a music area is still heard only there.
           </div>
           {stemChoices(piece, picked).map((s) => (
             <div key={s.id}>

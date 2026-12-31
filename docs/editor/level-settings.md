@@ -40,12 +40,12 @@ pit's sunken floor or the fluid on a cell. Teleports and shoves from rolling or 
 **Music.** The piece of music the level plays (`Level.music`): the project's default, Silence, or one of the pieces of
 the Audio tab (section 4.9). Undoable.
 
-**What plays.** Under the level's piece is a list of its compositions and single tracks. Tick those the level is to
+**What plays.** Under the level's piece is a list of its arrangements and single tracks. Tick those the level is to
 play, in any mix (`Level.musicPick`). With no tick the piece plays as it was made in the studio. Undoable.
 - What belongs to a music area is still heard only while the party is there; the list names the area. A stem that
   nothing in the piece would start plays all the time once it is ticked.
-- A composition plays its tracks itself, whether they are ticked or not. A track it plays isn't heard a second time by
-  itself, and the list says "already in the composition".
+- An arrangement plays its tracks itself, whether they are ticked or not. A track it plays isn't heard a second time by
+  itself, and the list says "already in the arrangement".
 - Battle music that isn't ticked isn't heard.
 - The ticks belong to the piece: with another piece on the level they wait until the first one is back.
 - From a level to one with other ticks, the same piece goes on in time.

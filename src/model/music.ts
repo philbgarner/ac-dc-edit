@@ -5,10 +5,10 @@
  * triggers hold a music area's name, not an id, so a piece can be replaced without touching the map.
  */
 import { parseTokenRequirements, tokensSatisfy, type TokenValue } from "../runtime/tokens";
-import { addRule, chooseStems, heardSounds, parseProject, type Cue, type HeardSound } from "undersong";
+import { addRule, chooseStems, DEFAULT_ECHO, DEFAULT_REVERB, heardSounds, parseProject, PROJECT_VERSION, type Cue, type HeardSound } from "undersong";
 
 export interface MusicCue {
-  /** `cue.id` is ours (newId("cue")), and each stem's `assetId` is the name of a sound in Project.sounds. A composition has none: it plays other stems. */
+  /** `cue.id` is ours (newId("cue")), and each stem's `assetId` is the name of a sound in Project.sounds. An arrangement has none: it plays other stems. */
   cue: Cue;
   /** Who made it, in their own words. Absent = none. */
   credits?: string;
@@ -29,7 +29,7 @@ export interface ProjectMusic {
   defaultCue?: string;
 }
 
-/** What a level plays of a piece: only these stems and compositions (their ids). It counts only while the level plays that piece. */
+/** What a level plays of a piece: only these stems and arrangements (their ids). It counts only while the level plays that piece. */
 export interface MusicPick { cue: string; stems: string[] }
 
 /** The two choices of a level: its piece, and what plays of it. */
@@ -43,6 +43,27 @@ export interface MusicAreaChoice { name: string; label: string }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
+/**
+ * A piece as undersong had it before 0.3, in today's form: an arrangement was a "composition", and the stems shared the
+ * piece's echo and reverb, each with only an amount of its own. One of today's stays as it is.
+ */
+function upToDate({ echo, reverb, ...cue }: Record<string, unknown>): Record<string, unknown> {
+  const effect = (amount: unknown, base: object, shared: unknown) => (typeof amount === "number" ? { ...base, ...(isRecord(shared) ? shared : {}), amount } : amount);
+  return {
+    ...cue,
+    stems: (cue.stems as unknown[]).map((s) => {
+      if (!isRecord(s)) return s;
+      const { composition, ...stem } = s;
+      return {
+        ...stem,
+        ...(composition !== undefined ? { arrangement: composition } : {}),
+        ...(stem.echo !== undefined ? { echo: effect(stem.echo, DEFAULT_ECHO, echo) } : {}),
+        ...(stem.reverb !== undefined ? { reverb: effect(stem.reverb, DEFAULT_REVERB, reverb) } : {}),
+      };
+    }),
+  };
+}
+
 /** One piece from untrusted data; undefined when undersong can't play it. */
 export function cleanCue(v: unknown): Cue | undefined {
   if (!isRecord(v) || !Array.isArray(v.stems)) return undefined;
@@ -51,7 +72,7 @@ export function cleanCue(v: unknown): Cue | undefined {
   // undersong only reads whole projects. Our sound names may not suit its rules for file names, so it gets others.
   const assets = [...ids].map((id, i) => ({ id, file: `${i}.ogg` }));
   try {
-    return parseProject(JSON.stringify({ format: "undersong", version: 1, assets, cues: [v] })).cues[0];
+    return parseProject(JSON.stringify({ format: "undersong", version: PROJECT_VERSION, assets, cues: [upToDate(v)] })).cues[0];
   } catch {
     return undefined;
   }
@@ -117,13 +138,13 @@ export function levelPiece(music: ProjectMusic | undefined, level: LevelMusic): 
   return cueById(music, level.music) ?? cueById(music, music?.defaultCue);
 }
 
-/** What plays of that piece: the ids of stems and compositions, or null = all of it, as it was made. */
+/** What plays of that piece: the ids of stems and arrangements, or null = all of it, as it was made. */
 export function levelStems(music: ProjectMusic | undefined, level: LevelMusic): string[] | null {
   const piece = levelPiece(music, level);
   return piece && level.musicPick?.cue === piece.cue.id ? (normaliseMusicPick(level.musicPick, music)?.stems ?? null) : null;
 }
 
-/** A piece with only these stems and compositions in it; null = all. */
+/** A piece with only these stems and arrangements in it; null = all. */
 export const pickedCue = (m: MusicCue, stems: readonly string[] | null | undefined): MusicCue => (stems?.length ? { ...m, cue: chooseStems(m.cue, stems) } : m);
 
 /** The piece a level plays, with only what the level picked of it; undefined = silence. */
@@ -135,23 +156,23 @@ export function levelCue(music: ProjectMusic | undefined, level: LevelMusic): Mu
 export interface StemChoice {
   id: string;
   name: string;
-  composition: boolean;
+  arrangement: boolean;
   /** The music areas that bring it in; empty = it plays all the time, or would when it is picked. */
   areas: string[];
-  /** The names of the compositions among `picked` that play it. It isn't heard by itself next to those. */
+  /** The names of the arrangements among `picked` that play it. It isn't heard by itself next to those. */
   within: string[];
 }
 
-/** What a level can pick from a piece: the compositions first, then the other stems. */
+/** What a level can pick from a piece: the arrangements first, then the other stems. */
 export function stemChoices(m: MusicCue, picked: readonly string[] = []): StemChoice[] {
   const { stems, states, rules, initial } = m.cue;
   const plays = (state: string | undefined, id: string, section: string | undefined) => states.some((s) => s.id === state && (section === undefined || s.section === section) && (s.mix[id] ?? (section === undefined ? 0 : 1)) > 0);
-  const all = stems.map(({ id, name, composition, section }): StemChoice => ({
-    id, name, composition: !!composition,
+  const all = stems.map(({ id, name, arrangement, section }): StemChoice => ({
+    id, name, arrangement: !!arrangement,
     areas: plays(initial, id, section) ? [] : [...new Set(rules.flatMap((r) => (r.on === MUSIC_EVENTS.enter && r.target && plays(r.state, id, section) ? [r.target] : [])))],
-    within: stems.filter((s) => picked.includes(s.id) && s.composition?.tracks.some((t) => t.stem === id && t.bars.length > 0)).map((s) => s.name),
+    within: stems.filter((s) => picked.includes(s.id) && s.arrangement?.tracks.some((t) => t.stem === id && t.bars.length > 0)).map((s) => s.name),
   }));
-  return [...all.filter((s) => s.composition), ...all.filter((s) => !s.composition)];
+  return [...all.filter((s) => s.arrangement), ...all.filter((s) => !s.arrangement)];
 }
 
 /** The music areas a piece has, to pick from. */
@@ -198,7 +219,7 @@ export function heldOf(m: MusicCue, now: { areas: readonly string[]; battle: boo
   return { areas: battle && m.battleAlone ? [] : now.areas.filter((a) => knowsArea(m.cue, a)), battle };
 }
 
-/** The sounds that are heard, by themselves or in a composition. `areas`: the last one entered first. */
+/** The sounds that are heard, by themselves or in an arrangement. `areas`: the last one entered first. */
 export function heardParts(m: MusicCue, now: { areas: readonly string[]; battle: boolean }): HeardSound[] {
   const { areas, battle } = heldOf(m, now);
   return heardSounds(playableCue(m), [...areas.reverse().map((a) => [MUSIC_EVENTS.enter, a] as const), ...(battle ? [[MUSIC_EVENTS.battle] as const] : [])]);

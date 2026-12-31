@@ -120,18 +120,29 @@ it("musicAreaOptions: the piece's areas, and a value it doesn't have", () => {
   expect(musicAreaOptions(undefined, "")).toEqual([{ value: "", label: "(none)" }]);
 });
 
-describe("compositions, and what a level plays of a piece", () => {
+describe("arrangements, and what a level plays of a piece", () => {
   const live = { cues: [{ cue: liveCue("a") }, { cue: layeredCue("b") }], defaultCue: "a" };
   const heard = (level: Parameters<typeof levelCue>[1], ...areas: string[]) => Object.fromEntries(heardStems(levelCue(live, level)!, { areas, battle: false }));
   const pick = (...stems: string[]) => ({ musicPick: { cue: "a", stems } });
 
-  it("a composition is kept, and needs only the sounds of its stems", () => {
+  it("an arrangement is kept, and needs only the sounds of its stems", () => {
     expect(normaliseMusic(JSON.parse(JSON.stringify(live)))).toEqual(live);
     expect(stemSounds(live.cues[0])).toEqual(["pad.ogg", "a1.ogg", "tune.ogg"]);
     expect(stemSounds(levelCue(live, pick("mix"))!)).toEqual(["pad.ogg", "a1.ogg"]);
   });
 
-  it("a track is heard only in its area, by itself or in the composition", () => {
+  it("a piece saved before undersong 0.3 is brought up to date", () => {
+    const { stems, ...cue } = liveCue("a");
+    const old = {
+      ...cue, echo: { beats: 1, repeat: 0.5 },
+      stems: stems.map(({ arrangement, ...s }) => ({ ...s, ...(arrangement ? { composition: arrangement } : {}), ...(s.id === "tune" ? { echo: 0.3, reverb: 0.2 } : {}) })),
+    };
+    const now = { ...cue, stems: stems.map((s) => (s.id === "tune" ? { ...s, echo: { amount: 0.3, beats: 1, repeat: 0.5 }, reverb: { amount: 0.2, seconds: 2, size: 1, tone: 0.7 } } : s)) };
+    expect(normaliseMusic({ cues: [{ cue: old }] })).toEqual({ cues: [{ cue: now }] });
+    expect(normaliseMusic({ cues: [{ cue: now }] })).toEqual({ cues: [{ cue: now }] });
+  });
+
+  it("a track is heard only in its area, by itself or in the arrangement", () => {
     expect([heard({}), heard({}, "1")]).toEqual([{ pad: 0.5 }, { pad: 0.5, a1: 0.5 }]);
     expect([heard(pick("a1")), heard(pick("a1"), "1")]).toEqual([{}, { a1: 1 }]);
     expect(heard(pick("mix", "tune"), "1")).toEqual({ pad: 0.5, a1: 0.5, tune: 1 });
@@ -144,8 +155,8 @@ describe("compositions, and what a level plays of a piece", () => {
     expect(usedMusic(live, [pick("mix")])!.cues).toEqual([live.cues[0]]);
   });
 
-  it("the choices: compositions first, with their areas and what they play", () => {
-    expect(stemChoices(live.cues[0], ["mix"]).map((s) => [s.id, s.composition, s.areas, s.within])).toEqual([
+  it("the choices: arrangements first, with their areas and what they play", () => {
+    expect(stemChoices(live.cues[0], ["mix"]).map((s) => [s.id, s.arrangement, s.areas, s.within])).toEqual([
       ["mix", true, [], []], ["pad", false, [], ["Mix"]], ["a1", false, ["1"], ["Mix"]], ["tune", false, [], []],
     ]);
     expect(stemChoices({ cue: loopCue("l") }).map((s) => s.areas)).toEqual([[], ["1"], ["2"], ["3"], ["4"]]);

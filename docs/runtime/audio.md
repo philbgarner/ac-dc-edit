@@ -49,7 +49,7 @@ option to get the first one.
 
 - `cue`: the level's piece (an id in `game.bundle.music.cues`), or `null`: Silence, or no default. `name` is its name in
   the editor, `""` with no piece.
-- `stems`: what the level plays of the piece, as ids of its `cue.stems` (compositions are among them), or `null`: all
+- `stems`: what the level plays of the piece, as ids of its `cue.stems` (arrangements are among them), or `null`: all
   of it, as it was made. undersong's `chooseStems(cue, stems)` gives the piece with only those.
 - `areas`: every music area the party is in or whose condition holds, by name, the last one entered first. Their layers
   add up (**Music** below).
@@ -74,7 +74,7 @@ checkpoint, as it follows from where the party stands: after a restore the areas
   quest tokens holds (`tide=high`, as on doors). A tide's token stands still on the levels without that tide, but the
   music goes by the tide itself there, unless `setSea` has taken over the tide's level: then it goes by the token, which
   your game can set.
-- A level can play only some of a piece's compositions and stems (`stems` above). To a level that plays others of the
+- A level can play only some of a piece's arrangements and stems (`stems` above). To a level that plays others of the
   same piece, the music goes on in time.
 - The same piece carries on unbroken from level to level. Another one fades in over 2 seconds as the old one fades out;
   from silence, a piece starts at full volume.

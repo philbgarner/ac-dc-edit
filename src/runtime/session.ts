@@ -315,7 +315,7 @@ export interface MusicNow {
   cue: string | null;
   /** The piece's name in the editor; "" with no piece. */
   name: string;
-  /** What plays of the piece: the ids of its stems and compositions. null = all of it, as it was made. */
+  /** What plays of the piece: the ids of its stems and arrangements. null = all of it, as it was made. */
   stems: string[] | null;
   /** The music area on top: the last one entered that the piece knows. With no piece, the last one entered. */
   area: string | null;

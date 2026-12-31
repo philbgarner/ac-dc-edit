@@ -83,7 +83,7 @@ export interface RoguelikeLevelExt {
   maxStep?: number;
   /** The piece of music it plays (an id in GameExport.music), null = Silence. Absent = the default one, and in older exports. */
   music?: string | null;
-  /** What plays of that piece: `cue` is its id, `stems` the ids of stems and compositions. Absent = all of it, and in older exports. */
+  /** What plays of that piece: `cue` is its id, `stems` the ids of stems and arrangements. Absent = all of it, and in older exports. */
   musicPick?: MusicPick;
 }
 
