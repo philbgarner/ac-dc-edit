@@ -1136,7 +1136,7 @@ export type MusicEvent = At & {
   stems: string[] | null
   /** The music area on top: the last one entered that the piece knows. With no piece, the last one entered. */
   area: string | null
-  /** Every music area the party is in, the last one entered first. */
+  /** Every music area the party is in or whose condition holds, the last one entered first. */
   areas: string[]
   /** A fight is on. Its music is added to the areas' layers, or plays over them. */
   battle: boolean

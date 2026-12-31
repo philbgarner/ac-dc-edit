@@ -43,7 +43,7 @@ import { resolvePaletteCheck, validatePaletteTolerance } from "../engine/palette
 
 export type { AudioChannel } from "../audio/context";
 export type { ObjectSounds, ProjectSfx, SfxDef, SfxEventId } from "../model/sfx";
-export type { MusicCue, ProjectMusic } from "../model/music";
+export type { MusicCondition, MusicCue, ProjectMusic } from "../model/music";
 export type MusicEvent = SessionEvents["music"];
 export { DAMAGE_TYPES } from "../model/damage";
 export type { DamageType } from "../model/damage";

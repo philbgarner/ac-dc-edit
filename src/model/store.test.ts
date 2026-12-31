@@ -314,6 +314,11 @@ describe("music", () => {
     expect(piece()).toMatchObject({ battle: "s4", battleAlone: true });
     store.updateMusicCue(a, { battleAlone: false });
     expect(piece()).not.toHaveProperty("battleAlone");
+    const when = [{ area: "3", hp: 0.3 }, { area: "4", tokens: "tide=high" }];
+    store.updateMusicCue(a, { when });
+    store.updateMusicCue(a, { credits: "Me" });
+    expect(piece().when).toEqual(when);
+    store.updateMusicCue(a, { when: [] });
     store.updateMusicCue(a, { name: " ", credits: " ", battle: null });
     expect(piece()).toEqual({ cue: piece().cue });
     expect(piece().cue.name).toBe("My music");

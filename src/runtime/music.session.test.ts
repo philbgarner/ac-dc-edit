@@ -33,7 +33,7 @@ async function setup(levels: Level[] = [level("A"), level("B")], music: ProjectM
   const events: Music[] = [];
   const order: string[] = [];
   const made = await makeSession({
-    levels, music, start, party: { maxHp: 40 }, rng: () => 0.5,
+    levels, levelOrder: levels.map((l) => l.id), music, start, party: { maxHp: 40 }, rng: () => 0.5,
     onCreate(s) {
       s.on("music", (e) => { events.push(e); order.push("music"); });
       for (const type of ["levelchange", "turn", "encounter"] as const) s.on(type, () => { order.push(type); });
@@ -205,4 +205,68 @@ it("says what a level plays of its piece, and goes by the areas of the whole pie
   await north(3);
   expect(events.map((e) => [e.cue, e.stems, e.area])).toContainEqual(["a", ["a2"], "1"]);
   s.destroy();
+});
+
+describe("areas with a condition", () => {
+  const WHEN: ProjectMusic = { cues: [{ cue: layeredCue("a"), when: [{ area: "3", hp: 0.25 }, { area: "4", tokens: "tide=high" }] }], defaultCue: "a" };
+  const settled = () => new Promise((r) => setTimeout(r, 0));
+
+  it("low HP: on when hurt, off when healed or dead, without a turn", async () => {
+    const { s, events } = await setup([level("A")], WHEN);
+    const areas = async () => { await settled(); return events.splice(0).map((e) => e.areas); };
+    await areas();
+    s.setHp(11);
+    expect(await areas()).toEqual([]);
+    s.setHp(10);
+    expect(await areas()).toEqual([["3"]]);
+    s.setHp(4);
+    expect(await areas()).toEqual([]);
+    s.setHp(40);
+    expect(await areas()).toEqual([[]]);
+    s.setHp(5);
+    await areas();
+    s.dealDamage("party", 999);
+    expect(await areas()).toEqual([[]]);
+    await s.restart();
+    await settled();
+    expect(events.map((e) => [e.areas, e.restarted])).toEqual([[[], true]]);
+    s.destroy();
+  });
+
+  it("a token the game sets, on top of the areas the party is in", async () => {
+    const { s, events, north } = await setup([level("A")], WHEN);
+    await north();
+    s.setToken("tide", "high");
+    await settled();
+    expect(events[events.length - 1]).toMatchObject({ area: "4", areas: ["4", "1"] });
+    s.setToken("tide", "falling");
+    await settled();
+    expect(events[events.length - 1].areas).toEqual(["1"]);
+    s.destroy();
+  });
+
+  const sea = () => trap("sea", "sea", 0, 0, { tide: true, height: -1, lowHeight: -9, lowTurns: 3, risingTurns: 1, highTurns: 2, fallingTurns: 1 });
+  it.each([["on its own level", "A"], ["on another level", "B"]])("the tide, %s", async (_, where) => {
+    const { s, events } = await setup([level("A", [sea()]), level("B")], WHEN);
+    if (where === "B") await s.teleport("B", 6, 6);
+    events.length = 0;
+    const heard: [number, string[]][] = [];
+    s.on("music", (e) => { heard.push([e.turn, e.areas]); });
+    const from = s.getState().turn;
+    for (let i = from; i < 11; i++) { await s.act("wait"); await settled(); }
+    expect(heard).toEqual([[4, ["4"]], [6, []], [11, ["4"]]]);
+    s.destroy();
+  });
+
+  it("the host's own sea takes over from the tide, here and from afar", async () => {
+    const { s, events } = await setup([level("A", [sea()]), level("B")], WHEN);
+    s.setSea({ height: -9 });
+    await s.teleport("B", 6, 6);
+    for (let i = 0; i < 5; i++) await s.act("wait");
+    expect(events.flatMap((e) => e.areas)).toEqual([]);
+    s.setToken("tide", "high");
+    await settled();
+    expect(events[events.length - 1].areas).toEqual(["4"]);
+    s.destroy();
+  });
 });

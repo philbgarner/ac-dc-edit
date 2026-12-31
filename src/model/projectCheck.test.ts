@@ -278,6 +278,16 @@ describe("what monsters and tides give", () => {
 });
 
 describe("music", () => {
+  it("warns about an area that waits for a token nothing sets, or for none", () => {
+    const lv = map("hall", "...");
+    put(lv, "sea", "trap", 1, 0, { tide: true }, "sea");
+    const check = (tokens: string) => checkProject({ ...project(lv), music: { cues: [{ cue: layeredCue("a"), when: [{ area: "3", hp: 0.3 }, { area: "4", tokens }] }] } }).map((p) => p.message).filter((m) => m.startsWith("Area"));
+    expect(check("tide=high")).toEqual([]);
+    expect(check("flood")).toEqual(['Area 4 of the music "My music" waits for the quest token "flood", which nothing sets. Fine if your game does.']);
+    expect(check("")).toEqual(['Area 4 of the music "My music" waits for a quest token, but none is filled in.']);
+    expect(check("tide<3")).toEqual(['Area 4 of the music "My music" can\'t read tide<3 (use name, name=value or name>=n).']);
+  });
+
   it("warns of a deleted piece, areas the level's piece doesn't have, and missing files once per piece", () => {
     const lv = hall({ keyItemIds: ["gold"] });
     lv.music = "gone";

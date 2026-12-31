@@ -33,6 +33,11 @@ studio (https://philbgarner.github.io/undersong/).
 - **Areas.** The studio's areas, as many as the piece has, are the music areas you can give to rooms (section 4.6a) and
   Area triggers (section 6.3). Where they overlap, their layers add up. Whole loops can't: the one entered last plays.
   The Dungeon window (section 4.8) lists the overlaps on the map.
+- **Areas that are on by themselves.** Under **Battle music** each area can also be on **at low HP** (at or below
+  a percentage of the party's max HP, until it is healed or dies) or **by quest token** (as on doors: `name`,
+  `name=value` or `name>=n`, any one of several). It then adds its layer wherever the party is, on every level that
+  plays the piece, next to the rooms and triggers that are the area. A tide's token starts as `tide=high`, and the music
+  follows that tide on the other levels too. The Dungeon window's overlaps leave these conditions out.
 - **Battle music** is the state a fight switches the piece to, on the next bar. It uses up one of its areas. "(no
   change)" leaves the fight to the piece's own battle rule, if it has one. It is added to the areas' layers, unless
   **Battle replaces area layers** is ticked.

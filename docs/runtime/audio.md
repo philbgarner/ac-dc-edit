@@ -42,15 +42,17 @@ menuButton.onclick = () => { game.playSfx("click.ogg"); openMenu(); };
 *Payload:* `levelId, turn, cue, name, stems, area, areas, battle, restarted`
 
 What music the party should hear. It fires on every level (also the first), after its `levelchange`, and then only when
-something in it changes: after the `turn` that walks into or out of a music area, or after the `encounter` that starts
-or ends a fight. It fires with `music: false` too, and in a game without music. Subscribe with `load`'s `on` option to
-get the first one.
+something in it changes: after the `turn` that walks into or out of a music area, after the `encounter` that starts or
+ends a fight, or once the running code is done after an `hp` or `tokenchange` that switches an area with a condition
+(`when`, **Music** below). It fires with `music: false` too, and in a game without music. Subscribe with `load`'s `on`
+option to get the first one.
 
 - `cue`: the level's piece (an id in `game.bundle.music.cues`), or `null`: Silence, or no default. `name` is its name in
   the editor, `""` with no piece.
 - `stems`: what the level plays of the piece, as ids of its `cue.stems` (compositions are among them), or `null`: all
   of it, as it was made. undersong's `chooseStems(cue, stems)` gives the piece with only those.
-- `areas`: every music area the party is in, by name, the last one entered first. Their layers add up (**Music** below).
+- `areas`: every music area the party is in or whose condition holds, by name, the last one entered first. Their layers
+  add up (**Music** below).
 - `area`: the one on top, for a player that knows only one: the last one entered that the piece knows. With no piece,
   the last one entered. `null` = none.
 - `battle`: a fight is on.
@@ -67,6 +69,11 @@ checkpoint, as it follows from where the party stands: after a restore the areas
   piece made of whole loops switches instead: the last area entered plays, and a fight over any area.
 - With `battleAlone` on a `MusicCue` a fight silences the areas' layers until it is over. A fight changes nothing in a
   piece without battle music.
+- An area with a condition (`when` on a `MusicCue`: `{ area, hp }` or `{ area, tokens }`) is also on wherever the party
+  is while that holds: `hp`, the party lives with at most this part of its max HP (0.01 to 0.99); `tokens`, any of these
+  quest tokens holds (`tide=high`, as on doors). A tide's token stands still on the levels without that tide, but the
+  music goes by the tide itself there, unless `setSea` has taken over the tide's level: then it goes by the token, which
+  your game can set.
 - A level can play only some of a piece's compositions and stems (`stems` above). To a level that plays others of the
   same piece, the music goes on in time.
 - The same piece carries on unbroken from level to level. Another one fades in over 2 seconds as the old one fades out;
@@ -79,7 +86,7 @@ checkpoint, as it follows from where the party stands: after a restore the areas
 
 **Playing your own.** With `music: false` nothing is loaded or played, and the event tells you what should be. Section
 11.8a has a recipe. The pieces are in `game.bundle.music` (`ProjectMusic`: `cues`, each a `MusicCue` with the piece in
-undersong's format as `cue`, its `credits`, its `battle` state and `battleAlone`; and `defaultCue`).
+undersong's format as `cue`, its `credits`, its `battle` state, `battleAlone` and `when`; and `defaultCue`).
 `game.soundUrl(stem.assetId)` is the file of a part.
 
 **Credits.** Those of the pieces that the levels play are in `game.bundle.credits`, which a host must show.

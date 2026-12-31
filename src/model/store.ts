@@ -35,7 +35,7 @@ import type { QuarterTurns } from "./cellRotation";
 import { TOP_NONE, topHeightAt } from "./cellTops";
 import { isDefaultCoinLook, normaliseCoinLook, type CoinLook } from "./coins";
 import { normaliseMaxStep } from "./maxStep";
-import { levelPiece, MAX_CUES, normaliseLevelMusic, normaliseMusicPick, stemSounds, type MusicCue, type ProjectMusic } from "./music";
+import { levelPiece, MAX_CUES, normaliseConditions, normaliseLevelMusic, normaliseMusicPick, stemSounds, type MusicCondition, type MusicCue, type ProjectMusic } from "./music";
 import { planMusicImport } from "./musicImport";
 import { normaliseRain, type RainSettings } from "./rain";
 import { normaliseObjectSounds, normaliseProjectSfx, type ObjectSounds, type SfxDef, type SfxEventId } from "./sfx";
@@ -1551,8 +1551,8 @@ export class EditorStore {
     return plan.cues.map((m) => m.cue.id);
   }
 
-  /** Rename a piece, change its credits (blank = none) or its battle music (null = no change in a fight). */
-  updateMusicCue(id: string, patch: { name?: string; credits?: string; battle?: string | null; battleAlone?: boolean }): void {
+  /** Rename a piece, change its credits (blank = none), its battle music (null = no change in a fight) or when its areas are on by themselves (all of them). */
+  updateMusicCue(id: string, patch: { name?: string; credits?: string; battle?: string | null; battleAlone?: boolean; when?: readonly MusicCondition[] }): void {
     const { cues = [], defaultCue } = this.project.music ?? {};
     if (!cues.some((m) => m.cue.id === id)) return;
     this.setMusic(cues.map((m) => {
@@ -1560,7 +1560,8 @@ export class EditorStore {
       const name = patch.name?.trim();
       const credits = patch.credits ?? m.credits;
       const battle = patch.battle === undefined ? m.battle : m.cue.states.find((s) => s.id === patch.battle)?.id;
-      return { cue: name ? { ...m.cue, name } : m.cue, ...(credits?.trim() ? { credits } : {}), ...(battle !== undefined ? { battle } : {}), ...(patch.battleAlone ?? m.battleAlone ? { battleAlone: true as const } : {}) };
+      const when = normaliseConditions(patch.when ?? m.when, m.cue);
+      return { cue: name ? { ...m.cue, name } : m.cue, ...(credits?.trim() ? { credits } : {}), ...(battle !== undefined ? { battle } : {}), ...(patch.battleAlone ?? m.battleAlone ? { battleAlone: true as const } : {}), ...(when ? { when } : {}) };
     }), defaultCue);
   }
 

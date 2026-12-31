@@ -4,6 +4,7 @@
  * A piece's events are ours: `enter` and `leave` with the name of a music area, `battle` and `battleend`. Rooms and Area
  * triggers hold a music area's name, not an id, so a piece can be replaced without touching the map.
  */
+import { parseTokenRequirements, tokensSatisfy, type TokenValue } from "../runtime/tokens";
 import { addRule, chooseStems, heardSounds, parseProject, type Cue, type HeardSound } from "undersong";
 
 export interface MusicCue {
@@ -15,7 +16,12 @@ export interface MusicCue {
   battle?: string;
   /** A fight silences the layers of the music areas. Absent = its music is added to them. */
   battleAlone?: true;
+  /** Areas that also sound while something is so, wherever the party stands. One per area. Absent = none. */
+  when?: MusicCondition[];
 }
+
+/** `hp`: while the party lives with at most this part of its max HP, 0.01 to 0.99. Without it, `tokens`: while any of these holds, as a door's (`tide=high`). */
+export interface MusicCondition { area: string; hp?: number; tokens?: string }
 
 export interface ProjectMusic {
   cues: MusicCue[];
@@ -51,6 +57,22 @@ export function cleanCue(v: unknown): Cue | undefined {
   }
 }
 
+/** The conditions of a piece, cleaned: the first of each area that the piece has. */
+export function normaliseConditions(v: unknown, cue: Cue): MusicCondition[] | undefined {
+  const out = new Map<string, MusicCondition>();
+  for (const c of Array.isArray(v) ? (v as unknown[]) : []) {
+    if (!isRecord(c) || typeof c.area !== "string" || out.has(c.area) || !knowsArea(cue, c.area)) continue;
+    const { area, hp, tokens } = c;
+    if (typeof hp === "number" && Number.isFinite(hp)) out.set(area, { area, hp: Math.min(0.99, Math.max(0.01, hp)) });
+    else if (typeof tokens === "string") out.set(area, { area, tokens });
+  }
+  return out.size ? [...out.values()] : undefined;
+}
+
+/** The areas whose condition holds now. */
+export const conditionAreas = (m: MusicCue, now: { hp: number; maxHp: number; token: (key: string) => TokenValue | undefined }): string[] =>
+  (m.when ?? []).filter(({ hp, tokens }) => (hp !== undefined ? now.hp > 0 && now.hp <= hp * now.maxHp : tokensSatisfy(parseTokenRequirements(tokens).requirements, now.token))).map((c) => c.area);
+
 /** A project's music, cleaned; undefined when no piece is left. */
 export function normaliseMusic(v: unknown): ProjectMusic | undefined {
   if (!isRecord(v) || !Array.isArray(v.cues)) return undefined;
@@ -59,12 +81,14 @@ export function normaliseMusic(v: unknown): ProjectMusic | undefined {
     if (cues.size >= MAX_CUES) break;
     const cue = isRecord(raw) ? cleanCue(raw.cue) : undefined;
     if (!cue || cues.has(cue.id)) continue;
-    const { credits, battle, battleAlone } = raw as Record<string, unknown>;
+    const { credits, battle, battleAlone, when: rawWhen } = raw as Record<string, unknown>;
+    const when = normaliseConditions(rawWhen, cue);
     cues.set(cue.id, {
       cue,
       ...(typeof credits === "string" && credits.trim() ? { credits } : {}),
       ...(cue.states.some((s) => s.id === battle) ? { battle: battle as string } : {}),
       ...(battleAlone === true ? { battleAlone } : {}),
+      ...(when ? { when } : {}),
     });
   }
   if (!cues.size) return undefined;

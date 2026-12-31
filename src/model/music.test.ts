@@ -2,11 +2,27 @@ import { validateCue } from "undersong";
 import { describe, expect, it } from "vitest";
 import { layeredCue, liveCue, loopCue } from "../audio/testing/studioCue";
 import {
-  cleanCue, hasLatch, heardStems, knowsArea, levelCue, levelStems, normaliseMusicPick, stemChoices, MAX_CUES, musicAreaOptions, musicAreas, normaliseLevelMusic, normaliseMusic, playableCue, stemSounds, usedMusic,
+  cleanCue, conditionAreas, hasLatch, heardStems, knowsArea, levelCue, levelStems, normaliseMusicPick, stemChoices, MAX_CUES, musicAreaOptions, musicAreas, normaliseLevelMusic, normaliseMusic, playableCue, stemSounds, usedMusic,
   type ProjectMusic,
 } from "./music";
 
 const music = (over: Partial<ProjectMusic> = {}): ProjectMusic => ({ cues: [{ cue: layeredCue("a") }, { cue: loopCue("b") }], defaultCue: "a", ...over });
+
+describe("conditions", () => {
+  const when = [{ area: "3", hp: 0.3 }, { area: "4", tokens: "tide=high, flood" }];
+  it("are cleaned: one per area the piece has, hp within its limits", () => {
+    const clean = (v: unknown) => normaliseMusic({ cues: [{ cue: layeredCue("a"), when: v }] })!.cues[0].when;
+    expect(clean(when)).toEqual(when);
+    expect(clean([{ area: "3", hp: 7 }, { area: "3", hp: 0.5 }, { area: "9", hp: 0.5 }, { area: "1" }, null, { hp: 1 }])).toEqual([{ area: "3", hp: 0.99 }]);
+    for (const v of [undefined, [], "x", [{ area: "1", hp: NaN }]]) expect(clean(v)).toBeUndefined();
+  });
+  it("hold by the party's HP while it lives, or by any of the tokens", () => {
+    const on = (hp: number, tokens: Record<string, string | boolean> = {}) => conditionAreas({ cue: layeredCue(), when }, { hp, maxHp: 10, token: (k) => tokens[k] });
+    expect([on(4), on(3), on(0)]).toEqual([[], ["3"], []]);
+    expect([on(9, { tide: "low" }), on(9, { tide: "high" }), on(1, { flood: true })]).toEqual([[], ["4"], ["3", "4"]]);
+    expect(conditionAreas({ cue: layeredCue() }, { hp: 1, maxHp: 10, token: () => true })).toEqual([]);
+  });
+});
 
 describe("cleaning", () => {
   it("keeps good pieces as they are, with sound names that undersong refuses as file names", () => {

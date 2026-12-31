@@ -73,6 +73,9 @@ describe("replacing", () => {
     const less = studio({ cues: [{ ...studio().cues[0], states: cue.states.slice(0, 4), rules: cue.rules.slice(0, 3) }] });
     const r = done(planMusicImport(less, audioOf(less), have(old.sounds, { uses, replace })));
     expect(r.cues[0]).not.toHaveProperty("battle");
+    const both = done(planMusicImport(less, audioOf(less), have(old.sounds, { uses, replace: { ...old.cues[0], when: [{ area: "1", hp: 0.3 }, { area: "4", hp: 0.3 }] } })));
+    expect(both.cues[0].when).toEqual([{ area: "1", hp: 0.3 }]);
+    expect(both.notes).toEqual(["The new file has no area 4, so what it was on for is gone"]);
     expect(r.notes).toEqual(["Choose the battle music again: the new file has no such state"]);
   });
   it("refuses a file with more pieces", () => {

@@ -1,11 +1,13 @@
 import { parseProject, unpackProject } from "undersong";
 import { isSectionOpen } from "../../model/layoutPrefs";
-import { hasBattle, musicAreas, stemSounds, type MusicCue } from "../../model/music";
+import { hasBattle, musicAreas, stemSounds, type MusicCondition, type MusicCue } from "../../model/music";
 import { pickFiles } from "../../model/persistence";
 import { missingSounds, SOUND_ACCEPT } from "../../model/sound";
 import type { EditorStore } from "../../model/store";
+import { tideTokenOf } from "../../runtime/tide";
+import { parseTokenRequirements } from "../../runtime/tokens";
 import { Checkbox } from "../controls/Checkbox";
-import { TextArea, TextInput } from "../controls/Inputs";
+import { IntInput, TextArea, TextInput } from "../controls/Inputs";
 import { Row } from "../controls/Panel";
 import { Section } from "../controls/Section";
 import { Select } from "../controls/Select";
@@ -131,6 +133,13 @@ function Piece({ store, piece, playing, onListen }: { store: EditorStore; piece:
           title="In a fight, only the battle music and what always plays are heard. Off: the battle music is added to the areas' layers"
         />
       )}
+      <div className={base.muted}>Areas that are also on by themselves, wherever the party is:</div>
+      {musicAreas(piece).map((a) => (
+        <AreaCondition
+          key={a.name} store={store} label={a.label} area={a.name} value={piece.when?.find((c) => c.area === a.name)}
+          onChange={(c) => store.updateMusicCue(id, { when: [...(piece.when ?? []).filter((o) => o.area !== a.name), ...(c ? [c] : [])] })}
+        />
+      ))}
       <Row label="Credits" title="Who made it and how it may be used. It goes in the game export's credits">
         <TextArea value={credits ?? ""} rows={2} onChange={(text) => store.updateMusicCue(id, { credits: text })} />
       </Row>
@@ -145,5 +154,40 @@ function Piece({ store, piece, playing, onListen }: { store: EditorStore; piece:
         <button onClick={remove}>Delete</button>
       </div>
     </div>
+  );
+}
+
+/** When a music area is on without the party walking into it. */
+function AreaCondition({ store, label, area, value, onChange }: { store: EditorStore; label: string; area: string; value: MusicCondition | undefined; onChange: (c: MusicCondition | null) => void }) {
+  const kind = !value ? "" : value.hp !== undefined ? "hp" : "tokens";
+  const errors = parseTokenRequirements(value?.tokens).errors;
+  const choose = (next: string) => {
+    if (next === kind) return;
+    if (next === "hp") return onChange({ area, hp: 0.3 });
+    if (next !== "tokens") return onChange(null);
+    const tide = store.project.levels.flatMap((l) => l.objects.flatMap((o) => tideTokenOf(o) ?? []))[0];
+    onChange({ area, tokens: tide ? `${tide}=high` : "" });
+  };
+  return (
+    <>
+      <Row label={label} title="What switches this area on besides the rooms and Area triggers that are it">
+        <Select
+          className={base.grow} value={kind} onChange={choose}
+          options={[{ value: "", label: "by place only" }, { value: "hp", label: "at low HP" }, { value: "tokens", label: "by quest token" }]}
+        />
+      </Row>
+      {value?.hp !== undefined && (
+        <Row label="At or below" title="Of the party's max HP. It ends when the party is healed above it, or dies">
+          <IntInput value={Math.round(value.hp * 100)} min={1} max={99} onChange={(n) => onChange({ area, hp: n / 100 })} />
+          <span className={base.muted}>% HP</span>
+        </Row>
+      )}
+      {kind === "tokens" && (
+        <Row label="Token" title="As on doors: name, name=value or name>=n; with several, any one is enough. A tide's token is low, rising, high or falling, and the music follows it on every level">
+          <TextInput value={value?.tokens ?? ""} placeholder="tide=high" onChange={(tokens) => onChange({ area, tokens })} />
+        </Row>
+      )}
+      {errors.length > 0 && <div className={base.warn}>Can't read: {errors.join(", ")} (use name, name=value or name&gt;=n)</div>}
+    </>
   );
 }

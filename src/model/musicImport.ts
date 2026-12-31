@@ -1,6 +1,6 @@
 /** Bringing a file of undersong's studio into the project: its pieces, and its audio as sounds. Pure. */
 import type { Project } from "undersong";
-import { stemSounds, type MusicCue } from "./music";
+import { knowsArea, normaliseConditions, stemSounds, type MusicCue } from "./music";
 import { isSoundFileName, MAX_SOUND_BYTES, MAX_SOUNDS, soundDataUrl, withSound, type SoundDef } from "./sound";
 
 export interface MusicImport {
@@ -63,12 +63,16 @@ export function planMusicImport(
     const battle = replace?.battle;
     const keeps = battle !== undefined && cue.states.some((s) => s.id === battle);
     if (battle !== undefined && !keeps) notes.push("Choose the battle music again: the new file has no such state");
+    const when = normaliseConditions(replace?.when, cue);
+    const lost = (replace?.when ?? []).filter((c) => !knowsArea(cue, c.area)).map((c) => c.area);
+    if (lost.length) notes.push(`The new file has no area ${lost.join(", ")}, so what it was on for is gone`);
     return {
       // A fresh id: the studio calls every file "My music" by default.
       cue: { ...cue, id: replace?.cue.id ?? have.newId(), stems: cue.stems.map((s) => (s.assetId === undefined ? s : { ...s, assetId: names.get(s.assetId) ?? s.assetId })) },
       ...(credits ? { credits } : {}),
       ...(keeps ? { battle } : {}),
       ...(replace?.battleAlone ? { battleAlone: true as const } : {}),
+      ...(when ? { when } : {}),
     };
   });
   return { ok: true, cues, sounds, missing: [...missing], notes };

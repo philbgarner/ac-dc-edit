@@ -33,7 +33,8 @@ per-character party: `COMBAT_ACTIONS`, `COMBAT_SIDES`, `COMBOS`, `PASSIVES`, `CO
 | `CANVAS_CLASS` | `"sb-runtime-canvas"`, the class on the runtime's own canvas. |
 
 TypeScript users also get the types `AudioChannel` (`"effects" | "music"`), `SfxDef`, `SfxEventId`, `ProjectSfx`,
-`ObjectSounds`, `ProjectMusic`, `MusicCue` and `MusicEvent` (the `music` payload; section 11.10), `DoorEvent` and
+`ObjectSounds`, `ProjectMusic`, `MusicCue`, `MusicCondition` and `MusicEvent` (the `music` payload; section 11.10),
+`DoorEvent` and
 `DoorLockedEvent` (the `door` and `doorlocked` payloads), `BlockedEvent`, `BlockedBy`, `Game`, `LoadOptions`, `Session`,
 `SessionEvents`, `SessionState`, `Action`, `KeyMap`, `Location`, `TravelReason`, `DungeonHandle` (re-exported from
 atomic-core), `PartyState` (`{ hp, maxHp, down, stats }`), `HpChange`, `StatChange`, `TokenValue`

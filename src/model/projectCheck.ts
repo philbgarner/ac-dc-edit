@@ -18,7 +18,7 @@ import { monsterCanCast } from "../traps/monsterMind";
 import { footprintCells } from "../traps/target";
 import { doorKeyIds, doorTokenRequirements } from "../runtime/keys";
 import { tideTokenOf } from "../runtime/tide";
-import { setTokenKeys, startingTokens } from "../runtime/tokens";
+import { parseTokenRequirements, setTokenKeys, startingTokens } from "../runtime/tokens";
 
 export interface Problem {
   /** "error": it can't work. "warning": it may be meant that way. */
@@ -233,6 +233,15 @@ export function checkProject(project: Pick<Project, "levels" | "items" | "sounds
   for (const piece of project.music?.cues ?? []) {
     const silent = notThere(stemSounds(piece));
     if (silent) out.push({ severity: "warning", levelId: null, message: `${silent} of the music "${piece.cue.name}". Fine if your game has the file.` });
+    for (const { area, hp, tokens } of piece.when ?? []) {
+      if (hp !== undefined) continue;
+      const add = (message: string) => out.push({ severity: "warning", levelId: null, message: `Area ${area} of the music "${piece.cue.name}" ${message}` });
+      const { requirements, errors } = parseTokenRequirements(tokens);
+      const unset = [...new Set(requirements.map((r) => r.key))].filter((key) => !setTokenKeys(levels).has(key));
+      if (errors.length) add(`can't read ${errors.join(", ")} (use name, name=value or name>=n).`);
+      else if (!requirements.length) add("waits for a quest token, but none is filled in.");
+      if (unset.length) add(`waits for the quest token ${unset.map((k) => `"${k}"`).join(", ")}, which nothing sets. Fine if your game does.`);
+    }
   }
 
   const reach = reachOf(levels);

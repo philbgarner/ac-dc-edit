@@ -70,7 +70,7 @@ import { BLANK_SPRITE, FLIP_SUFFIX, rotatedSprite, spriteForObject } from "../en
 import { asLeft, droppedPieces, spriteProp, withPieces } from "./asLeft";
 import { normaliseCoinLook, type CoinLook } from "../model/coins";
 import { tooSteep } from "../model/maxStep";
-import { knowsArea, levelCue, levelStems, type ProjectMusic } from "../model/music";
+import { conditionAreas, knowsArea, levelCue, levelStems, type ProjectMusic } from "../model/music";
 import { areaNames, enterOrder, musicAreasAt, type MusicArea } from "./musicAreas";
 import { blockedBy, blockedText, blockerName, standingAt, type BlockedBy } from "./blocker";
 import { displayOf, dormantOf, isBladeTrap, isDestructible, isRestPoint, isSign, npcName, restPointName, QUEST_CHANNEL, SIGN_CHANNEL, spriteRotationOf, tintable, type LevelCellValue } from "../traps/registry";
@@ -319,7 +319,7 @@ export interface MusicNow {
   stems: string[] | null;
   /** The music area on top: the last one entered that the piece knows. With no piece, the last one entered. */
   area: string | null;
-  /** Every music area the party is in, the last one entered first. */
+  /** Every music area the party is in or whose condition holds, the last one entered first. */
   areas: string[];
   /** A fight is on. Its music is added to the areas' layers, or plays over them. */
   battle: boolean;
@@ -550,7 +550,8 @@ export interface SessionEvents {
   underwater: At & { under: boolean; type: string };
   /**
    * What music to play. Fires on every level (also the first), after its "levelchange", then only when something in it
-   * changes: after "turn" when the party walks into or out of a music area, after "encounter" when a fight starts or ends.
+   * changes: after "turn" when the party walks into or out of a music area, after "encounter" when a fight starts or ends,
+   * and soon after "hp" or "tokenchange" when that switches an area with a condition (MusicCue.when).
    */
   music: At & MusicNow;
   /**
@@ -1707,6 +1708,7 @@ export function createSession(opts: SessionOptions): Session {
     (c) => events.emit("stat", c),
     (c) => {
       queuePartyLook();
+      queueMusic();
       events.emit("hp", c);
     },
   );
@@ -1760,6 +1762,7 @@ export function createSession(opts: SessionOptions): Session {
     if (!tideWrites) log("broadcast", text);
     // Never checked here: this runs inside apply(), and the simulator must not be re-entered.
     queueTokenTriggers();
+    queueMusic();
   });
   events.on("floor", () => { minimapDirty = true; });
   let turn = 0;
@@ -1822,17 +1825,41 @@ export function createSession(opts: SessionOptions): Session {
     underFluid = type;
     events.emit("underwater", { levelId, turn, under: type !== null, type: type ?? was! });
   }
-  /** The music areas the party is in, the oldest first, and the level they are on. Never saved: they follow from where the party stands. */
+  /** The music areas the party is in or whose condition holds, the oldest first, and the level they are on. Never saved: they follow from the rest. */
   let held: MusicArea[] = [];
   let heldLevel: string | null = null;
   let musicRestarted = false;
   /** The last "music" event, to tell what is news. */
   let musicKey = "";
+  /** A quest token for the music. A tide's stands still on other levels than its own, so there the turn says where the tide is. */
+  function musicToken(cur: Current, key: string) {
+    if (tideNow(cur)?.token === key) return tokens.get(key);
+    for (const id of levelOrder) {
+      const level = id === cur.level.id || seaHostByLevel.has(id) ? undefined : opts.levels(id);
+      if (!level) continue;
+      const sim = sims.get(id);
+      const tide = placedTide(level.objects, sim ? seaIsOn({ sim }) : (oid) => level.objects.some((o) => o.id === oid && o.props.startsOpen !== false && o.props.startsEnabled !== false), turn);
+      if (tide?.token === key) return tide.phase;
+    }
+    return tokens.get(key);
+  }
+  let musicQueued = false;
+  /** After a change of HP or a token: look once the running code is done. Arriving on a level looks by itself. */
+  function queueMusic() {
+    if (musicQueued || !opts.music?.cues.some((m) => m.when)) return;
+    musicQueued = true;
+    queueMicrotask(() => {
+      musicQueued = false;
+      if (current && heldLevel === current.level.id && !musicRestarted) syncMusic(current);
+    });
+  }
   function syncMusic(cur: Current) {
     if (current !== cur || destroyed) return;
-    held = enterOrder(heldLevel === cur.level.id && !musicRestarted ? held : [], musicAreasAt(cur.level, playerCell(cur)));
-    heldLevel = cur.level.id;
     const piece = levelCue(opts.music, cur.level);
+    const { hp, maxHp } = party.state();
+    const on = piece ? conditionAreas(piece, { hp, maxHp, token: (key) => musicToken(cur, key) }) : [];
+    held = enterOrder(heldLevel === cur.level.id && !musicRestarted ? held : [], [...musicAreasAt(cur.level, playerCell(cur)), ...on.map((name) => ({ source: `when:${name}`, name }))]);
+    heldLevel = cur.level.id;
     const areas = areaNames(held);
     const area = (piece ? areas.find((a) => knowsArea(piece.cue, a)) : areas[0]) ?? null;
     const now = { cue: piece?.cue.id ?? null, name: piece?.cue.name ?? "", stems: levelStems(opts.music, cur.level), area, areas, battle: combat };
@@ -2591,7 +2618,7 @@ export function createSession(opts: SessionOptions): Session {
     return w;
   }
 
-  const seaIsOn = (cur: Current) => (id: string) => {
+  const seaIsOn = (cur: Pick<Current, "sim">) => (id: string) => {
     const st = cur.sim.stateOf(id);
     return !!st && st.open && st.enabled && !st.broken && !st.disarmed;
   };
