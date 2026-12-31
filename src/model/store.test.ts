@@ -1,6 +1,7 @@
 import { referencedItemIds } from "./levelFile";
 import { describe, expect, it } from "vitest";
 import { layeredCue } from "../audio/testing/studioCue";
+import { levelStems } from "./music";
 import { EditorStore } from "./store";
 import { PALETTE } from "../palette";
 import { brushFootprint, cellIndex, createCells, createProject, floodCells, rectCells } from "./ops";
@@ -249,9 +250,9 @@ describe("applyScaleToMatching", () => {
 
 describe("music", () => {
   const cue = layeredCue("studio");
-  const file = { assets: cue.stems.map((s) => ({ id: s.assetId, file: s.assetId })), cues: [cue] };
-  const audio = new Map(cue.stems.map((s, i) => [s.assetId, new Uint8Array([1, i])]));
-  const NAMES = cue.stems.map((s) => s.assetId);
+  const file = { assets: cue.stems.map((s) => ({ id: s.assetId!, file: s.assetId! })), cues: [cue] };
+  const audio = new Map(cue.stems.map((s, i) => [s.assetId!, new Uint8Array([1, i])]));
+  const NAMES = cue.stems.map((s) => s.assetId!);
 
   it("the first piece imported is the default, and a level's choice is undone from Silence to the default", () => {
     const { store, level } = fresh();
@@ -270,6 +271,26 @@ describe("music", () => {
     expect(store.level).not.toHaveProperty("music");
     store.redo();
     expect(store.level.music).toBeNull();
+  });
+
+  it("what a level plays of its piece is undone, waits while another piece plays, and goes with the piece", () => {
+    const { store, level } = fresh();
+    const [a] = store.importMusic(file, audio);
+    const [b] = store.importMusic(file, audio);
+    store.setLevelStems(level.id, ["a2", "gone", "pad"]);
+    expect(store.level.musicPick).toEqual({ cue: a, stems: ["pad", "a2"] });
+    store.undo();
+    expect(store.level).not.toHaveProperty("musicPick");
+    store.redo();
+    store.setLevelMusic(level.id, b);
+    expect(levelStems(store.project.music, store.level)).toBeNull();
+    store.setLevelMusic(level.id, undefined);
+    expect(levelStems(store.project.music, store.level)).toEqual(["pad", "a2"]);
+    store.setLevelStems(level.id, []);
+    expect(store.level).not.toHaveProperty("musicPick");
+    store.setLevelStems(level.id, ["pad"]);
+    store.removeMusicCue(a);
+    expect(store.level).not.toHaveProperty("musicPick");
   });
 
   it("a refused file changes nothing", () => {

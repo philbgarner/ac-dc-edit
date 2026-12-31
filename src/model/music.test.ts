@@ -1,8 +1,8 @@
 import { validateCue } from "undersong";
 import { describe, expect, it } from "vitest";
-import { layeredCue, loopCue } from "../audio/testing/studioCue";
+import { layeredCue, liveCue, loopCue } from "../audio/testing/studioCue";
 import {
-  cleanCue, hasLatch, knowsArea, levelCue, MAX_CUES, musicAreaOptions, musicAreas, normaliseLevelMusic, normaliseMusic, playableCue, stemSounds, usedMusic,
+  cleanCue, hasLatch, heardStems, knowsArea, levelCue, levelStems, normaliseMusicPick, stemChoices, MAX_CUES, musicAreaOptions, musicAreas, normaliseLevelMusic, normaliseMusic, playableCue, stemSounds, usedMusic,
   type ProjectMusic,
 } from "./music";
 
@@ -102,4 +102,36 @@ it("musicAreaOptions: the piece's areas, and a value it doesn't have", () => {
   expect(musicAreaOptions({ cue: layeredCue() }, "crypt").slice(-1)[0]).toEqual({ value: "crypt", label: "crypt (not in this level's music)" });
   expect(musicAreaOptions(undefined, "3")).toEqual([{ value: "", label: "(none)" }, { value: "3", label: "3 (not in this level's music)" }]);
   expect(musicAreaOptions(undefined, "")).toEqual([{ value: "", label: "(none)" }]);
+});
+
+describe("compositions, and what a level plays of a piece", () => {
+  const live = { cues: [{ cue: liveCue("a") }, { cue: layeredCue("b") }], defaultCue: "a" };
+  const heard = (level: Parameters<typeof levelCue>[1], ...areas: string[]) => Object.fromEntries(heardStems(levelCue(live, level)!, { areas, battle: false }));
+  const pick = (...stems: string[]) => ({ musicPick: { cue: "a", stems } });
+
+  it("a composition is kept, and needs only the sounds of its stems", () => {
+    expect(normaliseMusic(JSON.parse(JSON.stringify(live)))).toEqual(live);
+    expect(stemSounds(live.cues[0])).toEqual(["pad.ogg", "a1.ogg", "tune.ogg"]);
+    expect(stemSounds(levelCue(live, pick("mix"))!)).toEqual(["pad.ogg", "a1.ogg"]);
+  });
+
+  it("a track is heard only in its area, by itself or in the composition", () => {
+    expect([heard({}), heard({}, "1")]).toEqual([{ pad: 0.5 }, { pad: 0.5, a1: 0.5 }]);
+    expect([heard(pick("a1")), heard(pick("a1"), "1")]).toEqual([{}, { a1: 1 }]);
+    expect(heard(pick("mix", "tune"), "1")).toEqual({ pad: 0.5, a1: 0.5, tune: 1 });
+  });
+
+  it("a pick counts only for its own piece", () => {
+    expect(levelStems(live, pick("tune", "gone", "mix"))).toEqual(["tune", "mix"]);
+    expect(levelStems(live, { music: "b", ...pick("tune") })).toBeNull();
+    expect([normaliseMusicPick({ cue: "a", stems: ["gone"] }, live), normaliseMusicPick({ cue: "x", stems: ["pad"] }, live), normaliseMusicPick("a", live)]).toEqual([undefined, undefined, undefined]);
+    expect(usedMusic(live, [pick("mix")])!.cues).toEqual([live.cues[0]]);
+  });
+
+  it("the choices: compositions first, with their areas and what they play", () => {
+    expect(stemChoices(live.cues[0], ["mix"]).map((s) => [s.id, s.composition, s.areas, s.within])).toEqual([
+      ["mix", true, [], []], ["pad", false, [], ["Mix"]], ["a1", false, ["1"], ["Mix"]], ["tune", false, [], []],
+    ]);
+    expect(stemChoices({ cue: loopCue("l") }).map((s) => s.areas)).toEqual([[], ["1"], ["2"], ["3"], ["4"]]);
+  });
 });

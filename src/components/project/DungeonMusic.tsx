@@ -1,7 +1,7 @@
 // The Dungeon window's Music overlaps section: which music areas the party can be in at once, to hear them together.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { mixHints } from "../../audio/mixHints";
-import { levelCue, type MusicCue } from "../../model/music";
+import { levelCue, levelPiece, levelStems, stemSounds, type MusicCue } from "../../model/music";
 import { musicOverlaps, type MusicOverlap } from "../../model/musicOverlaps";
 import { playerStartOf } from "../../model/dungeonLinks";
 import { reachOf } from "../../model/projectCheck";
@@ -15,7 +15,8 @@ import styles from "../../styles/level.module.css";
 
 export interface MarkedCells { levelId: string; cells: readonly CellRef[] }
 
-interface Found { level: Level; piece: MusicCue; overlaps: MusicOverlap[] }
+/** `piece`: what the level plays of the `whole` one. */
+interface Found { level: Level; whole: MusicCue; stems: string[] | null; piece: MusicCue; overlaps: MusicOverlap[] }
 
 const keyOf = (levelId: string, o: MusicOverlap) => JSON.stringify([levelId, o.areas]);
 const labelOf = (o: MusicOverlap) => (o.areas.length > 1 ? `Areas ${o.areas.join(" + ")}` : `Area ${o.areas[0]} + battle`);
@@ -37,10 +38,10 @@ export default function DungeonMusic({ store, onMark, onGo }: {
     // Without a player start there is no telling where the party can get to.
     const reach = playerStartOf(project.levels) ? reachOf(project.levels) : null;
     return project.levels.flatMap((level) => {
-      const piece = levelCue(project.music, level);
-      if (!piece) return [];
+      const piece = levelCue(project.music, level), whole = levelPiece(project.music, level);
+      if (!piece || !whole) return [];
       const overlaps = musicOverlaps(level, piece, ({ x, z }) => (reach?.level(level.id) ? reach.cell(level.id, x, z) : !level.cells.solid[z * level.width + x]));
-      return overlaps.length ? [{ level, piece, overlaps }] : [];
+      return overlaps.length ? [{ level, whole, stems: levelStems(project.music, level), piece, overlaps }] : [];
     });
   }, [project]);
   const [chosen, setChosen] = useState(store.level.id);
@@ -57,7 +58,7 @@ export default function DungeonMusic({ store, onMark, onGo }: {
     const { level, piece, overlaps } = shown;
     void (async () => {
       sketcher.current ??= createSketcher(store);
-      const sketches = await sketcher.current([...new Set(piece.cue.stems.map((s) => s.assetId))], () => over);
+      const sketches = await sketcher.current(stemSounds(piece), () => over);
       for (const o of overlaps) {
         await new Promise((done) => setTimeout(done, 0)); // let the window go on
         if (over) return;
@@ -69,7 +70,7 @@ export default function DungeonMusic({ store, onMark, onGo }: {
   }, [store, shown]);
 
   if (!shown) return null;
-  const { level, piece, overlaps } = shown;
+  const { level, whole, stems, piece, overlaps } = shown;
   return (
     <div className={styles.dungeonLoot}>
       <div className={styles.dungeonGroup}>Music overlaps</div>
@@ -84,7 +85,7 @@ export default function DungeonMusic({ store, onMark, onGo }: {
         const key = keyOf(level.id, o);
         const on = heard === key && playing !== null;
         const warnings = hints.get(key);
-        const play = (battle: boolean) => { setHeard(key); listen({ piece, areas: o.areas, battle }); };
+        const play = (battle: boolean) => { setHeard(key); listen({ piece: whole, stems, areas: o.areas, battle }); };
         return (
           <div key={key} className={styles.dungeonOverlap} onMouseEnter={() => onMark({ levelId: level.id, cells: o.cells })} onMouseLeave={() => onMark(null)}>
             <button className={styles.dungeonProblem} title="Go to it" onClick={() => onGo(level.id, o.cells[Math.floor(o.cells.length / 2)])}>

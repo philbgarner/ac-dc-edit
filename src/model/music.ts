@@ -4,10 +4,10 @@
  * A piece's events are ours: `enter` and `leave` with the name of a music area, `battle` and `battleend`. Rooms and Area
  * triggers hold a music area's name, not an id, so a piece can be replaced without touching the map.
  */
-import { addRule, parseProject, type Cue } from "undersong";
+import { addRule, chooseStems, heardSounds, parseProject, type Cue, type HeardSound } from "undersong";
 
 export interface MusicCue {
-  /** `cue.id` is ours (newId("cue")), and each stem's `assetId` is the name of a sound in Project.sounds. */
+  /** `cue.id` is ours (newId("cue")), and each stem's `assetId` is the name of a sound in Project.sounds. A composition has none: it plays other stems. */
   cue: Cue;
   /** Who made it, in their own words. Absent = none. */
   credits?: string;
@@ -22,6 +22,12 @@ export interface ProjectMusic {
   /** The piece of levels that choose none. Absent = silence. */
   defaultCue?: string;
 }
+
+/** What a level plays of a piece: only these stems and compositions (their ids). It counts only while the level plays that piece. */
+export interface MusicPick { cue: string; stems: string[] }
+
+/** The two choices of a level: its piece, and what plays of it. */
+export interface LevelMusic { music?: string | null; musicPick?: MusicPick }
 
 export const MAX_CUES = 64;
 /** The events a piece is sent. */
@@ -73,10 +79,55 @@ export function normaliseLevelMusic(v: unknown, music: ProjectMusic | undefined)
 
 const cueById = (music: ProjectMusic | undefined, id: string | undefined) => (id === undefined ? undefined : music?.cues.find((m) => m.cue.id === id));
 
-/** The piece a level plays; undefined = silence. */
-export function levelCue(music: ProjectMusic | undefined, level: { music?: string | null }): MusicCue | undefined {
+/** A level's pick from a piece, cleaned: in the piece's own order, without what it doesn't have. Undefined = all of it, as it was made. */
+export function normaliseMusicPick(v: unknown, music: ProjectMusic | undefined): MusicPick | undefined {
+  if (!isRecord(v) || typeof v.cue !== "string" || !Array.isArray(v.stems)) return undefined;
+  const wanted = new Set(v.stems as unknown[]);
+  const stems = (cueById(music, v.cue)?.cue.stems ?? []).filter((s) => wanted.has(s.id)).map((s) => s.id);
+  return stems.length ? { cue: v.cue, stems } : undefined;
+}
+
+/** The whole piece a level plays something of; undefined = silence. */
+export function levelPiece(music: ProjectMusic | undefined, level: LevelMusic): MusicCue | undefined {
   if (level.music === null) return undefined;
   return cueById(music, level.music) ?? cueById(music, music?.defaultCue);
+}
+
+/** What plays of that piece: the ids of stems and compositions, or null = all of it, as it was made. */
+export function levelStems(music: ProjectMusic | undefined, level: LevelMusic): string[] | null {
+  const piece = levelPiece(music, level);
+  return piece && level.musicPick?.cue === piece.cue.id ? (normaliseMusicPick(level.musicPick, music)?.stems ?? null) : null;
+}
+
+/** A piece with only these stems and compositions in it; null = all. */
+export const pickedCue = (m: MusicCue, stems: readonly string[] | null | undefined): MusicCue => (stems?.length ? { ...m, cue: chooseStems(m.cue, stems) } : m);
+
+/** The piece a level plays, with only what the level picked of it; undefined = silence. */
+export function levelCue(music: ProjectMusic | undefined, level: LevelMusic): MusicCue | undefined {
+  const piece = levelPiece(music, level);
+  return piece && pickedCue(piece, levelStems(music, level));
+}
+
+export interface StemChoice {
+  id: string;
+  name: string;
+  composition: boolean;
+  /** The music areas that bring it in; empty = it plays all the time, or would when it is picked. */
+  areas: string[];
+  /** The names of the compositions among `picked` that play it. It isn't heard by itself next to those. */
+  within: string[];
+}
+
+/** What a level can pick from a piece: the compositions first, then the other stems. */
+export function stemChoices(m: MusicCue, picked: readonly string[] = []): StemChoice[] {
+  const { stems, states, rules, initial } = m.cue;
+  const plays = (state: string | undefined, id: string, section: string | undefined) => states.some((s) => s.id === state && (section === undefined || s.section === section) && (s.mix[id] ?? (section === undefined ? 0 : 1)) > 0);
+  const all = stems.map(({ id, name, composition, section }): StemChoice => ({
+    id, name, composition: !!composition,
+    areas: plays(initial, id, section) ? [] : [...new Set(rules.flatMap((r) => (r.on === MUSIC_EVENTS.enter && r.target && plays(r.state, id, section) ? [r.target] : [])))],
+    within: stems.filter((s) => picked.includes(s.id) && s.composition?.tracks.some((t) => t.stem === id && t.bars.length > 0)).map((s) => s.name),
+  }));
+  return [...all.filter((s) => s.composition), ...all.filter((s) => !s.composition)];
 }
 
 /** The music areas a piece has, to pick from. */
@@ -123,23 +174,16 @@ export function heldOf(m: MusicCue, now: { areas: readonly string[]; battle: boo
   return { areas: battle && m.battleAlone ? [] : now.areas.filter((a) => knowsArea(m.cue, a)), battle };
 }
 
-/** The stems that are heard and how loud, as undersong mixes them. `areas`: the last one entered first. */
-export function heardStems(m: MusicCue, now: { areas: readonly string[]; battle: boolean }): Map<string, number> {
-  const cue = playableCue(m);
+/** The sounds that are heard, by themselves or in a composition. `areas`: the last one entered first. */
+export function heardParts(m: MusicCue, now: { areas: readonly string[]; battle: boolean }): HeardSound[] {
   const { areas, battle } = heldOf(m, now);
-  // The latest first, and of one event the last rule. A fight's place doesn't matter: it goes over all.
-  const held = [
-    ...(battle ? cue.rules.filter((r) => r.on === MUSIC_EVENTS.battle).reverse() : []),
-    ...areas.flatMap((a) => cue.rules.filter((r) => r.on === MUSIC_EVENTS.enter && (r.target === undefined || r.target === a)).reverse()),
-  ].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
-  const states = [...held.map((r) => r.state), cue.initial].flatMap((id) => cue.states.find((s) => s.id === id) ?? []);
-  const section = states.find((s) => s.section !== undefined)?.section;
+  return heardSounds(playableCue(m), [...areas.reverse().map((a) => [MUSIC_EVENTS.enter, a] as const), ...(battle ? [[MUSIC_EVENTS.battle] as const] : [])]);
+}
+
+/** The stems that are heard and how loud, by their ids. */
+export function heardStems(m: MusicCue, now: { areas: readonly string[]; battle: boolean }): Map<string, number> {
   const out = new Map<string, number>();
-  for (const s of cue.stems) {
-    if (s.section !== undefined && s.section !== section) continue;
-    const asked = states.find((st) => Object.prototype.hasOwnProperty.call(st.mix, s.id))?.mix[s.id] ?? (s.section === undefined ? 0 : 1);
-    if (asked * s.volume > 0) out.set(s.id, asked * s.volume);
-  }
+  for (const { stem, volume } of heardParts(m, now)) out.set(stem, (out.get(stem) ?? 0) + volume);
   return out;
 }
 
@@ -147,15 +191,15 @@ export function heardStems(m: MusicCue, now: { areas: readonly string[]; battle:
 export const hasLatch = (cue: Cue): boolean => cue.rules.some((r) => r.off === undefined);
 
 /** The names of the sounds a piece plays, once each. */
-export const stemSounds = (m: MusicCue): string[] => [...new Set(m.cue.stems.map((s) => s.assetId))];
+export const stemSounds = (m: MusicCue): string[] => [...new Set(m.cue.stems.flatMap((s) => s.assetId ?? []))];
 
 /** The Music field of a room or an Area trigger: a music area's name, "" = none. */
 export const musicOf = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 /** Only the pieces some level plays; undefined when there are none. */
-export function usedMusic(music: ProjectMusic | undefined, levels: readonly { music?: string | null }[]): ProjectMusic | undefined {
+export function usedMusic(music: ProjectMusic | undefined, levels: readonly LevelMusic[]): ProjectMusic | undefined {
   if (!music) return undefined;
-  const used = new Set(levels.map((l) => levelCue(music, l)));
+  const used = new Set(levels.map((l) => levelPiece(music, l)));
   const cues = music.cues.filter((m) => used.has(m));
   if (!cues.length) return undefined;
   return { cues, ...(cueById({ cues }, music.defaultCue) ? { defaultCue: music.defaultCue } : {}) };

@@ -1284,10 +1284,14 @@ describe("music in a project file", () => {
     p.levels[0].music = null;
     p.levels[1].music = "a";
     p.levels[2].music = "gone";
+    p.levels[1].musicPick = { cue: "a", stems: ["a1", "gone"] };
+    p.levels[2].musicPick = { cue: "gone", stems: ["pad"] };
     p.levels[0].rooms = { 1: { id: 1, name: "Hall", type: "normal", color: "#000000", music: "2" } as never };
     const got = load();
     expect(got.music).toEqual(p.music);
     expect(got.levels.map((l) => l.music)).toEqual([null, "a", undefined]);
+    expect(got.levels[1].musicPick).toEqual({ cue: "a", stems: ["a1"] });
+    expect(got.levels[2]).not.toHaveProperty("musicPick");
     expect(got.levels[2]).not.toHaveProperty("music");
     expect(got.levels[0].rooms[1].music).toBe("2");
     p.music = { cues: [{ cue: { id: "x" } }] } as never;

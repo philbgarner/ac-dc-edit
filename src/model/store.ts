@@ -35,7 +35,7 @@ import type { QuarterTurns } from "./cellRotation";
 import { TOP_NONE, topHeightAt } from "./cellTops";
 import { isDefaultCoinLook, normaliseCoinLook, type CoinLook } from "./coins";
 import { normaliseMaxStep } from "./maxStep";
-import { MAX_CUES, normaliseLevelMusic, stemSounds, type MusicCue, type ProjectMusic } from "./music";
+import { levelPiece, MAX_CUES, normaliseLevelMusic, normaliseMusicPick, stemSounds, type MusicCue, type ProjectMusic } from "./music";
 import { planMusicImport } from "./musicImport";
 import { normaliseRain, type RainSettings } from "./rain";
 import { normaliseObjectSounds, normaliseProjectSfx, type ObjectSounds, type SfxDef, type SfxEventId } from "./sfx";
@@ -1404,6 +1404,18 @@ export class EditorStore {
     this.commit({ label: "level music", levelId: id, music: { before, after } });
   }
 
+  /** Pick what a level plays of its piece: ids of stems and compositions. None = all of it, as it was made. Undoable. */
+  setLevelStems(id: string, stems: readonly string[]): void {
+    const l = this.levelById(id);
+    const piece = l && levelPiece(this.project.music, l);
+    if (!l || !piece) return;
+    const before = l.musicPick, after = normaliseMusicPick({ cue: piece.cue.id, stems }, this.project.music);
+    if (JSON.stringify(before) === JSON.stringify(after)) return;
+    if (after) l.musicPick = after;
+    else delete l.musicPick;
+    this.commit({ label: "level music", levelId: id, musicPick: { before, after } });
+  }
+
   // ── Sky ────────────────────────────────────────────────────────────────────────
 
   /**
@@ -1576,7 +1588,10 @@ export class EditorStore {
     const sounds = (this.project.sounds ?? []).filter((s) => !gone.has(s.name));
     if (sounds.length) this.project.sounds = sounds;
     else delete this.project.sounds;
-    for (const l of this.project.levels) if (l.music === id) delete l.music;
+    for (const l of this.project.levels) {
+      if (l.music === id) delete l.music;
+      if (l.musicPick?.cue === id) delete l.musicPick;
+    }
     this.setMusic(cues.filter((m) => m.cue.id !== id), defaultCue === id ? undefined : defaultCue);
   }
 

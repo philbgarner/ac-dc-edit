@@ -6,7 +6,7 @@
  * by user text (item ids, level ids and names) are Maps (or built with Object.fromEntries).
  */
 import { normaliseMaxStep } from "./maxStep";
-import { musicOf, normaliseLevelMusic } from "./music";
+import { musicOf, normaliseLevelMusic, normaliseMusicPick, type MusicPick } from "./music";
 import { normaliseRain } from "./rain";
 import type { CellLayers, ItemDef, Level, LevelDefaultTextures, Link, PlacedObject, Project, Room } from "./types";
 import { LEVEL_FILE_VERSION, LINK_ACTIONS, LINK_EVENTS, ROOM_TYPES } from "./types";
@@ -334,6 +334,7 @@ export function parseLevelFile(data: unknown): LevelFile {
     ...(normaliseMaxStep(l.maxStep) !== undefined ? { maxStep: normaliseMaxStep(l.maxStep) } : {}),
     // Checked against the project's pieces on import: the file doesn't carry them.
     ...(l.music === null || typeof l.music === "string" ? { music: l.music } : {}),
+    ...(l.musicPick && typeof l.musicPick === "object" ? { musicPick: l.musicPick as MusicPick } : {}),
   };
   const sounds = soundsOf(level, normaliseSounds(data.sounds));
   return { level, tiles, items: [...items.values()], levelNames, ...(sky ? { sky } : {}), ...(sounds.length ? { sounds } : {}) };
@@ -661,6 +662,7 @@ export function applyLevelImport(project: Project, file: LevelFile, plan: LevelI
   });
 
   const music = normaliseLevelMusic(file.level.music, project.music);
+  const musicPick = normaliseMusicPick(file.level.musicPick, project.music);
   let level: Level = {
     id: plan.finalId,
     name: file.level.name,
@@ -683,6 +685,7 @@ export function applyLevelImport(project: Project, file: LevelFile, plan: LevelI
     ...(file.level.rain ? { rain: { ...file.level.rain } } : {}),
     ...(file.level.maxStep !== undefined ? { maxStep: file.level.maxStep } : {}),
     ...(music !== undefined ? { music } : {}),
+    ...(musicPick ? { musicPick } : {}),
     ...(plan.target ? (plan.target.depth !== undefined ? { depth: plan.target.depth } : {}) : file.level.depth !== undefined ? { depth: file.level.depth } : {}),
   };
   if (start.removeImported) level = withoutStarts(level);

@@ -4,8 +4,8 @@ import type { EditorStore } from "../../model/store";
 import { createMusicPlayer, type MusicPlayer } from "../../runtime/musicPlayer";
 import { editorAudio, projectMusicBytes } from "./editorAudio";
 
-/** `areas`: the last one entered first. */
-export interface Playing { piece: MusicCue; areas: readonly string[]; battle: boolean }
+/** `piece`: the whole one. `stems`: what plays of it, absent = all. `areas`: the last one entered first. */
+export interface Playing { piece: MusicCue; stems?: readonly string[] | null; areas: readonly string[]; battle: boolean }
 
 /** Is it still the music that was started? A new name or other credits don't matter. */
 const same = (a: MusicCue, b: MusicCue | undefined) =>
@@ -38,7 +38,7 @@ export function useMusicPreview(store: EditorStore): [Playing | null, (next: Pla
       });
     }
     void editorAudio(store).audio.ready();
-    player.current.play({ cue: next.piece.cue.id, areas: next.areas, battle: next.battle });
+    player.current.play({ cue: next.piece.cue.id, stems: next.stems ?? null, areas: next.areas, battle: next.battle });
   };
   return [playing, listen];
 }

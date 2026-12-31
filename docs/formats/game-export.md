@@ -73,6 +73,7 @@ interface RoguelikeLevelExt {
   rain?: { amount: number; speed: number; colour: string }; // rain over open sky cells (section 4.6d); absent = none, no version bump
   maxStep?: number;          // largest floor height difference (floor steps, 0–128, up or down) the party, monsters and NPCs can walk across (section 4.6d); absent = no limit, no version bump
   music?: string | null;     // its piece, an id in `music.cues`; null = Silence, absent = the default
+  musicPick?: { cue: string; stems: string[] }; // what plays of that piece: ids of stems and compositions; absent = all of it. No version bump
 }
 ```
 

@@ -189,7 +189,7 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
     });
     session.on("music", (e) => {
       music?.play(e);
-      if (store.project.music) addLine(`Music: ${[e.name || "silence", e.areas.length ? `area ${[...e.areas].reverse().join(" + ")}` : "", e.battle ? "battle" : ""].filter(Boolean).join(", ")}`);
+      if (store.project.music) addLine(`Music: ${[e.name || "silence", e.stems ? `only ${e.stems.map((id) => store.project.music?.cues.find((m) => m.cue.id === e.cue)?.cue.stems.find((s) => s.id === id)?.name ?? id).join(" + ")}` : "", e.areas.length ? `area ${[...e.areas].reverse().join(" + ")}` : "", e.battle ? "battle" : ""].filter(Boolean).join(", ")}`);
     });
     sessionRef.current = session;
     session.setClickDamage(clickDamageRef.current.on ? clickDamageRef.current.amount : null);

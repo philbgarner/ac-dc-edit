@@ -70,7 +70,7 @@ import { BLANK_SPRITE, FLIP_SUFFIX, rotatedSprite, spriteForObject } from "../en
 import { asLeft, droppedPieces, spriteProp, withPieces } from "./asLeft";
 import { normaliseCoinLook, type CoinLook } from "../model/coins";
 import { tooSteep } from "../model/maxStep";
-import { knowsArea, levelCue, type ProjectMusic } from "../model/music";
+import { knowsArea, levelCue, levelStems, type ProjectMusic } from "../model/music";
 import { areaNames, enterOrder, musicAreasAt, type MusicArea } from "./musicAreas";
 import { blockedBy, blockedText, blockerName, standingAt, type BlockedBy } from "./blocker";
 import { displayOf, dormantOf, isBladeTrap, isDestructible, isRestPoint, isSign, npcName, restPointName, QUEST_CHANNEL, SIGN_CHANNEL, spriteRotationOf, tintable, type LevelCellValue } from "../traps/registry";
@@ -315,6 +315,8 @@ export interface MusicNow {
   cue: string | null;
   /** The piece's name in the editor; "" with no piece. */
   name: string;
+  /** What plays of the piece: the ids of its stems and compositions. null = all of it, as it was made. */
+  stems: string[] | null;
   /** The music area on top: the last one entered that the piece knows. With no piece, the last one entered. */
   area: string | null;
   /** Every music area the party is in, the last one entered first. */
@@ -1833,7 +1835,7 @@ export function createSession(opts: SessionOptions): Session {
     const piece = levelCue(opts.music, cur.level);
     const areas = areaNames(held);
     const area = (piece ? areas.find((a) => knowsArea(piece.cue, a)) : areas[0]) ?? null;
-    const now = { cue: piece?.cue.id ?? null, name: piece?.cue.name ?? "", area, areas, battle: combat };
+    const now = { cue: piece?.cue.id ?? null, name: piece?.cue.name ?? "", stems: levelStems(opts.music, cur.level), area, areas, battle: combat };
     const key = JSON.stringify([cur.level.id, now]);
     const restarted = musicRestarted;
     musicRestarted = false;

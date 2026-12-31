@@ -9,7 +9,7 @@ import { MAX_SOUND_BYTES, MAX_SOUNDS, soundBytes, soundDataUrl, type SoundDef } 
 function studio(over: Partial<Project> = {}): Project {
   const cue = layeredCue("my-music");
   return {
-    assets: cue.stems.map((s) => ({ id: `asset-${s.id}`, file: s.assetId })),
+    assets: cue.stems.map((s) => ({ id: `asset-${s.id}`, file: s.assetId! })),
     cues: [{ ...cue, stems: cue.stems.map((s) => ({ ...s, assetId: `asset-${s.id}` })) }], ...over,
   };
 }

@@ -51,7 +51,7 @@ async function setup(levels: Level[] = [level("A"), level("B")], music: ProjectM
 
 it("the first level, after its levelchange", async () => {
   const { s, events, order } = await setup();
-  expect(events).toEqual([{ levelId: "A", turn: 0, cue: "a", name: "My music", area: null, areas: [], battle: false, restarted: false }]);
+  expect(events).toEqual([{ levelId: "A", turn: 0, cue: "a", name: "My music", stems: null, area: null, areas: [], battle: false, restarted: false }]);
   expect(order).toEqual(["levelchange", "music"]);
   s.destroy();
 });
@@ -197,4 +197,12 @@ it("load() refuses bad music options", async () => {
   const container = {} as HTMLElement;
   await expect(load({} as never, { container, music: 1 as never })).rejects.toThrow("Roguelike.load: music must be true or false (got number)");
   for (const bad of ["1", NaN, null]) await expect(load({} as never, { container, musicVolume: bad as never })).rejects.toThrow(/musicVolume must be a number from 0 to 1/);
+});
+
+it("says what a level plays of its piece, and goes by the areas of the whole piece", async () => {
+  const picked = { ...level("A"), musicPick: { cue: "a", stems: ["a2", "gone"] } };
+  const { s, events, north } = await setup([picked]);
+  await north(3);
+  expect(events.map((e) => [e.cue, e.stems, e.area])).toContainEqual(["a", ["a2"], "1"]);
+  s.destroy();
 });

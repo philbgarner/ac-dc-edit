@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { HINT_RATE, mixHints, sketchSound, type SoundSketch } from "./mixHints";
-import { layeredCue } from "./testing/studioCue";
+import { layeredCue, liveCue } from "./testing/studioCue";
 
 /** 4 s is two bars of the test piece. `on`: the share of each second that it sounds. */
 const tone = (hz: number, level: number, { seconds = 4, on = 1 } = {}): SoundSketch =>
@@ -40,4 +40,13 @@ it("a part that doesn't fit whole bars", () => {
   expect(at(4.05)).toEqual([]); // an mp3
   expect(at(4.5)).toEqual(["a1 is 0.50 s longer than 2 bars, so it is cut off where it repeats."]);
   expect(at(1.7)).toEqual(["a1 is 0.30 s shorter than 1 bar, so it has a gap where it repeats."]);
+});
+
+it("goes by the bars of a composition", () => {
+  const cue = liveCue();
+  // Two loud ones in one: too loud only when they share a bar.
+  const mix = (bars: number[]) => ({ cue: { ...cue, stems: cue.stems.map((s) => (s.composition ? { ...s, composition: { bars: 2, tracks: [{ stem: "pad", volume: 1, bars: [0] }, { stem: "tune", volume: 1, bars }] } } : s)) } });
+  const loud = sounds({ pad: tone(500, 0.9), tune: tone(500, 0.9), a1: tone(700, 0.1) });
+  expect(mixHints(mix([1]), ["1", "2"], false, loud)).toEqual([]);
+  expect(mixHints(mix([0]), ["1", "2"], false, loud)).toEqual([expect.stringMatching(/^Too loud together/)]);
 });

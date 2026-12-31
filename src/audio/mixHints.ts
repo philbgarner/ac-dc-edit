@@ -2,8 +2,8 @@
  * What may go wrong when a piece's layers are heard together: too loud, two basses at once, a part that doesn't fit the
  * bars. Hints for the Dungeon window, which should rather miss something than cry wolf. Pure: samples in, text out.
  */
-import { fitLength, type Grid } from "undersong";
-import { heardStems, type MusicCue } from "../model/music";
+import { barSeconds, fitLength, type Grid } from "undersong";
+import { heardParts, heardStems, type MusicCue } from "../model/music";
 
 /** Samples a second that a sound is looked at in. Enough for its peaks and its bass. */
 export const HINT_RATE = 22050;
@@ -47,18 +47,32 @@ export function sketchSound(channels: readonly Float32Array[], duration: number)
   return { duration, samples, bass };
 }
 
-interface Part { sketch: SoundSketch; volume: number }
+/** `bars`: those it is heard in, out of `of`, in a composition. */
+interface Part { sketch: SoundSketch; volume: number; bars?: readonly number[]; of?: number }
 
 /** `length` steps of a part that repeats every `loop` steps, silent where its file is shorter. */
 const at = (data: Float32Array, i: number, loop: number) => data[i % loop] ?? 0;
+
+/** Seconds until a part repeats: its sound, or the composition it is in. */
+const loopSeconds = (grid: Grid, p: Part) => (p.of ? p.of * barSeconds(grid) : fitLength(grid, p.sketch.duration).seconds);
+
+/** Is a part heard at step `i`, of which there are `rate` a second? */
+function heardAt(grid: Grid, { bars, of }: Part, rate: number): (i: number) => boolean {
+  if (!bars || !of || bars.length >= of) return () => true;
+  const on = new Set(bars), bar = barSeconds(grid) * rate;
+  return (i) => on.has(Math.floor(i / bar + 1e-6) % of);
+}
 
 /** How far these go over full volume together, in dB; 0 = not enough to hear. */
 export function tooLoud(grid: Grid, parts: readonly Part[]): number {
   const step = Math.round(MOMENT * HINT_RATE);
   const loops = parts.map((p) => Math.round(fitLength(grid, p.sketch.duration).seconds * HINT_RATE));
-  const length = Math.max(0, ...loops);
+  const length = Math.max(0, ...parts.map((p) => Math.round(loopSeconds(grid, p) * HINT_RATE)));
   const mix = new Float32Array(length);
-  parts.forEach(({ sketch, volume }, n) => { for (let i = 0; i < length; i++) mix[i] += at(sketch.samples, i, loops[n]) * volume; });
+  parts.forEach((part, n) => {
+    const { sketch, volume } = part, heard = heardAt(grid, part, HINT_RATE);
+    for (let i = 0; i < length; i++) if (heard(i)) mix[i] += at(sketch.samples, i, loops[n]) * volume;
+  });
   let peak = 0, over = 0, moments = 0;
   for (let from = 0; from < length; from += step, moments++) {
     let most = 0;
@@ -72,10 +86,10 @@ export function tooLoud(grid: Grid, parts: readonly Part[]): number {
 /** Do these two layers both hold a bass, at the same time? */
 export function bassesClash(grid: Grid, a: readonly Part[], b: readonly Part[]): boolean {
   const loopOf = (p: Part) => Math.max(1, Math.round(fitLength(grid, p.sketch.duration).seconds / MOMENT));
-  const length = Math.max(0, ...[...a, ...b].map(loopOf));
+  const length = Math.max(0, ...[...a, ...b].map((p) => Math.round(loopSeconds(grid, p) / MOMENT)));
   const levels = (parts: readonly Part[]) => {
-    const loops = parts.map(loopOf);
-    return Array.from({ length }, (_, i) => Math.sqrt(parts.reduce((sum, p, n) => sum + at(p.sketch.bass, i, loops[n]) * p.volume ** 2, 0)));
+    const loops = parts.map(loopOf), heard = parts.map((p) => heardAt(grid, p, 1 / MOMENT));
+    return Array.from({ length }, (_, i) => Math.sqrt(parts.reduce((sum, p, n) => sum + (heard[n](i) ? at(p.sketch.bass, i, loops[n]) * p.volume ** 2 : 0), 0)));
   };
   const [one, two] = [levels(a), levels(b)];
   let either = 0, both = 0;
@@ -90,9 +104,11 @@ export function bassesClash(grid: Grid, a: readonly Part[], b: readonly Part[]):
 /** The hints for these areas together, and with the fight when `battle`. A sound without a sketch is left out. */
 export function mixHints(piece: MusicCue, areas: readonly string[], battle: boolean, sketches: ReadonlyMap<string, SoundSketch>): string[] {
   const { cue } = piece;
-  const partsOf = (stems: ReadonlyMap<string, number>) => [...stems].flatMap(([id, volume]) => {
-    const sketch = sketches.get(cue.stems.find((s) => s.id === id)!.assetId);
-    return sketch ? [{ sketch, volume }] : [];
+  const sketchOf = (id: string) => sketches.get(cue.stems.find((s) => s.id === id)?.assetId ?? "");
+  const all = heardParts(piece, { areas, battle }).concat(heardParts(piece, { areas, battle: false }));
+  const partsOf = (stems: ReadonlyMap<string, number>) => [...stems].flatMap(([id, volume]): Part[] => {
+    const sketch = sketchOf(id), part = all.find((p) => p.stem === id);
+    return sketch ? [{ sketch, volume, ...(part?.bars ? { bars: part.bars, of: part.of } : {}) }] : [];
   });
   const out: string[] = [];
   const base = heardStems(piece, { areas: [], battle: false });
@@ -119,7 +135,7 @@ export function mixHints(piece: MusicCue, areas: readonly string[], battle: bool
   }));
 
   for (const s of cue.stems) {
-    const sketch = fight.has(s.id) || alone.has(s.id) ? sketches.get(s.assetId) : undefined;
+    const sketch = fight.has(s.id) || alone.has(s.id) ? sketchOf(s.id) : undefined;
     if (!sketch) continue;
     const { bars, offBy } = fitLength(cue, sketch.duration);
     if (Math.abs(offBy) > OFF_BY) out.push(`${s.name} is ${Math.abs(offBy).toFixed(2)} s ${offBy > 0 ? "longer" : "shorter"} than ${bars} bar${bars === 1 ? "" : "s"}, so it ${offBy > 0 ? "is cut off" : "has a gap"} where it repeats.`);

@@ -1132,6 +1132,8 @@ export type MusicEvent = At & {
   cue: string | null
   /** The piece's name; "" with no piece. */
   name: string
+  /** What plays of the piece: the ids of its stems and compositions; null: all of it, as it was made. */
+  stems: string[] | null
   /** The music area on top: the last one entered that the piece knows. With no piece, the last one entered. */
   area: string | null
   /** Every music area the party is in, the last one entered first. */

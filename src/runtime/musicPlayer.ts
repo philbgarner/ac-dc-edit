@@ -6,13 +6,13 @@
  * same bar with nothing in between. engine.reset() isn't used: it drops to the first state at once.
  */
 import { createEngine, type Engine } from "undersong";
-import { hasLatch, heldOf, MUSIC_EVENTS, playableCue, stemSounds, type MusicCue } from "../model/music";
+import { hasLatch, heldOf, MUSIC_EVENTS, pickedCue, playableCue, stemSounds, type MusicCue } from "../model/music";
 
 /** Seconds from one piece to another, or to silence. */
 export const MUSIC_FADE = 2;
 
-/** `areas`: all the party is in, the last one entered first. */
-export interface MusicTarget { cue: string | null; areas: readonly string[]; battle: boolean; restarted?: boolean }
+/** `stems`: what plays of the piece, null or absent = all of it. `areas`: all the party is in, the last one entered first. */
+export interface MusicTarget { cue: string | null; stems?: readonly string[] | null; areas: readonly string[]; battle: boolean; restarted?: boolean }
 
 export interface MusicPlayerOptions {
   context: AudioContext;
@@ -52,6 +52,8 @@ export function musicEvents(from: Held, to: Held): [event: string, id: string][]
 /** A piece that plays, or that waits for the context to run. */
 interface Deck {
   id: string;
+  /** What plays of the piece. */
+  stems: string;
   sounds: string[];
   engine: Engine;
   gain: GainNode;
@@ -73,7 +75,7 @@ export function createMusicPlayer(options: MusicPlayerOptions): MusicPlayer {
   const leaving = new Set<Deck>();
   let wanted: MusicTarget = { cue: null, areas: [], battle: false };
   let deck: Deck | null = null;
-  let loading: { id: string; sounds: string[] } | null = null;
+  let loading: { id: string; stems: string; sounds: string[] } | null = null;
   let disposed = false;
 
   function buffer(name: string): Promise<AudioBuffer> {
@@ -152,17 +154,32 @@ export function createMusicPlayer(options: MusicPlayerOptions): MusicPlayer {
     dropBuffers();
   }
 
-  async function open(piece: MusicCue) {
-    const job = { id: piece.cue.id, sounds: stemSounds(piece) };
+  /** Take other stems of the piece that plays. It goes on where it is, so the beat is kept. */
+  function repick(d: Deck, piece: MusicCue, stems: string, loaded: readonly (readonly [string, AudioBuffer | null])[]) {
+    const cue = playableCue(piece);
+    const known = new Set(d.sounds);
+    // Decoded already, so the engine has it before the next sound: no need to wait.
+    for (const [name, b] of loaded) if (b && !known.has(name)) void d.engine.setAudio(name, b).catch(() => {});
+    d.engine.setCue(cue);
+    Object.assign(d, { piece, stems, latch: hasLatch(cue), sounds: stemSounds(piece) });
+    loading = null;
+    follow(d, wanted);
+    for (const name of known) if (!d.sounds.includes(name)) d.engine.removeAudio(name);
+    dropBuffers();
+  }
+
+  async function open(piece: MusicCue, stems: string, carryOn: Deck | null) {
+    const job = { id: piece.cue.id, stems, sounds: stemSounds(piece) };
     loading = job;
     const latest = () => !disposed && loading === job;
     const loaded = await Promise.all(job.sounds.map(async (name) => [name, await load(name)] as const));
     if (!latest()) return;
+    if (carryOn && deck === carryOn) return repick(carryOn, piece, stems, loaded);
     if (!loaded.some(([, b]) => b)) return silence();
     const cue = playableCue(piece);
     const gain = context.createGain();
     gain.connect(output);
-    const next: Deck = { id: job.id, sounds: job.sounds, piece, latch: hasLatch(cue), held: { areas: [], battle: false }, engine: makeEngine({ context, destination: gain }), gain, started: false, fadeIn: null };
+    const next: Deck = { id: job.id, stems, sounds: job.sounds, piece, latch: hasLatch(cue), held: { areas: [], battle: false }, engine: makeEngine({ context, destination: gain }), gain, started: false, fadeIn: null };
     try {
       next.engine.setCue(cue);
       await Promise.all(loaded.map(([name, b]) => b && next.engine.setAudio(name, b)));
@@ -191,16 +208,18 @@ export function createMusicPlayer(options: MusicPlayerOptions): MusicPlayer {
   function play(target: MusicTarget) {
     if (disposed) return;
     wanted = { ...target };
-    const piece = target.cue === null ? undefined : options.cue(target.cue);
-    if (!piece) return silence();
+    const whole = target.cue === null ? undefined : options.cue(target.cue);
+    if (!whole) return silence();
+    const stems = JSON.stringify(target.stems?.length ? target.stems : null);
     // It uses `wanted` when it is ready. First, as a fresh copy of the piece that plays may be on its way.
-    if (loading?.id === target.cue) return;
-    if (deck?.id === target.cue && !(target.restarted && deck.latch)) {
+    if (loading?.id === target.cue && loading.stems === stems) return;
+    const carryOn = deck?.id === target.cue && !(target.restarted && deck.latch) ? deck : null;
+    if (carryOn?.stems === stems) {
       loading = null;
       dropBuffers();
-      return follow(deck, target);
+      return follow(carryOn, target);
     }
-    open(piece).catch((e: unknown) => console.warn("Roguelike: couldn't play the music", e));
+    open(pickedCue(whole, target.stems), stems, carryOn).catch((e: unknown) => console.warn("Roguelike: couldn't play the music", e));
   }
 
   return {

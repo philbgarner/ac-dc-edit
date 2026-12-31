@@ -29,7 +29,7 @@ function setup(pieces: MusicCue[] = [{ cue: layeredCue("a"), battle: "s4" }, { c
       const e = { log: [] as string[], reset: vi.fn(), gain: o.destination as FakeNode, disposed: false, audio: [] as string[] };
       engines.push(e);
       return {
-        setCue: (c: Cue) => { e.log.push(`cue ${c.id}`); }, setAudio: async (name: string) => { e.audio.push(name); },
+        setCue: (c: Cue) => { e.log.push(`cue ${c.id}`); }, setAudio: async (name: string) => { e.audio.push(name); }, removeAudio: (name: string) => { e.audio.splice(e.audio.indexOf(name), 1); },
         start: () => { e.log.push("start"); }, reset: e.reset, dispose: () => { e.disposed = true; },
         send: (on: string, id: string) => { e.log.push(id ? `${on} ${id}` : on); },
       } as unknown as Engine;
@@ -299,4 +299,35 @@ it("with the real engine, layers add up, and heardStems says the same", async ()
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+describe("other stems of the same piece", () => {
+  const only = (stems: string[] | null, areas: string | null = null): MusicTarget => ({ ...at("a", areas), stems });
+
+  it("the piece goes on where it is, with only the sounds it needs", async () => {
+    const { player, engines, sent } = setup();
+    player.play(only(["pad"], "1"));
+    await settle();
+    expect(engines[0].audio).toEqual(["pad.ogg"]);
+    expect(await sent(only(["pad", "a2"], "2"))).toEqual(["cue a", "enter 2", "leave 1"]);
+    expect(engines).toHaveLength(1);
+    expect(engines[0].audio).toEqual(["pad.ogg", "a2.ogg"]);
+    expect(await sent(only(["pad", "a2"], "2"))).toEqual([]);
+    await sent(only(["a2"], "2"));
+    expect(engines[0].audio).toEqual(["a2.ogg"]);
+    await sent(only(null, "2"));
+    expect(engines[0].audio).toHaveLength(5);
+  });
+
+  it("the last choice counts while an earlier one still loads", async () => {
+    const { player, engines, hold, sent } = setup();
+    player.play(only(["pad"]));
+    await settle();
+    const open = hold();
+    player.play(only(["a1"], "1"));
+    player.play(only(["a2"], "2"));
+    open();
+    expect(await sent(only(["a2"], "2"))).toEqual(["cue a", "enter 2"]);
+    expect(engines[0].audio).toEqual(["a2.ogg"]);
+  });
 });

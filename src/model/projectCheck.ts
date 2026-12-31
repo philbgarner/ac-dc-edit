@@ -6,7 +6,7 @@
  * Only rock, locked doors and illusory walls that never open are in the way.
  */
 import type { CellRef, Level, Link, PlacedObject, Project } from "./types";
-import { knowsArea, levelCue, musicOf, stemSounds } from "./music";
+import { knowsArea, levelCue, levelPiece, musicOf, stemSounds } from "./music";
 import { isSoundFileName, missingSounds, sfxSoundNames, soundData } from "./sound";
 import { itemIdsOf } from "./items";
 import { normaliseDialogue } from "./dialogue";
@@ -257,6 +257,9 @@ export function checkProject(project: Pick<Project, "levels" | "items" | "sounds
     if (typeof level.music === "string" && !project.music?.cues.some((m) => m.cue.id === level.music)) {
       add("warning", "Its music was deleted, so it plays the project's default.");
     }
+    const whole = levelPiece(project.music, level), pick = level.musicPick;
+    const lost = whole && pick?.cue === whole.cue.id ? pick.stems.filter((id) => !whole.cue.stems.some((s) => s.id === id)) : [];
+    if (whole && lost.length) add("warning", `Its music "${whole.cue.name}" no longer has ${lost.map((id) => `"${id}"`).join(", ")}, which this level picked. Look at the ticks in the Level tab.`);
     const piece = levelCue(project.music, level);
     const noArea = (name: string) =>
       (piece && name && !knowsArea(piece.cue, name) ? `Music area "${name}" isn't in "${piece.cue.name}", so it changes nothing.` : "");

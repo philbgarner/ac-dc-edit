@@ -43,6 +43,10 @@ studio (https://philbgarner.github.io/undersong/).
   if the state is still there. Audio files that only this piece uses are overwritten; others get a number.
 - **Delete** also deletes the sound files that nothing else uses. Levels that chose the piece play the default.
 
+**Compositions.** The studio can put stems together into a composition, which plays them bar by bar. It is played live,
+so a stem of a music area is heard in it only while the party is there. A level can play only some of a piece's
+compositions and stems (section 4.6d).
+
 Pieces and the default aren't part of undo. What a level, room or trigger chose is.
 
 **Sound files.** The files in the project, with their size and how many places use them (events, objects, spoken lines,

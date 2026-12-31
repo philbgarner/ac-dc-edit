@@ -1,7 +1,7 @@
 import type { EditorStore } from "../../model/store";
 import type { AtlasBundle } from "../../engine/placeholderAtlas";
 import { levelFluidLook, mergeFluidLook } from "../../model/fluids";
-import { levelCue } from "../../model/music";
+import { levelPiece, levelStems, stemChoices, type StemChoice } from "../../model/music";
 import { DEFAULT_MAX_STEP, MAX_MAX_STEP } from "../../model/maxStep";
 import { SURFACE_ROWS } from "../../model/levelSettings";
 import { isSectionOpen } from "../../model/layoutPrefs";
@@ -18,13 +18,21 @@ import DefaultTextureSelect from "./DefaultTextureSelect";
 import SkyPanel from "./SkyPanel";
 import base from "../../styles/base.module.css";
 
+/** What to know about a stem before ticking it. */
+function noteOf({ composition, areas, within }: StemChoice): string {
+  const notes = [composition && "composition", areas.length > 0 && `in area ${areas.join(", ")}`, within.length > 0 && "already in the composition"].filter(Boolean);
+  return notes.length ? ` (${notes.join("; ")})` : "";
+}
+
 /** The active level's own settings: depth, background, default textures and how the fluids look on it. */
 export default function LevelSettingsPanel({ store, atlas }: { store: EditorStore; atlas: AtlasBundle | null }) {
   const level = store.level;
   const autoDepth = store.project.levels.findIndex((l) => l.id === level.id) + 1 || 1;
   const depth = levelDepth(store.project.levels, level.id);
   const pieces = store.project.music?.cues ?? [];
-  const defaultPiece = levelCue(store.project.music, {});
+  const defaultPiece = levelPiece(store.project.music, {});
+  const piece = levelPiece(store.project.music, level);
+  const picked = levelStems(store.project.music, level) ?? [];
   // One that was deleted plays the default.
   const chosen = pieces.find((m) => m.cue.id === level.music);
   const changedLooks = store.fluids.filter((t) => levelFluidLook(level, t.id)).length;
@@ -72,6 +80,23 @@ export default function LevelSettingsPanel({ store, atlas }: { store: EditorStor
           onChange={(v) => store.setLevelMusic(level.id, v === "silence" ? null : v === "default" ? undefined : v.slice("cue:".length))}
         />
       </Row>
+      {piece && piece.cue.stems.length > 1 && (
+        <Section title="What plays" summary={picked.length ? `${picked.length} picked` : "all, as made"} open={isSectionOpen(store.layout, "level.stems")} onToggle={(open) => store.setSectionOpen("level.stems", open)}>
+          <div className={base.help}>
+            Tick compositions, single tracks or any mix of them. With no tick the piece plays as it was made in the studio. What belongs to a music area is still heard only there.
+          </div>
+          {stemChoices(piece, picked).map((s) => (
+            <div key={s.id}>
+              <Checkbox
+                checked={picked.includes(s.id)} label={<>{s.name}<span className={base.muted}>{noteOf(s)}</span></>}
+                title={`Play "${s.name}" on "${level.name}"${s.areas.length ? `, while the party is in music area ${s.areas.join(" or ")}` : ""}${s.within.length ? `. ${s.within.join(" and ")} plays it already, so it isn't heard a second time` : ""}`}
+                onChange={(on) => store.setLevelStems(level.id, on ? [...picked, s.id] : picked.filter((id) => id !== s.id))}
+              />
+            </div>
+          ))}
+          <button disabled={!picked.length} onClick={() => store.setLevelStems(level.id, [])} title="Play the piece as it was made">Clear ticks</button>
+        </Section>
+      )}
       <SkyPanel store={store} />
       {SURFACE_ROWS.map(({ key, label }) => (
         <DefaultTextureSelect

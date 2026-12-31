@@ -39,7 +39,7 @@ menuButton.onclick = () => { game.playSfx("click.ogg"); openMenu(); };
 
 ### `music`
 
-*Payload:* `levelId, turn, cue, name, area, areas, battle, restarted`
+*Payload:* `levelId, turn, cue, name, stems, area, areas, battle, restarted`
 
 What music the party should hear. It fires on every level (also the first), after its `levelchange`, and then only when
 something in it changes: after the `turn` that walks into or out of a music area, or after the `encounter` that starts
@@ -48,6 +48,8 @@ get the first one.
 
 - `cue`: the level's piece (an id in `game.bundle.music.cues`), or `null`: Silence, or no default. `name` is its name in
   the editor, `""` with no piece.
+- `stems`: what the level plays of the piece, as ids of its `cue.stems` (compositions are among them), or `null`: all
+  of it, as it was made. undersong's `chooseStems(cue, stems)` gives the piece with only those.
 - `areas`: every music area the party is in, by name, the last one entered first. Their layers add up (**Music** below).
 - `area`: the one on top, for a player that knows only one: the last one entered that the piece knows. With no piece,
   the last one entered. `null` = none.
@@ -65,6 +67,8 @@ checkpoint, as it follows from where the party stands: after a restore the areas
   piece made of whole loops switches instead: the last area entered plays, and a fight over any area.
 - With `battleAlone` on a `MusicCue` a fight silences the areas' layers until it is over. A fight changes nothing in a
   piece without battle music.
+- A level can play only some of a piece's compositions and stems (`stems` above). To a level that plays others of the
+  same piece, the music goes on in time.
 - The same piece carries on unbroken from level to level. Another one fades in over 2 seconds as the old one fades out;
   from silence, a piece starts at full volume.
 - Going back carries on too, in the new state. A piece with a rule that has no end (`off`) starts over, as such a state

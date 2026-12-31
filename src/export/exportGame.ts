@@ -20,7 +20,7 @@ import { clampHurtThreshold } from "../model/partySprite";
 import { normaliseDeathEffect, type DeathEffect } from "../model/deathEffects";
 import { cleanTint } from "../model/tint";
 import { normaliseEffects, type SpriteEffect } from "../model/spriteEffects";
-import { usedMusic, type ProjectMusic } from "../model/music";
+import { usedMusic, type MusicPick, type ProjectMusic } from "../model/music";
 import type { ProjectSfx } from "../model/sfx";
 import { soundBytes, soundUses } from "../model/sound";
 import { levelSky, pngDataUrlBytes, SKY_FACES, skyFileName, type SkyDef } from "../model/sky";
@@ -42,7 +42,7 @@ import { DEFAULT_CEIL, DEFAULT_FLOOR, DEFAULT_WALL, itemBrushesFor, type AtlasBu
  * So is `graphics.cornerShading` (0..1, absent = 0).
  * `graphics.mipmaps` (boolean, absent = off), `graphics.underwater` (0..1, absent = 1) and `graphics.underwaterSway`
  * (boolean, absent = on) are optional with no version bump; older runtimes ignore them.
- * `Roguelike.graph`, `Roguelike.hideOuterWalls`, `Roguelike.rain`, `Roguelike.maxStep`, `Roguelike.music`, `coins`,
+ * `Roguelike.graph`, `Roguelike.hideOuterWalls`, `Roguelike.rain`, `Roguelike.maxStep`, `Roguelike.music`, `Roguelike.musicPick`, `coins`,
  * `sfx`, `music` and the `water` (starting water, absent = dry) and `topH` (rock top heights, absent = automatic) cell layers are optional with no version bump.
  */
 export const GAME_EXPORT_VERSION = 11;
@@ -83,6 +83,8 @@ export interface RoguelikeLevelExt {
   maxStep?: number;
   /** The piece of music it plays (an id in GameExport.music), null = Silence. Absent = the default one, and in older exports. */
   music?: string | null;
+  /** What plays of that piece: `cue` is its id, `stems` the ids of stems and compositions. Absent = all of it, and in older exports. */
+  musicPick?: MusicPick;
 }
 
 export interface GameExport {
@@ -232,6 +234,7 @@ async function exportLevel(project: Project, level: Level, atlas?: AtlasBundle):
         ...(level.rain ? { rain: { ...level.rain } } : {}),
         ...(level.maxStep !== undefined ? { maxStep: level.maxStep } : {}),
         ...(level.music !== undefined ? { music: level.music } : {}),
+        ...(level.musicPick ? { musicPick: structuredClone(level.musicPick) } : {}),
       },
     };
   } finally {

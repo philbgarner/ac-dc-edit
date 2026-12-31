@@ -15,7 +15,7 @@ import { normaliseEffects } from "./spriteEffects";
 import { canHaveDeathEffect, normaliseDeathEffect } from "./deathEffects";
 import { normaliseDialogue } from "./dialogue";
 import { normaliseLevelGraph } from "./roomGraph";
-import { normaliseLevelMusic, normaliseMusic } from "./music";
+import { normaliseLevelMusic, normaliseMusic, normaliseMusicPick } from "./music";
 import { normaliseObjectSounds, normaliseProjectSfx } from "./sfx";
 import { normaliseSounds } from "./sound";
 import { levelSky, normaliseSkies, normaliseSkyWalls } from "./sky";
@@ -488,7 +488,7 @@ export function deserializeProject(data: SerializedProject): Project {
       // Per-link trigger events: the trigger's old Event moves onto its links (unversioned).
       const { objects, links } = migrateLinkEvents(dropRemovedTraps({ objects: migrateObjects(l.objects), links: l.links ?? [] }));
       // A depth override is kept only when it's an integer 1..99 (absent = the level's position).
-      const { depth, defaultTextures, background, ambientLight, palette, fluidLooks, graph, skyId, skyWalls, hideOuterWalls, rain, maxStep, music: rawLevelMusic, ...level } = l;
+      const { depth, defaultTextures, background, ambientLight, palette, fluidLooks, graph, skyId, skyWalls, hideOuterWalls, rain, maxStep, music: rawLevelMusic, musicPick: rawMusicPick, ...level } = l;
       const dt = normaliseDefaultTextures(defaultTextures);
       const bg = normaliseBackground(background);
       // The colour palette (optional, unversioned): cleaned, or dropped when invalid so levelPalette falls back to VGA 16.
@@ -498,6 +498,7 @@ export function deserializeProject(data: SerializedProject): Project {
       // The generated room graph (optional, unversioned): cleaned, pruned to the level's rooms, dropped when nothing valid is left.
       const g = normaliseLevelGraph(graph, new Set(Object.keys(l.rooms ?? {}).map(Number)));
       const levelMusic = normaliseLevelMusic(rawLevelMusic, music);
+      const musicPick = normaliseMusicPick(rawMusicPick, music);
       return {
         ...level, cells, objects, links, ...(isLevelDepth(depth) ? { depth } : {}), ...(dt ? { defaultTextures: dt } : {}), ...(bg ? { background: bg } : {}),
         ...(clampAmbient(ambientLight) !== undefined ? { ambientLight: clampAmbient(ambientLight) } : {}),
@@ -506,6 +507,7 @@ export function deserializeProject(data: SerializedProject): Project {
         ...(hideOuterWalls === true ? { hideOuterWalls } : {}), ...(normaliseRain(rain) ? { rain: normaliseRain(rain) } : {}),
         ...(normaliseMaxStep(maxStep) !== undefined ? { maxStep: normaliseMaxStep(maxStep) } : {}),
         ...(levelMusic !== undefined ? { music: levelMusic } : {}),
+        ...(musicPick ? { musicPick } : {}),
       };
     }),
   };

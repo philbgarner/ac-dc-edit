@@ -117,6 +117,8 @@ have none, so every monster is removed at once as before; an older editor keeps 
 are silent until something is assigned. So are the project's `music`, a level's and a room's: `normaliseMusic` drops a
 piece that undersong can't play, and a level's choice of a piece that isn't there. A level file carries `props.sounds`
 and the choices of music, but no sound files and no pieces; an unknown piece becomes the default.
+`Level.musicPick` (what a level plays of its piece) loses the stems that the piece doesn't have, and goes when none is
+left.
 
 A monster's `props.attackEvery` (section 7.5 "Cadence") is optional, with no version bump: on load a monster without it
 whose `speed` is above 1 gets the same number, so it stays slow at both. An older editor ignores it.

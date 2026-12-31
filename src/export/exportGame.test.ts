@@ -257,12 +257,14 @@ describe("sounds in the export", () => {
     const [a, b, c] = [{ cue: only("a", "a.ogg"), credits: " By Ann\n" }, { cue: only("b", "b.ogg"), credits: "By Ann", battle: "s4" }, { cue: only("c", "c.ogg"), credits: "By Cee" }];
     p.music = { cues: [a, b, c], defaultCue: "a" };
     p.levels[1].music = "b";
+    p.levels[0].musicPick = { cue: "a", stems: ["pad"] };
     p.levels[2].music = null;
     expect([...soundFilesFor(p).keys()]).toEqual(["a.ogg", "b.ogg"]);
     const game = parseGameExport(viaJson(await exportGame(p)));
     expect(game.music).toEqual({ cues: [a, b], defaultCue: "a" });
     expect(game.credits!.slice(1)).toEqual(["By Ann"]);
     expect([...levelsFromExport(game).values()].map((l) => l.music)).toEqual([undefined, "b", null]);
+    expect([...levelsFromExport(game).values()].map((l) => l.musicPick)).toEqual([{ cue: "a", stems: ["pad"] }, undefined, undefined]);
   });
   it("carries the sound effects, and the files that only they use", async () => {
     const p = createProject();

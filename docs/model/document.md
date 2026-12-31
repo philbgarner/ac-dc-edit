@@ -98,6 +98,7 @@ interface Level {
   rain?: { amount: number; speed: number; colour: string }; // rain over open sky cells: drops per cell (1–100), cells per second (1–100), `#rrggbb`; absent = none; cleaned on load
   maxStep?: number;        // largest floor height difference (floor steps, 0–128, up or down) the party, monsters and NPCs can walk across; furniture can't be pushed up more; absent = no limit; cleaned on load
   music?: string | null;   // the piece it plays: an id in Project.music, null = Silence, absent = the default
+  musicPick?: { cue: string; stems: string[] }; // what plays of it: stem ids; absent = all
 }
 
 interface CellLayers {

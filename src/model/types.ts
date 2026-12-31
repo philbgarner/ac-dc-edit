@@ -4,7 +4,7 @@ import type { DamageType } from "./damage";
 import type { RotationChoice } from "./cellRotation";
 import type { FluidLook, FluidTypeDef } from "./fluids";
 import type { ProjectSfx } from "./sfx";
-import type { ProjectMusic } from "./music";
+import type { MusicPick, ProjectMusic } from "./music";
 import type { SkyDef } from "./sky";
 import type { SoundDef } from "./sound";
 import type { SpriteEffect } from "./spriteEffects";
@@ -224,6 +224,8 @@ export interface Level {
   maxStep?: number;
   /** The piece of music it plays: an id in Project.music, null = Silence, absent = the project's default. Cleaned on load. */
   music?: string | null;
+  /** What plays of that piece, for a level that doesn't want all of it. Absent = as it was made. Cleaned on load. */
+  musicPick?: MusicPick;
 }
 
 export interface LevelDefaultTextures {

@@ -17,7 +17,7 @@ import { normaliseFluidLooks, normaliseFluids } from "../model/fluids";
 import type { Location } from "./session";
 import { normaliseDeathEffect } from "../model/deathEffects";
 import { normaliseLevelGraph } from "../model/roomGraph";
-import { normaliseLevelMusic, normaliseMusic } from "../model/music";
+import { normaliseLevelMusic, normaliseMusic, normaliseMusicPick } from "../model/music";
 import { normaliseProjectSfx } from "../model/sfx";
 import { cleanSkies, isSkyFileName, levelSky, normaliseSkyWalls } from "../model/sky";
 import { clampHurtThreshold, partySpriteConfigOf, type PartySpriteConfig } from "../model/partySprite";
@@ -146,6 +146,7 @@ export function levelsFromExport(bundle: GameExport): Map<string, Level> {
       ...(normaliseRain(s.rain) ? { rain: normaliseRain(s.rain) } : {}),
       ...(normaliseMaxStep(s.maxStep) !== undefined ? { maxStep: normaliseMaxStep(s.maxStep) } : {}),
       ...(normaliseLevelMusic(s.music, bundle.music) !== undefined ? { music: normaliseLevelMusic(s.music, bundle.music) } : {}),
+      ...(normaliseMusicPick(s.musicPick, bundle.music) ? { musicPick: normaliseMusicPick(s.musicPick, bundle.music) } : {}),
     });
   });
   return out;

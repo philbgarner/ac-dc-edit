@@ -65,7 +65,7 @@ export function planMusicImport(
     if (battle !== undefined && !keeps) notes.push("Choose the battle music again: the new file has no such state");
     return {
       // A fresh id: the studio calls every file "My music" by default.
-      cue: { ...cue, id: replace?.cue.id ?? have.newId(), stems: cue.stems.map((s) => ({ ...s, assetId: names.get(s.assetId) ?? s.assetId })) },
+      cue: { ...cue, id: replace?.cue.id ?? have.newId(), stems: cue.stems.map((s) => (s.assetId === undefined ? s : { ...s, assetId: names.get(s.assetId) ?? s.assetId })) },
       ...(credits ? { credits } : {}),
       ...(keeps ? { battle } : {}),
       ...(replace?.battleAlone ? { battleAlone: true as const } : {}),

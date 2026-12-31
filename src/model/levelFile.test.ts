@@ -1035,15 +1035,18 @@ describe("music", () => {
   it("a level's choice and its rooms' areas travel; a piece the project doesn't have becomes the default", () => {
     const src = proj();
     src.levels[0].music = "a";
+    src.levels[0].musicPick = { cue: "a", stems: ["a1"] };
     src.levels[0].rooms = { 1: { id: 1, name: "Hall", type: "normal", color: "#000000", music: " 2 " } as never, 2: { id: 2, name: "Cell", type: "normal", color: "#000000", music: 3 } as never };
     const file = through(src, "a");
     const dst = proj();
     const into = (f = file) => applyLevelImport(dst, f, planLevelImport(dst, f)).level;
     expect(into()).not.toHaveProperty("music");
+    expect(into()).not.toHaveProperty("musicPick");
     expect(into().rooms[1].music).toBe("2");
     expect(into().rooms[2]).not.toHaveProperty("music");
     dst.music = { cues: [{ cue: layeredCue("a") }] };
     expect(into().music).toBe("a");
+    expect(into().musicPick).toEqual({ cue: "a", stems: ["a1"] });
     src.levels[0].music = null;
     expect(into(through(src, "a")).music).toBeNull();
   });

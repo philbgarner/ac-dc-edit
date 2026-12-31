@@ -29,3 +29,14 @@ export function loopCue(id = "cue-2"): Cue {
     initial: "base", rules: rules(0.02),
   };
 }
+
+/** A composition of the pad (bar 1 of 2) and of layer "a1", which is heard in it only in area 1. Nothing else plays "tune" and "a1". */
+export function liveCue(id = "cue-3"): Cue {
+  const stems = ["pad", "a1", "tune"].map((s) => ({ id: s, name: s, assetId: `${s}.ogg`, volume: 1 }));
+  return {
+    id, name: "Live", bpm: 120, beatsPerBar: 4, bars: 2,
+    stems: [...stems, { id: "mix", name: "Mix", volume: 1, composition: { bars: 2, tracks: [{ stem: "pad", volume: 0.5, bars: [0] }, { stem: "a1", volume: 0.5, bars: [0, 1], states: ["s1"] }] } }],
+    states: [{ id: "base", name: "Base", mix: { mix: 1 } }, ...AREAS.map((n) => ({ id: `s${n}`, name: `Area ${n}`, mix: (n === "1" ? { a1: 1 } : {}) as MixState["mix"] }))],
+    initial: "base", rules: rules(0.5),
+  };
+}

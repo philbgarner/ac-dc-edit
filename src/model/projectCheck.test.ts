@@ -286,7 +286,7 @@ describe("music", () => {
     put(lv, "fine", "trap", 1, 0, { music: "2" }, "areaTrigger");
     put(lv, "plate", "trap", 1, 0, { music: "8" }, "pressurePlate");
     const cue = layeredCue("a");
-    const sounds = cue.stems.slice(1).map((s) => ({ name: s.assetId, data: "data:audio/ogg;base64,AA==" }));
+    const sounds = cue.stems.slice(1).map((s) => ({ name: s.assetId!, data: "data:audio/ogg;base64,AA==" }));
     const check = (music: ProjectMusic | undefined) => checkProject({ ...project(lv), sounds, music }).filter((p) => /music/i.test(p.message)).map((p) => [p.severity, p.levelId, p.objectId, p.message]);
     expect(check({ cues: [{ cue }], defaultCue: "a" })).toEqual([
       ["warning", null, undefined, 'The project doesn\'t have the sound "pad.ogg" of the music "My music". Fine if your game has the file.'],
@@ -297,6 +297,9 @@ describe("music", () => {
     lv.music = null;
     expect(check({ cues: [{ cue }], defaultCue: "a" })).toHaveLength(1);
     delete lv.music;
+    lv.musicPick = { cue: "a", stems: ["pad", "flute"] };
+    expect(check({ cues: [{ cue }], defaultCue: "a" }).map((p) => p[3])).toContain('Its music "My music" no longer has "flute", which this level picked. Look at the ticks in the Level tab.');
+    delete lv.musicPick;
     expect(check(undefined)).toEqual([]);
   });
 });
