@@ -47,6 +47,10 @@ export function sketchSound(channels: readonly Float32Array[], duration: number)
   return { duration, samples, bass };
 }
 
+/** The sound from `from` seconds on, for a loop that is cut out of a recording. Measured anew, or bass before the cut would ring on in it. */
+const sketchFrom = ({ duration, samples }: SoundSketch, from: number): SoundSketch =>
+  sketchSound([samples.subarray(Math.round(from * HINT_RATE))], Math.max(0, duration - from));
+
 /** `bars`: those it is heard in, out of `of`, in an arrangement. */
 interface Part { sketch: SoundSketch; volume: number; /** The length of its loop in bars, if the piece says it. */ own?: number; bars?: readonly number[]; of?: number }
 
@@ -107,7 +111,14 @@ export function bassesClash(grid: Grid, a: readonly Part[], b: readonly Part[]):
 /** The hints for these areas together, and with the fight when `battle`. A sound without a sketch is left out. */
 export function mixHints(piece: MusicCue, areas: readonly string[], battle: boolean, sketches: ReadonlyMap<string, SoundSketch>): string[] {
   const { cue } = piece;
-  const sketchOf = (id: string) => sketches.get(cue.stems.find((s) => s.id === id)?.assetId ?? "");
+  const cut = new Map<string, SoundSketch>();
+  const sketchOf = (id: string) => {
+    const stem = cue.stems.find((s) => s.id === id), sketch = sketches.get(stem?.assetId ?? "");
+    if (!sketch || !stem?.from) return sketch;
+    const own = cut.get(id) ?? sketchFrom(sketch, stem.from);
+    cut.set(id, own);
+    return own;
+  };
   const all = heardParts(piece, { areas, battle }).concat(heardParts(piece, { areas, battle: false }));
   const partsOf = (stems: ReadonlyMap<string, number>) => [...stems].flatMap(([id, volume]): Part[] => {
     const sketch = sketchOf(id), own = cue.stems.find((s) => s.id === id)?.bars, part = all.find((p) => p.stem === id);

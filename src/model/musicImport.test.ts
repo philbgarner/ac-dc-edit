@@ -1,7 +1,7 @@
 import { packProject, parseProject, serializeProject, unpackProject, type Project } from "undersong";
 import { describe, expect, it } from "vitest";
 import { layeredCue } from "../audio/testing/studioCue";
-import { stemSounds, type MusicCue } from "./music";
+import { normaliseMusic, stemSounds, type MusicCue } from "./music";
 import { planMusicImport, type MusicImport } from "./musicImport";
 import { MAX_SOUND_BYTES, MAX_SOUNDS, soundBytes, soundDataUrl, type SoundDef } from "./sound";
 
@@ -38,6 +38,18 @@ describe("importing with audio", () => {
     expect(stemSounds(r.cues[0])).toEqual(FILES);
     expect(r.missing).toEqual([]);
   });
+  it("loops cut out of one recording share its sound, and stay cut when they are saved", () => {
+    const file = studio();
+    const [cue] = file.cues;
+    const from: Record<string, number> = { a1: 2.5, a2: 6.5 };
+    const stems = cue.stems.map((s) => (from[s.id] ? { ...s, assetId: "asset-pad", from: from[s.id], bars: 2 } : s));
+    const cut = { ...file, cues: [{ ...cue, stems }] };
+    const r = done(planMusicImport(cut, audioOf(cut), have()));
+    expect(stemSounds(r.cues[0])).toEqual(["pad.ogg", "a3.ogg", "a4.ogg"]);
+    const saved = normaliseMusic(JSON.parse(JSON.stringify({ cues: r.cues })))!.cues[0].cue.stems;
+    expect(saved.map((s) => [s.assetId, s.from, s.bars]).slice(0, 3)).toEqual([["pad.ogg", undefined, undefined], ["pad.ogg", 2.5, 2], ["pad.ogg", 6.5, 2]]);
+  });
+
   it("a second file called My music gets an id of its own; the same audio isn't stored twice", () => {
     const file = studio();
     const first = done(planMusicImport(file, audioOf(file), have()));

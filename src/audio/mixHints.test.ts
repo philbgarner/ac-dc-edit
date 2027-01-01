@@ -61,3 +61,14 @@ it("goes by the bars of an arrangement", () => {
   expect(mixHints(mix([1]), ["1", "2"], false, loud)).toEqual([]);
   expect(mixHints(mix([0]), ["1", "2"], false, loud)).toEqual([expect.stringMatching(/^Too loud together/)]);
 });
+
+it("a loop cut out of a recording is judged by its own part", () => {
+  // A recording that is a loud bass for 4 s, then quiet and high for 4 s.
+  const samples = Float32Array.from({ length: 8 * HINT_RATE }, (_, i) => (i < 4 * HINT_RATE ? Math.sin((2 * Math.PI * 60 * i) / HINT_RATE) : 0.1 * Math.sin((2 * Math.PI * 700 * i) / HINT_RATE)));
+  const song = sketchSound([samples], 8);
+  const at = (from: number) => mixHints({ cue: { ...piece.cue, stems: piece.cue.stems.map((s) => (s.id === "a1" || s.id === "a2" ? { ...s, assetId: "song.ogg", from, bars: 2 } : s)) } }, ["1", "2"], false, sounds({ ...quiet, song }));
+  expect(at(0)).toEqual([expect.stringMatching(/^Too loud together/), expect.stringMatching(/^Two basses at once/)]);
+  expect(at(4)).toEqual([]);
+  // 1 s is missing at its end.
+  expect(at(5)).toEqual([expect.stringMatching(/^a1 is 1\.00 s shorter than 2 bars/), expect.stringMatching(/^a2 is 1\.00 s shorter/)]);
+});
