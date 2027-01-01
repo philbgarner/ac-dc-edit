@@ -187,6 +187,7 @@ export default function PreviewMode({ store, atlas, skies }: { store: EditorStor
       bytes: projectMusicBytes(store),
       onMissing: (name) => addLine(`The music's "${name}" couldn't be played (not among the project's sounds?)`),
     });
+    session.on("underwater", (e) => music?.setUnder(e.under));
     session.on("music", (e) => {
       music?.play(e);
       if (store.project.music) addLine(`Music: ${[e.name || "silence", e.stems ? `only ${e.stems.map((id) => store.project.music?.cues.find((m) => m.cue.id === e.cue)?.cue.stems.find((s) => s.id === id)?.name ?? id).join(" + ")}` : "", e.areas.length ? `area ${[...e.areas].reverse().join(" + ")}` : "", e.battle ? "battle" : ""].filter(Boolean).join(", ")}`);

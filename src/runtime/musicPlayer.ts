@@ -6,6 +6,7 @@
  * same bar with nothing in between. engine.reset() isn't used: it drops to the first state at once.
  */
 import { createEngine, type Engine } from "undersong";
+import { createMuffle } from "../audio/muffle";
 import { hasLatch, heldOf, MUSIC_EVENTS, pickedCue, playableCue, stemSounds, type MusicCue } from "../model/music";
 
 /** Seconds from one piece to another, or to silence. */
@@ -27,7 +28,13 @@ export interface MusicPlayerOptions {
   createEngine?: typeof createEngine;
 }
 
-export interface MusicPlayer { play(target: MusicTarget): void; stop(): void; dispose(): void }
+export interface MusicPlayer {
+  play(target: MusicTarget): void;
+  /** The camera is under water, which muffles whatever plays. */
+  setUnder(on: boolean): void;
+  stop(): void;
+  dispose(): void;
+}
 
 /** What the engine holds. `areas`: the oldest first. */
 interface Held { areas: string[]; battle: boolean }
@@ -67,7 +74,8 @@ interface Deck {
 }
 
 export function createMusicPlayer(options: MusicPlayerOptions): MusicPlayer {
-  const { context, output } = options;
+  const { context } = options;
+  const muffle = createMuffle(context, options.output);
   const makeEngine = options.createEngine ?? createEngine;
   const buffers = new Map<string, Promise<AudioBuffer>>();
   const reported = new Set<string>();
@@ -178,7 +186,7 @@ export function createMusicPlayer(options: MusicPlayerOptions): MusicPlayer {
     if (!loaded.some(([, b]) => b)) return silence();
     const cue = playableCue(piece);
     const gain = context.createGain();
-    gain.connect(output);
+    gain.connect(muffle.input);
     const next: Deck = { id: job.id, stems, sounds: job.sounds, piece, latch: hasLatch(cue), held: { areas: [], battle: false }, engine: makeEngine({ context, destination: gain }), gain, started: false, fadeIn: null };
     try {
       next.engine.setCue(cue);
@@ -224,6 +232,7 @@ export function createMusicPlayer(options: MusicPlayerOptions): MusicPlayer {
 
   return {
     play,
+    setUnder: (on) => muffle.set(on),
     stop: () => play({ cue: null, areas: [], battle: false }),
     dispose() {
       if (disposed) return;
@@ -234,6 +243,7 @@ export function createMusicPlayer(options: MusicPlayerOptions): MusicPlayer {
       timers.clear();
       for (const d of [...leaving, ...(deck ? [deck] : [])]) drop(d);
       deck = null;
+      muffle.dispose();
       buffers.clear();
     },
   };

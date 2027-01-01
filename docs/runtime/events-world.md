@@ -185,10 +185,11 @@ broadcast has no `log` line.
 The camera went below the surface of a flowing fluid (`under: true`) or came up again (`under: false`); `type` is the
 fluid's id. It goes by the camera, not the party's cell, and fires as the drawn water passes it, so it can come a moment
 after the turn. It fires with the view turned off (`setUnderwater(0)`) too. Leaving a level under water fires
-`under: false` first, and the next level fires its own. Use it to muffle the sound, for example:
+`under: false` first, and the next level fires its own. The runtime's own music is muffled by it already (section
+11.10). Use it for sound of your own, for example:
 
 ```js
-game.on("underwater", ({ under }) => { game.setVolume("music", under ? 0.3 : 1); });
+game.on("underwater", ({ under }) => { waves.volume = under ? 0.3 : 1; });
 ```
 
 ### `npcmove`

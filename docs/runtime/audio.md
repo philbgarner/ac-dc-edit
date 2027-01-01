@@ -80,6 +80,8 @@ checkpoint, as it follows from where the party stands: after a restore the areas
   from silence, a piece starts at full volume.
 - Going back carries on too, in the new state. A piece with a rule that has no end (`off`) starts over, as such a state
   can't be ended.
+- **Under water** it is muffled: while the camera is below a flowing fluid (the `underwater` event, section 11.6a) a
+  low-pass takes away what is above about 500 Hz, and the highs come back as the camera does. Sound effects aren't.
 - It goes on while the game is paused and after the party's death.
 - A part whose file can't be loaded is silent, with a line in the console. The files come from the zip, else from
   `sfxBase`.

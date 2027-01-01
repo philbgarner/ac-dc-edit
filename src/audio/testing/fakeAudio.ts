@@ -15,6 +15,8 @@ export class FakeNode {
   to: FakeNode[] = [];
   gain = new FakeParam(1);
   frequency = new FakeParam(350);
+  detune = new FakeParam(0);
+  Q = new FakeParam(1);
   playbackRate = new FakeParam(1);
   type = "";
   loop = false;

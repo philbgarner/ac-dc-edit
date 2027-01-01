@@ -532,7 +532,10 @@ export async function load(source: GameSource, options: LoadOptions): Promise<Ga
     },
     onMissing: (name) => console.warn(`Roguelike: couldn't load "${name}" of the music`),
   });
-  if (musicPlayer) session.on("music", musicPlayer.play);
+  if (musicPlayer) {
+    session.on("music", musicPlayer.play);
+    session.on("underwater", ({ under }) => musicPlayer.setUnder(under));
+  }
   // Before the host's handlers, so the canvas is sized when they run.
   session.on("levelchange", fit);
   const observer = mode !== "none" && typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;

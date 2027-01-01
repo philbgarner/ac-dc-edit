@@ -85,12 +85,18 @@ describe("from level to level", () => {
   });
 
   it("the first piece starts at full volume, already in the right state", async () => {
-    const { player, engines, output } = setup();
+    const { ctx, player, engines, output } = setup();
     player.play(at("a", "2"));
     await settle();
     expect(engines[0].log).toEqual(["cue a", "enter 2", "start"]);
     expect(engines[0].gain.gain.calls).toEqual([]);
-    expect(engines[0].gain.to).toEqual([output]);
+    // Through the two filters that muffle it under water, whatever plays.
+    const [filter, steeper] = ctx.nodes.filter((n) => n.kind === "filter");
+    expect([engines[0].gain.to, filter.to, steeper.to]).toEqual([[filter], [steeper], [output]]);
+    player.setUnder(true);
+    expect(filter.detune.value).toBeLessThan(0);
+    player.setUnder(false);
+    expect(filter.detune.value).toBe(0);
     expect(engines[0].audio).toEqual(["pad.ogg", "a1.ogg", "a2.ogg", "a3.ogg", "a4.ogg"]);
   });
 

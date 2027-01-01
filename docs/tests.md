@@ -97,10 +97,11 @@ Unit tests (`src/**/*.test.ts`, Node environment) cover:
   (`src/runtime/sfxCues.test.ts`), ambient and held loops (`src/runtime/sfxDriver.test.ts`), and in a session the `door`
   events (`src/runtime/doors.session.test.ts`), `fired` and the places of sounds (`src/runtime/sfx.session.test.ts`).
   What they sound like is checked by ear;
-- music: clean-up, choices and areas (`src/model/music.test.ts`), importing (`src/model/musicImport.test.ts`), the areas
-  at a cell (`src/runtime/musicAreas.test.ts`), what the player sends undersong, also with the real engine
-  (`src/runtime/musicPlayer.test.ts`), the `music` event (`src/runtime/music.session.test.ts`), and
-  the Dungeon window's overlaps and hints (`src/model/musicOverlaps.test.ts`, `src/audio/mixHints.test.ts`);
+- music: clean-up, choices and areas (`src/model/music.test.ts`), importing (`src/model/musicImport.test.ts`), the
+  areas at a cell (`src/runtime/musicAreas.test.ts`), what the player sends undersong, also with the real engine
+  (`src/runtime/musicPlayer.test.ts`), the filter under water (`src/audio/muffle.test.ts`), the `music` event
+  (`src/runtime/music.session.test.ts`), and the Dungeon window's overlaps and hints
+  (`src/model/musicOverlaps.test.ts`, `src/audio/mixHints.test.ts`);
 - skies: clean-up, file names and matching (`src/model/sky.test.ts`), the autosave's separate record
   (`src/model/persistence.test.ts`), save, level file, export and zip round trips (`src/model/serialize.test.ts`,
   `src/model/levelFile.test.ts`, `src/export/exportGame.test.ts`, `src/export/gameZip.test.ts`,
