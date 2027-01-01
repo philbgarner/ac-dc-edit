@@ -148,6 +148,15 @@ describe("arrangements, and what a level plays of a piece", () => {
     expect(heard(pick("mix", "tune"), "1")).toEqual({ pad: 0.5, a1: 0.5, tune: 1 });
   });
 
+  it("a track can be silent in an area, and stays so when it is saved", () => {
+    const cue = liveCue("a");
+    const stems = cue.stems.map((s) => (s.arrangement ? { ...s, arrangement: { ...s.arrangement, tracks: s.arrangement.tracks.map((t) => (t.stem === "pad" ? { ...t, except: ["s2"] } : t)) } } : s));
+    const music = normaliseMusic(JSON.parse(JSON.stringify({ cues: [{ cue: { ...cue, stems } }], defaultCue: "a" })))!;
+    expect(music.cues[0].cue.stems).toEqual(stems);
+    const at = (...areas: string[]) => Object.fromEntries(heardStems(levelCue(music, pick("mix"))!, { areas, battle: false }));
+    expect([at("1"), at("1", "2"), at("2")]).toEqual([{ pad: 0.5, a1: 0.5 }, { a1: 0.5 }, {}]);
+  });
+
   it("a pick counts only for its own piece", () => {
     expect(levelStems(live, pick("tune", "gone", "mix"))).toEqual(["tune", "mix"]);
     expect(levelStems(live, { music: "b", ...pick("tune") })).toBeNull();
